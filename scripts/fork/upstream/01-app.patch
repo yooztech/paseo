@@ -369,6 +369,33 @@ index cf6050baffddd13f0def5162856c8897e0ec9245..2f1e214c079efc0cfa605ba1e966fdd2
        await expect(menu.getByRole("menuitem", { name: /^Terminal/ })).toBeVisible();
        const entries = await menu.getByRole("menuitem").allTextContents();
        expect(entries.findIndex((entry) => entry.startsWith("Terminal"))).toBeLessThan(
+diff --git a/packages/app/e2e/browser/file-link-context-menu.spec.ts b/packages/app/e2e/browser/file-link-context-menu.spec.ts
+index d778f5e07894aa93fda1a6df613286f447da1752..83f2a43da0dfd8c45f1b41c508546eb1989270cc 100644
+--- a/packages/app/e2e/browser/file-link-context-menu.spec.ts
++++ b/packages/app/e2e/browser/file-link-context-menu.spec.ts
+@@ -107,6 +107,14 @@ test("links in chat and file tabs offer file actions and reveal the file in File
+     await expect(replyLink(page, "the report")).toBeVisible();
+     await screenshot(page, "reveal-in-files-from-chat-link");
+ 
++    // Reveal from a file tab must also restore Files after it was closed via the Explorer menu.
++    const explorer = page.getByTestId("workspace-explorer-sidebar");
++    const filesTab = explorer.getByTestId("workspace-tab-files");
++    await explorer.getByRole("button", { name: "New tab", exact: true }).click();
++    const explorerMenu = page.getByTestId("workspace-new-tab-menu").filter({ visible: true });
++    await explorerMenu.getByRole("menuitem", { name: /^Files/ }).click();
++    await expect(filesTab).toHaveCount(0);
++
+     // A hidden folder, a freshly expanded tree and a row far below the fold.
+     await replyLink(page, "settings").click();
+     const fileTab = page.getByTestId("workspace-tab-file_.config/nested/file-55.json").first();
+@@ -117,6 +125,7 @@ test("links in chat and file tabs offer file actions and reveal the file in File
+     await expect(tabMenu.getByRole("menuitem", { name: "Copy relative path" })).toBeVisible();
+     await screenshot(page, "file-tab-menu");
+     await tabMenu.getByRole("menuitem", { name: "Reveal in Files" }).click();
++    await expect(filesTab).toBeVisible();
+     await expect(selectedTreeRow(page)).toContainText("file-55.json");
+     await expect(selectedTreeRow(page)).toBeInViewport();
+     await screenshot(page, "reveal-in-files-from-file-tab");
 diff --git a/packages/app/e2e/browser/worktree-archive-risk-warning.spec.ts b/packages/app/e2e/browser/worktree-archive-risk-warning.spec.ts
 index e418abdbf217cd0b40424ca703c5e8faa336a051..aac1caae1d0270211518661790b10788f60645be 100644
 --- a/packages/app/e2e/browser/worktree-archive-risk-warning.spec.ts
@@ -553,10 +580,10 @@ index 0e6ca4a794973dbfcbddb0321641979f403286f9..91ae29b980e5e63c6b02068ce61005ad
    });
  
 diff --git a/packages/app/src/components/file-explorer-pane.tsx b/packages/app/src/components/file-explorer-pane.tsx
-index 2625407d607ab655b9a4bfdfcde865b4fdf814c8..0d55f14bc2692f9bc05c56058a6e1f2e97348a1e 100644
+index 221891e7febf3b3d614760588585bc8c30ad6b4b..211494516547e3d5d92e7278dbfe6c624e286869 100644
 --- a/packages/app/src/components/file-explorer-pane.tsx
 +++ b/packages/app/src/components/file-explorer-pane.tsx
-@@ -899,9 +899,11 @@ export function FileExplorerPane({
+@@ -948,9 +948,11 @@ export function FileExplorerPane({
      [invalidateDirectoryListings, expandedPaths, hasWorkspaceScope, requestDirectoryListing],
    );
    const { refetch: refetchExplorer, isFetching: isRefreshFetching } = useQuery({
@@ -571,80 +598,83 @@ index 2625407d607ab655b9a4bfdfcde865b4fdf814c8..0d55f14bc2692f9bc05c56058a6e1f2e
  
    const handleRefresh = useCallback(() => {
 diff --git a/packages/app/src/components/ui/search-field.tsx b/packages/app/src/components/ui/search-field.tsx
-index 792149b33d52854141ca078f345c7fbcd743b882..c677667731fd84d23285481f8d207c6c58e3060c 100644
+index b60d757836c034c2e4bd804c876972e0bd9b8158..ad720cb34e90ff7202644689952d5571825d270a 100644
 --- a/packages/app/src/components/ui/search-field.tsx
 +++ b/packages/app/src/components/ui/search-field.tsx
-@@ -27,6 +27,8 @@ export interface SearchFieldProps {
-   clearAccessibilityLabel: string;
-   /** Fill the container, for a search that heads one list. Defaults to the filter rail's width. */
+@@ -35,6 +35,8 @@ export interface SearchFieldProps {
    fullWidth?: boolean;
+   /** `sm` heads a list in tight chrome such as a sidebar pane. */
+   size?: "sm" | "md";
 +  /** Toolbar density fits the 36px pane header without extra vertical chrome. */
 +  density?: "default" | "toolbar";
-   testID?: string;
-   clearTestID?: string;
- }
-@@ -45,9 +47,11 @@ export function SearchField({
-   accessibilityLabel,
+   /**
+    * `card` matches a compact `SettingsCard` row's height, corner radius, horizontal inset, and
+    * leading glyph rail so a docked sheet search aligns with the cards above it.
+@@ -61,6 +63,7 @@ export function SearchField({
    clearAccessibilityLabel,
    fullWidth = false,
+   size = "md",
 +  density = "default",
+   variant = "default",
+   clearOnEscape = false,
    testID,
-   clearTestID,
- }: SearchFieldProps): ReactElement {
-+  const isToolbarDensity = density === "toolbar";
-   const [isFocused, setIsFocused] = useState(false);
-   const inputRef = useRef<EditingTextInputHandle>(null);
-   const handleFocus = useCallback(() => setIsFocused(true), []);
-@@ -59,7 +63,13 @@ export function SearchField({
+@@ -85,6 +88,7 @@ export function SearchField({
+     if (value === "" && inputRef.current?.getText()) inputRef.current.replaceText("");
+   }, [value]);
+   const small = size === "sm";
++  const toolbar = density === "toolbar";
+   const card = variant === "card";
+   const leadingIcon = <ThemedSearch size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
  
-   return (
-     <View
--      style={[styles.field, fullWidth && styles.fieldFullWidth, isFocused && styles.fieldFocused]}
-+      style={[
-+        styles.field,
-+        isToolbarDensity && styles.fieldToolbar,
-+        fullWidth && styles.fieldFullWidth,
-+        isFocused && styles.fieldFocused,
-+        isFocused && isToolbarDensity && styles.fieldToolbarFocused,
-+      ]}
+@@ -95,8 +99,9 @@ export function SearchField({
+         styles.field,
+         small && styles.fieldSmall,
+         card && styles.fieldCard,
++        toolbar && styles.fieldToolbar,
+         fullWidth && styles.fieldFullWidth,
+-        isFocused && styles.fieldFocused,
++        isFocused ? styles[toolbar ? "fieldToolbarFocused" : "fieldFocused"] : null,
+       ]}
      >
-       <ThemedSearch size={14} uniProps={mutedColorMapping} />
-       <ThemedTextInput
-@@ -74,7 +84,7 @@ export function SearchField({
-         autoCapitalize="none"
+       {card ? <View style={styles.leadingSlot}>{leadingIcon}</View> : leadingIcon}
+@@ -113,7 +118,7 @@ export function SearchField({
          autoCorrect={false}
          returnKeyType="search"
--        style={styles.input}
-+        style={isToolbarDensity ? styles.inputToolbar : styles.input}
+         onKeyPress={clearOnEscape ? handleKeyPress : undefined}
+-        style={[styles.input, small && styles.inputSmall]}
++        style={[styles.input, small && styles.inputSmall, toolbar && styles.inputToolbar]}
        />
        {value.length > 0 ? (
          <Pressable
-@@ -115,6 +125,13 @@ const styles = StyleSheet.create((theme) => ({
-     borderColor: theme.colors.borderAccent,
-     backgroundColor: theme.colors.surface2,
+@@ -153,6 +158,10 @@ const styles = StyleSheet.create((theme) => ({
+     paddingVertical: 0,
+     paddingHorizontal: theme.spacing[1.5],
    },
 +  fieldToolbar: {
 +    paddingVertical: theme.spacing[1],
 +    backgroundColor: theme.colors.surface0,
 +  },
+   fieldCard: {
+     // Matches a collapsed SettingsCard row: 44pt inner row height + 1px top/bottom border = 46pt.
+     height: 46,
+@@ -179,6 +188,10 @@ const styles = StyleSheet.create((theme) => ({
+     borderColor: theme.colors.borderAccent,
+     backgroundColor: theme.colors.surface2,
+   },
 +  fieldToolbarFocused: {
++    borderColor: theme.colors.borderAccent,
 +    backgroundColor: theme.colors.surface1,
 +  },
    input: {
      flex: 1,
      minWidth: 0,
-@@ -127,4 +144,13 @@ const styles = StyleSheet.create((theme) => ({
-     color: theme.colors.foreground,
-     fontSize: theme.fontSize.base,
+@@ -194,4 +207,8 @@ const styles = StyleSheet.create((theme) => ({
+   inputSmall: {
+     fontSize: theme.fontSize.sm,
    },
 +  inputToolbar: {
-+    flex: 1,
-+    minWidth: 0,
-+    padding: 0,
 +    height: 18,
-+    outlineWidth: 0,
-+    color: theme.colors.foreground,
-+    fontSize: theme.fontSize.base,
++    minHeight: 18,
 +  },
  }));
 diff --git a/packages/app/src/git/actions-split-button.tsx b/packages/app/src/git/actions-split-button.tsx
@@ -1401,10 +1431,10 @@ index 1e91dc0401e97ec2623af20e6023e0f63a6e8cfb..3853535704f7a84edea2fba0b81e33c7
    panelsRegistered = true;
  }
 diff --git a/packages/app/src/runtime/replica-cache/index.ts b/packages/app/src/runtime/replica-cache/index.ts
-index ef65721e23736b33aded3dd4980f81e520291210..2ae599d798db522f7eea0a1a3fd86ed9d2f161eb 100644
+index ec8510580af59e32e3afdf4e13fcfb445c937329..64df4ec090ff50da27df27833b809d653a471b1f 100644
 --- a/packages/app/src/runtime/replica-cache/index.ts
 +++ b/packages/app/src/runtime/replica-cache/index.ts
-@@ -301,8 +301,10 @@ const WorkspaceGitRuntimeSchema = z
+@@ -306,8 +306,10 @@ const WorkspaceGitRuntimeSchema = z
      isPaseoOwnedWorktree: z.boolean().optional(),
      isDirty: z.boolean().nullable().optional(),
      aheadBehind: z.strictObject({ ahead: z.number(), behind: z.number() }).nullable().optional(),
@@ -1437,10 +1467,10 @@ index cb685e387b94da315b7a2c8ebacbf4577e7613a5..4b03a615b97f0da17244c554ab101498
    const onContentLayout = useSettingsContentPresented();
    const insets = useSafeAreaInsets();
 diff --git a/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.tsx b/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.tsx
-index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63f591b90e 100644
+index 8765cf7ae4bf24b85ae274c0fad2389a202685e6..94bcd7696481266241747e7ab31aa71a21c2ab49 100644
 --- a/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.tsx
 +++ b/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.tsx
-@@ -35,6 +35,8 @@ function getFallbackTabOptionLabel(
+@@ -36,6 +36,8 @@ function getFallbackTabOptionLabel(
      changes: string;
      files: string;
      pullRequest: string;
@@ -1449,7 +1479,7 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
    },
  ): string {
    if (tab.target.kind === "new_tab") {
-@@ -64,9 +66,21 @@ function getFallbackTabOptionLabel(
+@@ -65,9 +67,21 @@ function getFallbackTabOptionLabel(
    if (tab.target.kind === "pull_request") {
      return labels.pullRequest;
    }
@@ -1471,7 +1501,7 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
    return labels.agent;
  }
  
-@@ -82,6 +96,8 @@ function getFallbackTabOptionDescription(
+@@ -83,6 +97,8 @@ function getFallbackTabOptionDescription(
      changes: string;
      files: string;
      pullRequest: string;
@@ -1480,7 +1510,7 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
    },
  ): string {
    if (tab.target.kind === "new_tab") {
-@@ -111,12 +127,21 @@ function getFallbackTabOptionDescription(
+@@ -112,12 +128,21 @@ function getFallbackTabOptionDescription(
    if (tab.target.kind === "working_diff" || tab.target.kind === "changes_tree") {
      return labels.changes;
    }
@@ -1502,7 +1532,7 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
    if (tab.target.kind === "plugin") {
      return tab.target.panelId;
    }
-@@ -234,6 +259,8 @@ function MobileWorkspaceTabOption({
+@@ -232,6 +257,8 @@ function MobileWorkspaceTabOption({
        changes: t("panels.diff.changesLabel"),
        files: t("panels.files.label"),
        pullRequest: t("panels.pullRequest.label"),
@@ -1511,7 +1541,7 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
      }),
      [t],
    );
-@@ -312,6 +339,8 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
+@@ -317,6 +344,8 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
        changes: t("panels.diff.changesLabel"),
        files: t("panels.files.label"),
        pullRequest: t("panels.pullRequest.label"),
@@ -1521,10 +1551,10 @@ index 334a166aef87e6952a6e029733f45f6b3f445d58..e66ec9942e228e9acd0d16cd92012b63
      [t],
    );
 diff --git a/packages/app/src/screens/workspace/explorer-sidebar.tsx b/packages/app/src/screens/workspace/explorer-sidebar.tsx
-index c43e87c45beaa51eb095ed7c1540633fc28d1e3f..08a6f9dd01061ba3b9da89b78a98f6dc2201dc94 100644
+index b98286d9026448c8e8c949a4ef42bde04da7ae0b..22846a997afe9a7cebd4527201b3e12b4bd3e288 100644
 --- a/packages/app/src/screens/workspace/explorer-sidebar.tsx
 +++ b/packages/app/src/screens/workspace/explorer-sidebar.tsx
-@@ -128,6 +128,7 @@ export function ExplorerSidebarDock({
+@@ -126,6 +126,7 @@ export function ExplorerSidebarDock({
              <View style={styles.tabRow}>
                <WorkspaceDesktopTabsRow
                  host="explorer"
@@ -1533,10 +1563,10 @@ index c43e87c45beaa51eb095ed7c1540633fc28d1e3f..08a6f9dd01061ba3b9da89b78a98f6dc
                  isFocused={isWorkspaceFocused}
                  ownsKeyboardShortcuts={false}
 diff --git a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
-index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac8300bfb0 100644
+index 8a1c6500951e9553d6615f52abaca9a9c274b00d..c6307e6fd56fa8ce0aeeafd5a51a61e1f3f4911f 100644
 --- a/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
 +++ b/packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx
-@@ -30,6 +30,7 @@ import {
+@@ -31,6 +31,7 @@ import {
    X,
  } from "lucide-react-native";
  import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -1544,7 +1574,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
  import Animated from "react-native-reanimated";
  import { useTranslation } from "react-i18next";
  import { SortableInlineList } from "@/components/sortable-inline-list";
-@@ -232,6 +233,9 @@ interface WorkspaceNewTabButtonProps {
+@@ -233,6 +234,9 @@ interface WorkspaceNewTabButtonProps {
    paneId?: string;
    shortcutKeys: ShortcutKey[][] | null;
    placement: "inline" | "toolbar";
@@ -1554,7 +1584,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
  }
  
  function WorkspaceNewTabButton({
-@@ -242,6 +246,9 @@ function WorkspaceNewTabButton({
+@@ -243,6 +247,9 @@ function WorkspaceNewTabButton({
    paneId,
    shortcutKeys,
    placement,
@@ -1564,7 +1594,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
  }: WorkspaceNewTabButtonProps) {
    const { t } = useTranslation();
    const tooltipText = t("workspace.tabs.actions.newTab");
-@@ -262,6 +269,9 @@ function WorkspaceNewTabButton({
+@@ -263,6 +270,9 @@ function WorkspaceNewTabButton({
          host={host}
          panePanelKinds={panePanelKinds}
          paneId={paneId}
@@ -1574,7 +1604,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
        />
      </DropdownMenu>
    );
-@@ -280,6 +290,9 @@ function WorkspacePaneToolbarActions({
+@@ -281,6 +291,9 @@ function WorkspacePaneToolbarActions({
    serverId,
    paneId,
    newTabShortcutKeys,
@@ -1584,7 +1614,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    onSplitRight,
    onSplitDown,
    onTogglePaneMaximized,
-@@ -292,6 +305,9 @@ function WorkspacePaneToolbarActions({
+@@ -293,6 +306,9 @@ function WorkspacePaneToolbarActions({
    showMaximizeAction: boolean;
    paneMaximized: boolean;
    serverId: string;
@@ -1594,7 +1624,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    paneId?: string;
    newTabShortcutKeys: ShortcutKey[][] | null;
    onSplitRight?: () => void;
-@@ -332,6 +348,9 @@ function WorkspacePaneToolbarActions({
+@@ -333,6 +349,9 @@ function WorkspacePaneToolbarActions({
            serverId={serverId}
            paneId={paneId}
            shortcutKeys={newTabShortcutKeys}
@@ -1604,7 +1634,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
          />
        ) : null}
        {maximizeActionVisible && onTogglePaneMaximized ? (
-@@ -533,6 +552,8 @@ function sameWidths(left: number[], right: number[]): boolean {
+@@ -534,6 +553,8 @@ function sameWidths(left: number[], right: number[]): boolean {
  export interface WorkspaceDesktopTabsRowProps {
    host?: PaneHost;
    launchPurpose?: WorkspaceTabLaunchPurpose;
@@ -1629,7 +1659,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    showLabel: boolean;
    showCloseButton: boolean;
    /** The surface the row paints, so chip fills and their knockouts match the host. */
-@@ -807,13 +830,19 @@ function TabChip({
+@@ -813,13 +836,19 @@ function TabChip({
        styles.tab,
        isFilled && styles.tabFill(chipBackdrop),
        isWeb && isDragging && ({ cursor: "grabbing" } as object),
@@ -1655,7 +1685,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    );
  
    const handleTabPointerEnter = useCallback(() => {
-@@ -1072,6 +1101,7 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
+@@ -1081,6 +1110,7 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
  
  function ResolvedWorkspaceDesktopTabsRow({
    host = "main",
@@ -1663,7 +1693,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    launchPurpose = "primary",
    paneId,
    isFocused = false,
-@@ -1152,6 +1182,10 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1160,6 +1190,10 @@ function ResolvedWorkspaceDesktopTabsRow({
    );
  
    const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1674,7 +1704,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
  
    const fallbackTabLabels = useMemo(
      () => ({
-@@ -1302,6 +1336,8 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1309,6 +1343,8 @@ function ResolvedWorkspaceDesktopTabsRow({
    }, [paneId]);
  
    const createNewTab = useCallback(() => onCreateNewTab({ paneId }), [onCreateNewTab, paneId]);
@@ -1683,7 +1713,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
  
    useWorkspaceNewTabKeyboardAction({
      ownsKeyboardShortcuts,
-@@ -1352,6 +1388,7 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1358,6 +1394,7 @@ function ResolvedWorkspaceDesktopTabsRow({
            onCloseTabsToRight={onCloseTabsToRight}
            onCloseOtherTabs={onCloseOtherTabs}
            resolvedTabWidth={resolvedTabWidth}
@@ -1691,7 +1721,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
            showLabel={showLabel}
            showCloseButton={shouldShowCloseButton}
            rail={rail}
-@@ -1367,6 +1404,7 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1373,6 +1410,7 @@ function ResolvedWorkspaceDesktopTabsRow({
      },
      [
        activeDragTabId,
@@ -1699,7 +1729,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
        isFocused,
        layout.closeButtonPolicy,
        layout.items,
-@@ -1461,6 +1499,9 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1466,6 +1504,9 @@ function ResolvedWorkspaceDesktopTabsRow({
                serverId={normalizedServerId}
                paneId={paneId}
                shortcutKeys={newTabKeys}
@@ -1709,7 +1739,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
              />
            ) : null}
          </Animated.ScrollView>
-@@ -1483,6 +1524,9 @@ function ResolvedWorkspaceDesktopTabsRow({
+@@ -1488,6 +1529,9 @@ function ResolvedWorkspaceDesktopTabsRow({
          serverId={normalizedServerId}
          paneId={paneId}
          newTabShortcutKeys={newTabKeys}
@@ -1719,7 +1749,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
          onSplitRight={onSplitRight}
          onSplitDown={onSplitDown}
          onTogglePaneMaximized={onTogglePaneMaximized}
-@@ -1510,6 +1554,7 @@ function ResolvedDesktopTabChip({
+@@ -1514,6 +1558,7 @@ function ResolvedDesktopTabChip({
    onCloseTabsToRight,
    onCloseOtherTabs,
    resolvedTabWidth,
@@ -1727,7 +1757,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    showLabel,
    showCloseButton,
    rail,
-@@ -1538,6 +1583,7 @@ function ResolvedDesktopTabChip({
+@@ -1541,6 +1586,7 @@ function ResolvedDesktopTabChip({
    onCloseTabsToRight: (tabId: string) => Promise<void> | void;
    onCloseOtherTabs: (tabId: string) => Promise<void> | void;
    resolvedTabWidth: number;
@@ -1735,7 +1765,7 @@ index 3c138087c0d4d7abb287ad42d7abb0b5e0c53d9f..1e88fd38efe01bc376669c0c9a5144ac
    showLabel: boolean;
    showCloseButton: boolean;
    rail: WorkspaceTabRailSurface;
-@@ -1611,6 +1657,7 @@ function ResolvedDesktopTabChip({
+@@ -1612,6 +1658,7 @@ function ResolvedDesktopTabChip({
          isDragging={isDragging}
          isFocused={isFocused}
          resolvedTabWidth={resolvedTabWidth}
@@ -1856,10 +1886,10 @@ index 16ca639c09e67b04eabe98483d9f1df3bbdf620c..6e031bfab603185f8fde9cc92ce0056c
            {group.accessory ? (
              <>
 diff --git a/packages/app/src/screens/workspace/workspace-screen.tsx b/packages/app/src/screens/workspace/workspace-screen.tsx
-index 79ebaf2f5646ae816fcf1a4a9081fd73b64dc3e1..51b572036c0f92a259f48c4ea262cbcad6df2793 100644
+index f73caf6d3208275b43dfb9f9ccd28c98e24c1536..efe522ce214ab66f000ff6caa96670bc9060e158 100644
 --- a/packages/app/src/screens/workspace/workspace-screen.tsx
 +++ b/packages/app/src/screens/workspace/workspace-screen.tsx
-@@ -231,6 +231,7 @@ import {
+@@ -233,6 +233,7 @@ import {
  import { RenderProfile } from "@/utils/render-profiler";
  import { useWorkspaceCheckoutStatus } from "@/screens/workspace/use-workspace-checkout-status";
  import { useWorkspacePullRequestDiscovery } from "@/panels/pull-request";
@@ -1867,7 +1897,7 @@ index 79ebaf2f5646ae816fcf1a4a9081fd73b64dc3e1..51b572036c0f92a259f48c4ea262cbca
  
  const NO_SHEETS: readonly SheetTab[] = [];
  const WORKSPACE_FLOATING_PANEL_PORTAL_HOST_PREFIX = "workspace-floating-panels";
-@@ -1298,6 +1299,14 @@ function WorkspaceScreenContent({
+@@ -1312,6 +1313,14 @@ function WorkspaceScreenContent({
      layoutMode,
      explorerOpen: isExplorerSidebarShowing,
    });
@@ -1882,7 +1912,7 @@ index 79ebaf2f5646ae816fcf1a4a9081fd73b64dc3e1..51b572036c0f92a259f48c4ea262cbca
  
    useEffect(() => {
      // Back dismisses the compact overlay only. On a wide native layout the
-@@ -3303,6 +3312,8 @@ function WorkspaceScreenContent({
+@@ -3333,6 +3342,8 @@ function WorkspaceScreenContent({
        showChanges: isGitCheckout,
        showPullRequest: hasPullRequest,
        showBrowser: showCreateBrowserTab,
@@ -1891,7 +1921,7 @@ index 79ebaf2f5646ae816fcf1a4a9081fd73b64dc3e1..51b572036c0f92a259f48c4ea262cbca
        terminalDisabled: createTerminalDisabled,
        launch: launchWorkspaceTab,
      }),
-@@ -3310,6 +3321,7 @@ function WorkspaceScreenContent({
+@@ -3340,6 +3351,7 @@ function WorkspaceScreenContent({
        createTerminalDisabled,
        hasPullRequest,
        isGitCheckout,
@@ -1900,10 +1930,10 @@ index 79ebaf2f5646ae816fcf1a4a9081fd73b64dc3e1..51b572036c0f92a259f48c4ea262cbca
        showCreateBrowserTab,
      ],
 diff --git a/packages/app/src/screens/workspace/workspace-tab-menu.ts b/packages/app/src/screens/workspace/workspace-tab-menu.ts
-index 4c5b71669030c27ba3c37f759d5f8aa6d102b387..fc2ca6d2de9bc6634b2e00cc8e7f49f314a06ce0 100644
+index 4df1a5d6837c4561a6cf756a505df9a14b834ce4..b57320f1e4e417ba72c9d646882f553d2aa7daa6 100644
 --- a/packages/app/src/screens/workspace/workspace-tab-menu.ts
 +++ b/packages/app/src/screens/workspace/workspace-tab-menu.ts
-@@ -153,10 +153,18 @@ function getCloseButtonTestId(tab: WorkspaceTabDescriptor): string {
+@@ -154,10 +154,18 @@ function getCloseButtonTestId(tab: WorkspaceTabDescriptor): string {
    if (tab.target.kind === "commit_diff") {
      return `workspace-commit-diff-close-${encodeFilePathForPathSegment(tab.target.sha)}`;
    }
@@ -2368,10 +2398,10 @@ index 5095f7ff4b2af16ecd7ba1551daf10a4fd7d02d6..9031c4b8d00c37be518a08fbdff954a7
    const preservedSide = preserveVersionOneSideTabs({
      layout: strippedLayout,
 diff --git a/packages/app/src/timeline/replica.test.ts b/packages/app/src/timeline/replica.test.ts
-index e1c40a5d2178cb2257774c3840e0b07425353bbc..5cff9d81ffc67dc46346369bc260f243f73ecf1b 100644
+index e1524bdb81e97fa8aae3727544b538fb6e633d2f..6c7a55ab3cfc88804a28be4fe55765c73b5bc52f 100644
 --- a/packages/app/src/timeline/replica.test.ts
 +++ b/packages/app/src/timeline/replica.test.ts
-@@ -444,6 +444,7 @@ describe("viewed timeline persistence", () => {
+@@ -506,6 +506,7 @@ describe("viewed timeline persistence", () => {
      first.flushStreamAgent(AGENT_ID);
  
      expect(pending).toMatchObject({ range: null, hasOlder: false });
@@ -2379,7 +2409,7 @@ index e1c40a5d2178cb2257774c3840e0b07425353bbc..5cff9d81ffc67dc46346369bc260f243
      expect(pending?.items.map((entry) => entry.id)).toEqual(["cached", expect.any(String)]);
      durable = pending;
      first.dispose();
-@@ -465,7 +466,6 @@ describe("viewed timeline persistence", () => {
+@@ -527,7 +528,6 @@ describe("viewed timeline persistence", () => {
        });
      reopened.dispose();
    });

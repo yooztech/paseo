@@ -1,6 +1,6 @@
 {
   "name": "paseo-downstream",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "private": true,
   "scripts": {
     "dev": "node scripts/fork/upstream.mjs run -- npm run dev --",
@@ -25,6 +25,8 @@
     "build:relay:clean": "node scripts/fork/upstream.mjs run -- npm run build:relay:clean --",
     "build:protocol": "node scripts/fork/upstream.mjs run -- npm run build:protocol --",
     "build:protocol:clean": "node scripts/fork/upstream.mjs run -- npm run build:protocol:clean --",
+    "build:workflows": "node scripts/fork/upstream.mjs run -- npm run build:workflows --",
+    "build:workflows:clean": "node scripts/fork/upstream.mjs run -- npm run build:workflows:clean --",
     "build:client": "node scripts/fork/upstream.mjs run -- npm run build:client --",
     "build:client:clean": "node scripts/fork/upstream.mjs run -- npm run build:client:clean --",
     "build:server-deps": "node scripts/fork/upstream.mjs run -- npm run build:server-deps --",

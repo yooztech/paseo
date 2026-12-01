@@ -1,5 +1,5 @@
 diff --git a/.gitignore b/.gitignore
-index a85ff1fd8c1f4c20760319a05953b4141cecb4f7..7da7e434a4642212f384b280e5c2c2e9bf27d79a 100644
+index c0f59f93789f883827290c47700b4d9b4df79e1e..b13cb307b7c6377f2f54c3d14c7b8434cb3001c6 100644
 --- a/.gitignore
 +++ b/.gitignore
 @@ -7,6 +7,7 @@ dist/
@@ -11,17 +11,17 @@ index a85ff1fd8c1f4c20760319a05953b4141cecb4f7..7da7e434a4642212f384b280e5c2c2e9
  # Environment variables
  .env
 diff --git a/nix/npm-deps.hash b/nix/npm-deps.hash
-index 0b9cd17803b1c0463fa9c7e6edea88ebcd37de2f..e611aeac4710e3c439ad542e26ccbe195d8e3f4b 100644
+index 6175c1def384fa276e07048512e4b64a47c6f4b5..1c9984dd4ea3bccb8b5a6fa2e4bc377c19ce61a9 100644
 --- a/nix/npm-deps.hash
 +++ b/nix/npm-deps.hash
 @@ -1 +1 @@
--sha256-SZV3WTKLb+JhxWNo/jWyx+2sipzfL93YbbqQSihd3Wo=
-+sha256-aal9eR571blWuL7CZt1LR+KfA4QPJ0ivVl/GSTWy93o=
+-sha256-34bUBmRmjekbUSp93597GLTmSWKt23TCHaK3ViXG+iU=
++sha256-vrmauZ6dprc1M88FePLIvVT6FhgnmS9HjHGzPcCypyk=
 diff --git a/package.json b/package.json
-index a2cd51c032d2326d0c3f542f4922bf4f53325428..e7d2adea13178963bc4db7aeec2fb1f57b2d1fcc 100644
+index 1a3b21bfa03b021632def832736e3e6117af9f35..7b9adfbd0cd18aaad09f52e6e9dc42484845b667 100644
 --- a/package.json
 +++ b/package.json
-@@ -126,7 +126,10 @@
+@@ -129,7 +129,10 @@
      "release:push": "node scripts/push-current-release-tag.mjs",
      "release:ship": "npm run release:push && npm run release:publish",
      "release:ship:beta": "npm run release:push && npm run release:publish:beta",
@@ -34,10 +34,10 @@ index a2cd51c032d2326d0c3f542f4922bf4f53325428..e7d2adea13178963bc4db7aeec2fb1f5
    "devDependencies": {
      "@types/ws": "^8.5.14",
 diff --git a/packages/desktop/e2e/browser-tabs.e2e.mjs b/packages/desktop/e2e/browser-tabs.e2e.mjs
-index 7234555dcbfac5d2e4c5688a9aa353bf4c311e69..c71137dee2d28f6caf7c4d43a117c8e07095f23d 100644
+index d5c94974a5c4ead5fdf4326c71601bc9b0f05d4b..a89d7103c0aaf871c152f7a170568b924a9a1375 100644
 --- a/packages/desktop/e2e/browser-tabs.e2e.mjs
 +++ b/packages/desktop/e2e/browser-tabs.e2e.mjs
-@@ -1014,7 +1014,9 @@ async function runRegression({
+@@ -1025,7 +1025,9 @@ async function runRegression({
    await selectDeviceSize(page, "Responsive");
    const responsiveViewport = await readViewport(client, browserId);
  
@@ -48,7 +48,7 @@ index 7234555dcbfac5d2e4c5688a9aa353bf4c311e69..c71137dee2d28f6caf7c4d43a117c8e0
    await page.waitForFunction(
      ({ id, webContentsId }) => {
        const webview = document.querySelector(`[data-paseo-browser-id="${id}"]`);
-@@ -1028,6 +1030,17 @@ async function runRegression({
+@@ -1039,6 +1041,17 @@ async function runRegression({
      { id: browserId, webContentsId: firstGuest.webContentsId },
      { timeout: timeoutMs },
    );
@@ -66,7 +66,7 @@ index 7234555dcbfac5d2e4c5688a9aa353bf4c311e69..c71137dee2d28f6caf7c4d43a117c8e0
    try {
      await callBrowserTool(client, "browser_screenshot", { browserId });
    } catch (error) {
-@@ -1322,6 +1335,7 @@ async function runRegression({
+@@ -1333,6 +1346,7 @@ async function runRegression({
      viewport: "passed",
      guestFocus: "passed",
      overlayPlane: "passed",
@@ -74,7 +74,7 @@ index 7234555dcbfac5d2e4c5688a9aa353bf4c311e69..c71137dee2d28f6caf7c4d43a117c8e0
      inactiveCapture: "passed",
      hiddenWindowCapture: "passed",
      list: "passed",
-@@ -1524,7 +1538,7 @@ async function main() {
+@@ -1574,7 +1588,7 @@ async function main() {
        browserHostRouting: "passed",
      });
      console.log(
@@ -97,7 +97,7 @@ index 0448a088f4becfa697e1c8048051200101039ea3..3993b7c94b3ca0ea5f020282793f4f9d
    await expect(toggle).toBeFocused();
  }
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 8634d1f0589996e12fa5944af7305489d5d8e588..350aa04c3b5271ed29012de7ec5986d6a33e9e94 100644
+index 06f17f3b9f7f04323819c59e0d808fde75de3595..5670986fda3070fa61b5f3e8711016fd7c362b12 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -37,7 +37,7 @@ extraResources:
@@ -479,10 +479,10 @@ index 3c208dbc587dfe1a3e639787c61b7bfbf2d4abc1..40f084122beee62bcbca45f260c93e96
    page,
    context,
 diff --git a/packages/website/public/schemas/paseo.config.v1.json b/packages/website/public/schemas/paseo.config.v1.json
-index 9f5d202195e0a4df14fb6f8b617d7878d3432f17..8a7b6026d2e004292f4cd4fb94c2a4782e3af9db 100644
+index 4c397bf4a3aa116d11b19216c79d583e856e04c6..fd00248f4840c73b360ed58a88e634de845ebe13 100644
 --- a/packages/website/public/schemas/paseo.config.v1.json
 +++ b/packages/website/public/schemas/paseo.config.v1.json
-@@ -569,6 +569,19 @@
+@@ -575,6 +575,19 @@
              },
              "instructions": {
                "type": "string"
@@ -525,13 +525,13 @@ index 64e168a5ac38dd39087b3bc4afd9f9a283b7bbaf..96b503f082911cf717288756417a47f5
          className="text-muted-foreground hover:text-foreground transition-colors p-1"
          title={t("common.copyToClipboard")}
 diff --git a/scripts/ci-workflow.test.mjs b/scripts/ci-workflow.test.mjs
-index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e998a7ffc 100644
+index d460a40c59583aa77d81b22b4ef32682430a3746..525b7d1bea1ccce376fd3529a3a2a98f42ca286b 100644
 --- a/scripts/ci-workflow.test.mjs
 +++ b/scripts/ci-workflow.test.mjs
-@@ -13,6 +13,12 @@ const repoRoot = new URL("../", import.meta.url);
- const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
+@@ -14,6 +14,12 @@ const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
  const dockerWorkflowPath = new URL(".github/workflows/docker.yml", repoRoot);
  const nixWorkflowPath = new URL(".github/workflows/nix.yml", repoRoot);
+ const desktopPackagesWorkflowPath = new URL(".github/workflows/desktop-packages.yml", repoRoot);
 +const websiteWorkflowPath = new URL(".github/workflows/deploy-website.yml", repoRoot);
 +const desktopReleaseWorkflowPath = new URL(".github/workflows/desktop-release.yml", repoRoot);
 +const packagePath = new URL("package.json", repoRoot);
@@ -541,7 +541,25 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
  const filtersPath = new URL(".github/ci-paths.yml", repoRoot);
  const serverTsconfigPath = new URL("packages/server/tsconfig.server.json", repoRoot);
  const desktopPackagePath = new URL("packages/desktop/package.json", repoRoot);
-@@ -107,6 +113,16 @@ test("gated checks are statically named jobs with real job-level gating", () =>
+@@ -95,13 +101,13 @@ function filesUnder(relativeDirectory, predicate) {
+     .sort();
+ }
+ 
+-// Evaluates a workflow's own cancel-in-progress expression for a given trigger.
+-function cancelsInProgress(workflowPath, { ref, event = "push", inputs = {} }) {
+-  const source = readFileSync(workflowPath, "utf8");
++// Evaluates Docker's own cancel-in-progress expression for a given trigger.
++function dockerCancelsInProgress({ ref, event = "push", inputs = {} }) {
++  const source = readFileSync(dockerWorkflowPath, "utf8");
+   const expression = /^concurrency:\n  group: .+\n  cancel-in-progress: \$\{\{ (.+) \}\}$/m.exec(
+     source,
+   );
+-  assert.ok(expression, `${workflowPath.pathname} decides cancellation per run`);
++  assert.ok(expression, "Docker decides cancellation per run");
+   return runInNewContext(expression[1], {
+     github: { ref, event_name: event },
+     inputs,
+@@ -122,6 +128,16 @@ test("gated checks are statically named jobs with real job-level gating", () =>
      const job = jobs.get(jobId)?.join("\n");
      assert.ok(job, `missing static job ${jobId}`);
      assert.match(job, new RegExp(`^    name: ${expected.name.replace(/[()]/g, "\\$&")}$`, "m"));
@@ -558,7 +576,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
      assert.match(job, /needs\.changes\.outputs\.full != 'false'/);
      for (const contract of expected.contracts ?? [expected.contract]) {
        assert.match(job, new RegExp(`needs\\.changes\\.outputs\\.${contract} != 'false'`));
-@@ -114,6 +130,52 @@ test("gated checks are statically named jobs with real job-level gating", () =>
+@@ -129,8 +145,54 @@ test("gated checks are statically named jobs with real job-level gating", () =>
    }
  });
  
@@ -609,9 +627,33 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 +});
 +
  test("pull-request checks run for every base branch, including stacked PRs", () => {
-   for (const workflowPath of [
-     ciWorkflowPath,
-@@ -138,7 +200,7 @@ test("change gating allows superseded workflow runs to cancel", () => {
+-  for (const workflowPath of [ciWorkflowPath, nixWorkflowPath, desktopPackagesWorkflowPath]) {
++  for (const workflowPath of [ciWorkflowPath, desktopPackagesWorkflowPath]) {
+     const trigger = readFileSync(workflowPath, "utf8").split("jobs:", 1)[0];
+     const pullRequest = trigger.match(/^  pull_request:\n((?:    .*\n)*)/m);
+     assert.ok(pullRequest, `${workflowPath.pathname} runs on pull requests`);
+@@ -138,25 +200,18 @@ test("pull-request checks run for every base branch, including stacked PRs", ()
+   }
+ });
+ 
+-test("superseded CI and packaging runs cancel everywhere except main", () => {
++test("change gating allows superseded workflow runs to cancel", () => {
+   assert.match(
+     readFileSync(ciWorkflowPath, "utf8"),
+-    /^concurrency:\n  group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/m,
+-    "CI groups runs by ref",
++    /^concurrency:\n  group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true$/m,
++    "a newer push to the same ref cancels the superseded CI run",
+   );
+-  for (const workflowPath of [ciWorkflowPath, dockerWorkflowPath, desktopPackagesWorkflowPath]) {
+-    const cancels = (ref) => cancelsInProgress(workflowPath, { ref });
+-    // A run cancelled mid-flight leaves CANCELLED checks, which paint the main commit red.
+-    assert.equal(cancels("refs/heads/main"), false, workflowPath.pathname);
+-    assert.equal(cancels("refs/pull/1/merge"), true, workflowPath.pathname);
+-    assert.equal(cancels("refs/heads/release/1.0"), true, workflowPath.pathname);
+-  }
+   for (const workflowPath of [ciWorkflowPath, dockerWorkflowPath, nixWorkflowPath]) {
+     const source = readFileSync(workflowPath, "utf8");
      assert.doesNotMatch(
        source,
        /\$\{\{\s*always\(\)/,
@@ -620,11 +662,11 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
      );
    }
  });
-@@ -375,11 +437,24 @@ test("browser and desktop tests have exclusive, directory-owned suites", () => {
+@@ -394,134 +449,136 @@ test("browser and desktop tests have exclusive, directory-owned suites", () => {
    ]);
  });
  
--test("packaging runs on main without allocating pull-request runners", () => {
+-test("Docker packaging runs on main while Nix verifies packaging PRs on Linux", () => {
 +test("non-required publish workflows avoid runners with path filters or manual dispatch", () => {
 +  for (const workflowPath of [dockerWorkflowPath, nixWorkflowPath, websiteWorkflowPath]) {
 +    const source = readFileSync(workflowPath, "utf8");
@@ -638,17 +680,71 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 +});
 +
 +test("Docker and Nix remain manual-only without allocating pull-request runners", () => {
-   for (const workflowPath of [dockerWorkflowPath, nixWorkflowPath]) {
-     const source = readFileSync(workflowPath, "utf8");
-     const trigger = source.split("jobs:", 1)[0];
--    assert.match(trigger, /push:\s*\n\s+branches: \[main\]/);
++  for (const workflowPath of [dockerWorkflowPath, nixWorkflowPath]) {
++    const source = readFileSync(workflowPath, "utf8");
++    const trigger = source.split("jobs:", 1)[0];
 +    assert.match(trigger, /workflow_dispatch:/);
 +    assert.doesNotMatch(trigger, /^  push:/m);
-     assert.doesNotMatch(trigger, /pull_request/);
-     assert.doesNotMatch(source, /dorny\/paths-filter/);
-   }
-@@ -398,13 +473,10 @@ test("packaging runs on main without allocating pull-request runners", () => {
-   assert.match(nix.split("jobs:", 1)[0], /^\s+workflow_dispatch:/m);
++    assert.doesNotMatch(trigger, /pull_request/);
++    assert.doesNotMatch(source, /dorny\/paths-filter/);
++  }
++});
++
++test("Docker checks can be superseded without cancelling publishes", () => {
+   const docker = readFileSync(dockerWorkflowPath, "utf8");
+-  const dockerTrigger = docker.split("jobs:", 1)[0];
+-  assert.match(dockerTrigger, /push:\s*\n\s+branches: \[main\]/);
+-  assert.doesNotMatch(dockerTrigger, /pull_request/);
+-  assert.doesNotMatch(docker, /dorny\/paths-filter/);
+   assert.match(
+     docker,
+     /group: docker-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.publish == 'true' && format\('publish-\{0\}', inputs\.paseo_version \|\| github\.run_id\) \|\| github\.ref \}\}/,
+     "manual Docker release retries use their own concurrency group so main pushes never cancel them",
+   );
+-  assert.equal(
+-    cancelsInProgress(dockerWorkflowPath, { ref: "refs/tags/v1.0.0" }),
+-    false,
+-    "tag publishes finish",
+-  );
++  assert.equal(dockerCancelsInProgress({ ref: "refs/tags/v1.0.0" }), false, "tag publishes finish");
+   const dispatch = (publish) =>
+-    cancelsInProgress(dockerWorkflowPath, {
+-      ref: "refs/heads/release/1.0",
++    dockerCancelsInProgress({
++      ref: "refs/heads/downstream/patch-build",
+       event: "workflow_dispatch",
+       inputs: { publish },
+     });
+   assert.equal(dispatch("true"), false, "manual publishes finish");
+   assert.equal(dispatch("false"), true, "a newer manual check supersedes the running one");
+-
+-  const nix = readFileSync(nixWorkflowPath, "utf8");
+-  const nixTrigger = nix.split("jobs:", 1)[0];
+-  assert.match(nixTrigger, /push:\s*\n\s+branches: \[main\]/);
+-  assert.match(nixTrigger, /^\s+workflow_dispatch:/m);
+-  assert.match(nixTrigger, /pull_request:\s*\n\s+paths:/);
+-  for (const expectedPath of [
+-    "nix/**",
+-    "packages/server/**",
+-    "packages/cli/**",
+-    "packages/desktop/**",
+-    "scripts/trace-daemon.mjs",
+-    "scripts/is-main-module.mjs",
+-    ".github/workflows/nix.yml",
+-  ]) {
+-    assert.match(
+-      nixTrigger,
+-      new RegExp(`- "${expectedPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`),
+-      `Nix PR paths include ${expectedPath}`,
+-    );
+-  }
+-  assert.match(nixTrigger, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+-  assert.doesNotMatch(nix, /dorny\/paths-filter/);
+-  assert.match(
+-    jobBlocks(nix).get("build-desktop-darwin").join("\n"),
+-    /^    if: \$\{\{ github\.event_name != 'pull_request' \}\}$/m,
+-    "Nix PR checks run the Linux build and daemon smoke without allocating macOS runners",
+-  );
  });
  
 -test("CI and desktop packaging verify release branches isolated from main traffic", () => {
@@ -656,14 +752,17 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 -  assert.match(ciTrigger, /push:\s*\n\s+branches: \[main, "release\/\*\*"\]/);
 -
 +test("desktop packaging smokes patch-branch pushes and only the pull requests that touch packaging", () => {
-   const source = readFileSync(new URL(".github/workflows/desktop-packages.yml", repoRoot), "utf8");
+   const source = readFileSync(desktopPackagesWorkflowPath, "utf8");
    const trigger = source.split("jobs:", 1)[0];
 -  assert.match(trigger, /push:\s*\n\s+branches: \[main, "release\/\*\*"\]/);
 +  assert.match(trigger, /push:\s*\n\s+branches: \[downstream\/patch-build\]/);
    assert.match(trigger, /^\s+workflow_dispatch:/m);
    assert.match(trigger, /pull_request:\s*\n\s+paths:/);
    assert.match(trigger, /- "packages\/desktop\/\*\*"/);
-@@ -415,64 +487,81 @@ test("CI and desktop packaging verify release branches isolated from main traffi
++  assert.match(trigger, /^\s+cancel-in-progress: true$/m);
+   assert.doesNotMatch(source, /dorny\/paths-filter/);
+   for (const action of ["actions/checkout", "actions/setup-node", "actions/upload-artifact"]) {
+     assert.match(source, new RegExp(`${action}@[0-9a-f]{40} # v\\d+\\.\\d+\\.\\d+`));
    }
  });
  
@@ -671,6 +770,12 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 -  const source = readFileSync(
 -    new URL("packages/app/.eas/workflows/release-mobile.yml", repoRoot),
 -    "utf8",
+-  );
+-  const jobs = jobBlocks(source);
+-  const uploads = [...jobs.entries()].filter(
+-    ([, lines]) =>
+-      lines.some((line) => /^    type: (submit|testflight)$/.test(line)) &&
+-      lines.some((line) => line.includes("needs.build_ios.outputs.build_id")),
 +test("fork daemon, desktop, and app releases use separate commands and tags", () => {
 +  const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 +  const paseoJson = JSON.parse(readFileSync(new URL("paseo.json", repoRoot), "utf8"));
@@ -679,30 +784,25 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 +    packageJson.scripts["release:fork:desktop"],
 +    "node scripts/release-fork-desktop.mjs",
    );
--  const jobs = jobBlocks(source);
--  const uploads = [...jobs.entries()].filter(
--    ([, lines]) =>
--      lines.some((line) => /^    type: (submit|testflight)$/.test(line)) &&
--      lines.some((line) => line.includes("needs.build_ios.outputs.build_id")),
-+  assert.equal(packageJson.scripts["release:fork:app"], "node scripts/release-fork-app.mjs");
-+  assert.equal(paseoJson.scripts["release-fork-app-eas"], undefined);
-+  assert.match(
-+    paseoJson.scripts["release-fork-app"].command,
-+    /^node \.\/scripts\/release-fork-app\.mjs(?:;|$)/,
-   );
 -  assert.equal(uploads.length, 1, "the iOS binary must be uploaded exactly once");
 -  const [distributionId, distributionLines] = uploads[0];
 -  const distribution = distributionLines.join("\n");
 -  assert.match(distribution, /^    type: testflight$/m);
 -  assert.match(distribution, /external_groups:\s*\n\s+- Paseo Beta/);
 -  assert.match(distribution, /^      submit_beta_review: true$/m);
- 
+-
 -  const review = jobs.get("submit_ios_for_review").join("\n");
 -  assert.match(review, new RegExp(`needs: \\[build_ios, ${distributionId}\\]`));
 -  assert.match(review, /APP_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_version \}\}"/);
--  assert.match(
++  assert.equal(packageJson.scripts["release:fork:app"], "node scripts/release-fork-app.mjs");
++  assert.equal(paseoJson.scripts["release-fork-app-eas"], undefined);
+   assert.match(
 -    review,
 -    /APP_BUILD_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_build_version \}\}"/,
++    paseoJson.scripts["release-fork-app"].command,
++    /^node \.\/scripts\/release-fork-app\.mjs(?:;|$)/,
++  );
++
 +  const daemonScript = readFileSync(daemonReleaseScriptPath, "utf8");
 +  assert.match(daemonScript, /releaseForkDaemon/);
 +
@@ -779,17 +879,17 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
 +  assert.match(resubmit, /^  workflow_dispatch:$/m);
 +  assert.doesNotMatch(resubmit, /replace_in_review|REPLACE_IN_REVIEW/);
 +  assert.match(resubmit, /bundle exec fastlane ios submit_review/);
-+
-+  const fastfile = readFileSync(new URL("packages/app/fastlane/Fastfile", repoRoot), "utf8");
-+  assert.match(fastfile, /replace_in_review: IosReview\.parse_bool\(ENV\["REPLACE_IN_REVIEW"\]\)/);
  
 -  // Validate all EAS workflow YAML files with Ruby's built-in Psych YAML parser,
 -  // check Ruby syntax on Fastlane files, and run the Ruby unit test suite.
++  const fastfile = readFileSync(new URL("packages/app/fastlane/Fastfile", repoRoot), "utf8");
++  assert.match(fastfile, /replace_in_review: IosReview\.parse_bool\(ENV\["REPLACE_IN_REVIEW"\]\)/);
++
 +  // Validate the fork's EAS workflows and keep syntax and behavior coverage for the Fastlane lanes.
    const yamlCheck = spawnSync(
      "ruby",
      [
-@@ -481,8 +570,6 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
+@@ -530,8 +587,6 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
        'ARGV.each { |p| data = YAML.safe_load_file(p); raise "Invalid YAML: #{p}" unless data.is_a?(Hash) && data["jobs"].is_a?(Hash) }',
        "packages/app/.eas/workflows/release-mobile.yml",
        "packages/app/.eas/workflows/resubmit-ios-review.yml",
@@ -798,7 +898,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
      ],
      { cwd: repoRoot, encoding: "utf8" },
    );
-@@ -497,10 +584,17 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
+@@ -546,10 +601,17 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
      assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
    }
  
@@ -820,7 +920,24 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
    assert.equal(unitTests.status, 0, `${unitTests.stdout}\n${unitTests.stderr}`);
  });
  
-@@ -557,12 +651,13 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -578,6 +640,16 @@ test("eight Playwright shards share two-worker coverage", () => {
+   assert.equal(jobs.has("playwright"), false);
+ });
+ 
++test("typecheck verifies the daemon trace and keeps failed website test results", () => {
++  const jobs = jobBlocks(readFileSync(ciWorkflowPath, "utf8"));
++  const typecheck = jobs.get("typecheck").join("\n");
++  assert.match(typecheck, /^        run: node --test scripts\/trace-daemon\.test\.mjs$/m);
++  assert.match(
++    typecheck,
++    /npm run test:e2e --workspace=@getpaseo\/website[\s\S]*?\n      - name: Upload website test artifacts\n        uses: actions\/upload-artifact@[^\n]+\n        if: failure\(\)\n        with:\n          name: website-playwright-results\n          path: packages\/website\/test-results\//,
++  );
++});
++
+ test("quality preserves commands and routes each domain independently after failures", () => {
+   const jobs = jobBlocks(readFileSync(ciWorkflowPath, "utf8"));
+   const quality = jobs.get("quality").join("\n");
+@@ -608,12 +680,13 @@ test("quality preserves commands and routes each domain independently after fail
      Object.values(commands).flat(),
    );
    const domains = Object.keys(commands);
@@ -839,7 +956,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
        steps: { install: { outcome: installed ? "success" : "failure" } },
        cancelled: () => cancelled,
        success: () => false,
-@@ -570,6 +665,7 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -621,6 +694,7 @@ test("quality preserves commands and routes each domain independently after fail
    }
    const disabled = { full: "false", ...Object.fromEntries(domains.map((key) => [key, "false"])) };
    const jobCondition = /    if: \$\{\{ (.+) \}\}/.exec(quality)[1];
@@ -847,7 +964,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
    assert.equal(accepts(jobCondition, disabled), false);
    for (const selected of domains) {
      const outputs = { ...disabled, [selected]: "true" };
-@@ -579,12 +675,24 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -630,12 +704,24 @@ test("quality preserves commands and routes each domain independently after fail
      }
    }
    for (const [, expression] of checks) {
@@ -873,7 +990,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
  });
  
  test("plugin SDK tests run on real Windows", () => {
-@@ -653,10 +761,9 @@ test("Windows units and integration run independently with complete routed cover
+@@ -704,10 +790,9 @@ test("Windows units and integration run independently with complete routed cover
    function condition(job) {
      return /    if: \$\{\{ (.+) \}\}/.exec(job)[1];
    }
@@ -886,7 +1003,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
      });
    }
    const unitCondition = condition(windows);
-@@ -684,8 +791,10 @@ test("Windows units and integration run independently with complete routed cover
+@@ -735,8 +820,10 @@ test("Windows units and integration run independently with complete routed cover
      assert.equal(selected(unitStep, outputs), integrations);
      assert.equal(selected(pluginStep, outputs), integrations);
      assert.equal(selected(hubStep, outputs), hub);
@@ -899,7 +1016,7 @@ index cc7ab2d35417bf903f5d44fe9c3f3c867693e532..f9fecdcfdb378c19f84c8cc586d7ba3e
    }
  });
  
-@@ -695,16 +804,11 @@ test("desktop release creates release-manifests before entering it and uses the
+@@ -746,16 +833,11 @@ test("desktop release creates release-manifests before entering it and uses the
    assert.match(workflow, /mkdir -p release-manifests\s*\n\s+cd release-manifests/);
  });
  

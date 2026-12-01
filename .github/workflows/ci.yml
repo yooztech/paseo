@@ -152,6 +152,14 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.changes.outputs.full != 'false' || needs.changes.outputs.sdk != 'false') }}
         run: npm run test --workspace=@getpaseo/highlight
 
+      - name: Build workflows package
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.changes.outputs.full != 'false' || needs.changes.outputs.sdk != 'false') }}
+        run: npm run build:workflows
+
+      - name: Run workflows tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.changes.outputs.full != 'false' || needs.changes.outputs.sdk != 'false') }}
+        run: npm run test --workspace=@getpaseo/workflows
+
       - name: Typecheck client examples
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.changes.outputs.full != 'false' || needs.changes.outputs.sdk != 'false') }}
         run: npm run typecheck:examples --workspace=@getpaseo/client
@@ -213,6 +221,9 @@ jobs:
       - name: Verify dependency patch recovery
         run: node --test scripts/postinstall-patches.test.mjs
 
+      - name: Verify daemon runtime trace contract
+        run: node --test scripts/trace-daemon.test.mjs
+
       - name: Build server stack
         run: npm run build:server
 
@@ -251,6 +262,15 @@ jobs:
 
       - name: Verify website mockups
         run: npm run test:e2e --workspace=@getpaseo/website
+
+      - name: Upload website test artifacts
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: website-playwright-results
+          path: packages/website/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify public package contents
         run: |

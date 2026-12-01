@@ -1,7 +1,7 @@
-diff --git a/packages/client/src/daemon-client.ts b/packages/client/src/daemon-client.ts
-index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87e454dc22 100644
---- a/packages/client/src/daemon-client.ts
-+++ b/packages/client/src/daemon-client.ts
+diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
+index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5bf30b844 100644
+--- a/packages/client/src/daemon-client-core.ts
++++ b/packages/client/src/daemon-client-core.ts
 @@ -27,6 +27,10 @@ import {
    type TimelineSubscription,
  } from "./connection/index.js";
@@ -13,7 +13,7 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
  import type { CreationSnapshot } from "@getpaseo/protocol/messages";
  import type { JsonValue } from "@getpaseo/protocol/agent-types";
  import type { z } from "zod";
-@@ -71,6 +75,9 @@ import type {
+@@ -69,6 +73,9 @@ import type {
    CheckoutStatusResponse,
    CheckoutCommit,
    CheckoutWorktree,
@@ -23,7 +23,7 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
    ParsedDiffFile,
    CheckoutCommitResponse,
    CheckoutMergeResponse,
-@@ -84,6 +91,7 @@ import type {
+@@ -82,6 +89,7 @@ import type {
    CheckoutForgeSetAutoMergeResponse,
    CheckoutGithubSetAutoMergeResponse,
    CheckoutForgeGetCheckDetailsResponse,
@@ -31,7 +31,7 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
    CheckoutGithubGetCheckDetailsResponse,
    CheckoutPrStatusResponse,
    PullRequestTimelineResponse,
-@@ -599,6 +607,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
+@@ -611,6 +619,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
  type CheckoutForgeSetAutoMergePayload = CheckoutForgeSetAutoMergeResponse["payload"];
  type CheckoutGithubSetAutoMergePayload = CheckoutGithubSetAutoMergeResponse["payload"];
  type CheckoutForgeGetCheckDetailsPayload = CheckoutForgeGetCheckDetailsResponse["payload"];
@@ -39,7 +39,7 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
  type CheckoutGithubGetCheckDetailsPayload = CheckoutGithubGetCheckDetailsResponse["payload"];
  type CheckoutPrStatusPayload = CheckoutPrStatusResponse["payload"];
  type PullRequestTimelinePayload = PullRequestTimelineResponse["payload"];
-@@ -1011,6 +1020,18 @@ export interface RenameBranchInput {
+@@ -1023,6 +1032,18 @@ export interface RenameBranchInput {
    branch: string;
    requestId?: string;
  }
@@ -58,7 +58,7 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
  export interface RenameTerminalInput {
    terminalId: string;
    title: string;
-@@ -5117,6 +5138,7 @@ export class DaemonClient {
+@@ -5155,6 +5176,7 @@ export class DaemonClientCore {
          addAll: input.addAll,
        },
        responseType: "checkout_commit_response",
@@ -66,10 +66,10 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
      });
    }
  
-@@ -5206,6 +5228,92 @@ export class DaemonClient {
-     }
+@@ -5245,6 +5267,93 @@ export class DaemonClientCore {
      return { baseRef: payload.baseRef, commits: payload.commits };
    }
+ 
 +  // FORK(repository-graph): thin client entry points for fork-only RPCs.
 +  async getRepositoryGraphHistory(
 +    cwd: string,
@@ -156,13 +156,14 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
 +      ),
 +    );
 +  }
- 
++
    /** Every git worktree of the repository `cwd` is in, whoever created it. */
    async listCheckoutWorktrees(cwd: string, requestId?: string): Promise<CheckoutWorktree[]> {
-@@ -5341,6 +5449,25 @@ export class DaemonClient {
-       },
+     const payload =
+@@ -5380,6 +5489,26 @@ export class DaemonClientCore {
      );
    }
+ 
 +  async checkoutForgeGetBranchPipeline(
 +    input: {
 +      cwd: string;
@@ -182,9 +183,10 @@ index 4fac27d4200b753470443759b18b6282ef71aef6..8b9067bc4b2cc84b77d2efa2f0a78c87
 +      },
 +    );
 +  }
- 
++
    async checkoutGithubGetCheckDetails(
      input: {
+       cwd: string;
 diff --git a/packages/plugin/src/migration-doc.test.ts b/packages/plugin/src/migration-doc.test.ts
 deleted file mode 100644
 index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..0000000000000000000000000000000000000000
@@ -215,10 +217,10 @@ index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..00000000000000000000000000000000
 -  });
 -});
 diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
-index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218c6c9e139 100644
+index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff3c392b81 100644
 --- a/packages/protocol/src/messages.ts
 +++ b/packages/protocol/src/messages.ts
-@@ -128,6 +128,37 @@ import {
+@@ -140,6 +140,37 @@ import {
    BrowserAutomationExecuteResponseSchema,
  } from "./browser-automation/rpc-schemas.js";
  import { BrowserAutomationHostCapabilitySchema } from "./browser-automation/capabilities.js";
@@ -256,7 +258,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
  import {
    PaseoConfigRawSchema,
    PaseoLifecycleCommandRawSchema,
-@@ -201,11 +232,19 @@ const MutableStructuredGenerationProviderSchema = z
+@@ -218,11 +249,19 @@ const MutableStructuredGenerationProviderSchema = z
    })
    .passthrough();
  
@@ -276,7 +278,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    })
    .passthrough();
  
-@@ -214,6 +253,7 @@ const MutableMetadataGenerationConfigPatchSchema = z
+@@ -231,6 +270,7 @@ const MutableMetadataGenerationConfigPatchSchema = z
      providers: z.array(MutableStructuredGenerationProviderSchema).optional(),
      // COMPAT(metadataGenerationInstructions): added in v0.18.0, keep optional while older daemons omit it.
      instructions: z.string().optional(),
@@ -284,7 +286,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    })
    .passthrough();
  
-@@ -2741,6 +2781,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
+@@ -2762,6 +2802,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
    CheckoutCheckDetailsRequestPayloadSchema.extend({
      type: z.literal("checkout.github.get_check_details.request"),
    });
@@ -298,7 +300,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
  
  export const CheckoutPrStatusRequestSchema = z.object({
    type: z.literal("checkout_pr_status_request"),
-@@ -3758,9 +3805,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+@@ -3802,9 +3849,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeRequestSchema,
    CheckoutCommitsListRequestSchema,
    CheckoutWorktreesListRequestSchema,
@@ -313,7 +315,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    CheckoutPrStatusRequestSchema,
    PullRequestTimelineRequestSchema,
    CheckoutSwitchBranchRequestSchema,
-@@ -4079,6 +4131,8 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4123,6 +4175,8 @@ export const ServerInfoStatusPayloadSchema = z
          // gate and githubCheckDetails fallback after 2027-01-17 once the
          // supported daemon floor is >= v0.2.0.
          forgeCheckDetails: z.boolean().optional(),
@@ -322,7 +324,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and github_search fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
-@@ -4210,6 +4264,13 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4261,6 +4315,13 @@ export const ServerInfoStatusPayloadSchema = z
          commitsList: z.boolean().optional(),
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: z.boolean().optional(),
@@ -336,7 +338,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: z.boolean().optional(),
          // COMPAT(hopliteProvider): added after v0.11.2, remove after 2027-04-15 once host floor includes the bundled adapter.
-@@ -4506,8 +4567,10 @@ const WorkspaceGitRuntimePayloadSchema = z
+@@ -4565,8 +4626,10 @@ const WorkspaceGitRuntimePayloadSchema = z
        })
        .nullable()
        .optional(),
@@ -347,7 +349,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    })
    .optional()
    .nullable();
-@@ -5930,8 +5993,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
+@@ -5989,8 +6052,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.null(),
    baseRef: z.null(),
    aheadBehind: z.null(),
@@ -358,7 +360,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    hasRemote: z.boolean(),
    remoteUrl: z.null(),
  });
-@@ -5945,8 +6010,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6004,8 +6069,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string().nullable(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -369,7 +371,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -5960,8 +6027,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6019,8 +6086,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -380,7 +382,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6408,6 +6477,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
+@@ -6467,6 +6536,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
      requestId: z.string(),
    }),
  });
@@ -399,7 +401,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
  
  export const CheckoutPrStatusResponseSchema = z.object({
    type: z.literal("checkout_pr_status_response"),
-@@ -7979,9 +8060,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+@@ -8053,9 +8134,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeResponseSchema,
    CheckoutCommitsListResponseSchema,
    CheckoutWorktreesListResponseSchema,
@@ -414,7 +416,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
    CheckoutPrStatusResponseSchema,
    PullRequestTimelineResponseSchema,
    CheckoutSwitchBranchResponseSchema,
-@@ -8397,6 +8483,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
+@@ -8472,6 +8558,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
  export type CheckoutWorktree = z.infer<typeof CheckoutWorktreeSchema>;
  export type CheckoutWorktreesListRequest = z.infer<typeof CheckoutWorktreesListRequestSchema>;
  export type CheckoutWorktreesListResponse = z.infer<typeof CheckoutWorktreesListResponseSchema>;
@@ -445,7 +447,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
  export type CheckoutCommitFileDiffRequest = z.infer<typeof CheckoutCommitFileDiffRequestSchema>;
  export type CheckoutCommitFileDiffResponse = z.infer<typeof CheckoutCommitFileDiffResponseSchema>;
  export type ParsedDiffFile = z.infer<typeof ParsedDiffFileSchema>;
-@@ -8423,6 +8533,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
+@@ -8498,6 +8608,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
  export type CheckoutGithubGetCheckDetailsRequest = z.infer<
    typeof CheckoutGithubGetCheckDetailsRequestSchema
  >;
@@ -455,7 +457,7 @@ index a3d59bf2e6c8a4d5ce5409a749cfccf5e09af9a3..9affdf6055824a38bae65e1cd593d218
  export type CheckoutCheckDetails = z.infer<typeof CheckoutCheckDetailsSchema>;
  export type CheckoutGithubCheckDetails = z.infer<typeof CheckoutGithubCheckDetailsSchema>;
  export type CheckoutPipeline = z.infer<typeof CheckoutPipelineSchema>;
-@@ -8434,6 +8547,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
+@@ -8509,6 +8622,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
  export type CheckoutGithubGetCheckDetailsResponse = z.infer<
    typeof CheckoutGithubGetCheckDetailsResponseSchema
  >;
@@ -491,8 +493,93 @@ index a9cb10b7a2fd8d4b0d5ed074cad3927bc215bfa0..ad3b53e47d9c079e02d079d03380e57c
  
    const providers: RequestedSpeechProviders = {
      dictationStt: { provider: "local", explicit: true },
+diff --git a/packages/server/src/server/agent/agent-response-loop.test.ts b/packages/server/src/server/agent/agent-response-loop.test.ts
+index 5253f617329ddcd96ba22fffdc768c9d256cb291..466858114862861e2eda4ffa1260e3fa0ebb25b5 100644
+--- a/packages/server/src/server/agent/agent-response-loop.test.ts
++++ b/packages/server/src/server/agent/agent-response-loop.test.ts
+@@ -199,6 +199,37 @@ describe("generateStructuredAgentResponse", () => {
+     }
+   });
+ 
++  it("counts time spent creating the agent against its generation budget", async () => {
++    vi.useFakeTimers();
++    try {
++      const run = Promise.withResolvers<never>().promise;
++      const creation = Promise.withResolvers<void>();
++      const { manager, closed, deleted } = createRunnerManager(() => run);
++      const createAgent = manager.createAgent.bind(manager);
++      vi.spyOn(manager, "createAgent").mockImplementation(async (...args) => {
++        await creation.promise;
++        return createAgent(...args);
++      });
++
++      const generation = generateStructuredAgentResponse({
++        manager,
++        agentConfig: { provider: "claude", cwd: "/tmp/project" },
++        prompt: "Return JSON",
++        schema,
++        timeoutMs: 25,
++      });
++      const settled = expect(generation).rejects.toBeInstanceOf(StructuredAgentTimeoutError);
++      await vi.advanceTimersByTimeAsync(10);
++      creation.resolve();
++      await vi.advanceTimersByTimeAsync(15);
++      await settled;
++      expect(closed).toEqual(["generator"]);
++      expect(deleted).toEqual(["generator"]);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
+   it("bounds the whole generation, not each retry", async () => {
+     vi.useFakeTimers();
+     try {
+@@ -318,6 +349,42 @@ describe("generateStructuredAgentResponseWithFallback", () => {
+     expect(manager.checkedProviders).toEqual(["claude", "codex"]);
+   });
+ 
++  it("moves to a fresh candidate when a provider availability check stalls", async () => {
++    vi.useFakeTimers();
++    try {
++      const manager = createManager([{ provider: "codex", available: true, error: null }]);
++      const getProviderAvailability = manager.getProviderAvailability.bind(manager);
++      const stalled = Promise.withResolvers<never>().promise;
++      const check = vi.spyOn(manager, "getProviderAvailability").mockImplementation((provider) => {
++        if (provider === "claude") {
++          return stalled;
++        }
++        return getProviderAvailability(provider);
++      });
++
++      const generation = generateStructuredAgentResponseWithFallback({
++        manager,
++        cwd: "/tmp/project",
++        prompt: "Return JSON",
++        schema,
++        providers: [{ provider: "claude" }, { provider: "codex" }],
++        timeoutMs: 75,
++        providerTimeoutMs: 25,
++        runner: async ({ agentConfig, timeoutMs }) => {
++          expect(agentConfig.provider).toBe("codex");
++          expect(timeoutMs).toBe(25);
++          return { summary: "ok" };
++        },
++      });
++      const settled = expect(generation).resolves.toEqual({ summary: "ok" });
++      await vi.advanceTimersByTimeAsync(25);
++      await settled;
++      expect(check.mock.calls).toEqual([["claude"], ["codex"]]);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
+   it("falls back when an available provider fails", async () => {
+     const calls: Array<{ provider: string; model?: string }> = [];
+     const manager = createManager([
 diff --git a/packages/server/src/server/agent/agent-response-loop.ts b/packages/server/src/server/agent/agent-response-loop.ts
-index 79f625b025d78f88854697847e85112407d994fc..9254536243f37078a245d6e9dee0e122e3be9c2e 100644
+index 463eba4482bcd9fec56c4ec361c0ef68ffe13ce9..32dec98803e3570b62f32a380e4ac1cf6a273f3a 100644
 --- a/packages/server/src/server/agent/agent-response-loop.ts
 +++ b/packages/server/src/server/agent/agent-response-loop.ts
 @@ -1,5 +1,6 @@
@@ -502,121 +589,93 @@ index 79f625b025d78f88854697847e85112407d994fc..9254536243f37078a245d6e9dee0e122
  import type { AgentProvider, AgentSessionConfig } from "./agent-sdk-types.js";
  import type { AgentManager } from "./agent-manager.js";
  
-@@ -78,6 +79,7 @@ export interface StructuredAgentGenerationOptions<T> {
-   schema: z.ZodType<T> | JsonSchema;
+@@ -118,6 +119,8 @@ export interface StructuredAgentGenerationWithFallbackOptions<T> {
    maxRetries?: number;
    schemaName?: string;
-+  timeoutMs?: number;
- }
- 
- export interface StructuredAgentGenerationWithFallbackOptions<T> {
-@@ -93,6 +95,7 @@ export interface StructuredAgentGenerationWithFallbackOptions<T> {
-   persistSession?: boolean;
-   maxRetries?: number;
-   schemaName?: string;
-+  timeoutMs?: number;
+   timeoutMs?: number;
++  // Per-candidate budget, including the availability check, within the shared timeout.
++  providerTimeoutMs?: number;
    logger?: StructuredGenerationLogger;
    runner?: <TResult>(options: StructuredAgentGenerationOptions<TResult>) => Promise<TResult>;
  }
-@@ -354,15 +357,30 @@ export async function getStructuredAgentResponse<T>(
- export async function generateStructuredAgentResponse<T>(
-   options: StructuredAgentGenerationOptions<T>,
- ): Promise<T> {
--  const { manager, agentConfig, agentId, persistSession, prompt, schema, maxRetries, schemaName } =
--    options;
-+  const {
-+    manager,
-+    agentConfig,
-+    agentId,
-+    persistSession,
-+    prompt,
-+    schema,
-+    maxRetries,
-+    schemaName,
-+    timeoutMs,
-+  } = options;
-+  const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
+@@ -382,6 +385,7 @@ export async function generateStructuredAgentResponse<T>(
+   const { manager, agentConfig, agentId, persistSession, prompt, schema, maxRetries, schemaName } =
+     options;
+   const timeoutMs = options.timeoutMs ?? DEFAULT_STRUCTURED_GENERATION_TIMEOUT_MS;
++  const deadline = Date.now() + timeoutMs;
    const agent = await manager.createAgent(agentConfig, agentId, {
      persistSession,
      workspaceId: undefined,
-   });
+@@ -389,6 +393,10 @@ export async function generateStructuredAgentResponse<T>(
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   let timedOut = false;
    try {
++    const remainingMs = deadline - Date.now();
++    if (remainingMs <= 0) {
++      throw new StructuredAgentTimeoutError(timeoutMs);
++    }
      const caller: AgentCaller = async (nextPrompt) => {
--      const result = await manager.runAgent(agent.id, nextPrompt);
-+      const remainingMs = deadline === undefined ? undefined : Math.max(0, deadline - Date.now());
-+      const run = manager.runAgent(agent.id, nextPrompt);
-+      const result =
-+        remainingMs === undefined
-+          ? await run
-+          : await withTimeout(run, remainingMs, `Structured generation timed out (${timeoutMs}ms)`);
-       if (typeof result.finalText === "string" && result.finalText.length > 0) {
-         return result.finalText;
-       }
-@@ -395,6 +413,18 @@ function errorMessage(error: unknown): string {
-   return String(error);
- }
- 
-+function waitBeforeDeadline<T>(
-+  promise: Promise<T>,
-+  deadline: number | undefined,
-+  timeoutMs: number | undefined,
-+): Promise<T> {
-+  if (deadline === undefined) {
-+    return promise;
-+  }
-+  const remainingMs = Math.max(0, deadline - Date.now());
-+  return withTimeout(promise, remainingMs, `Structured generation timed out (${timeoutMs}ms)`);
-+}
-+
- export async function generateStructuredAgentResponseWithFallback<T>(
-   options: StructuredAgentGenerationWithFallbackOptions<T>,
- ): Promise<T> {
-@@ -408,6 +438,7 @@ export async function generateStructuredAgentResponseWithFallback<T>(
-     persistSession,
+       if (timedOut) {
+         throw new StructuredAgentTimeoutError(timeoutMs);
+@@ -415,7 +423,7 @@ export async function generateStructuredAgentResponse<T>(
+         timer = setTimeout(() => {
+           timedOut = true;
+           reject(new StructuredAgentTimeoutError(timeoutMs));
+-        }, timeoutMs);
++        }, remainingMs);
+       }),
+     ]);
+   } finally {
+@@ -451,6 +459,7 @@ export async function generateStructuredAgentResponseWithFallback<T>(
      maxRetries,
      schemaName,
-+    timeoutMs,
+     timeoutMs,
++    providerTimeoutMs,
      logger,
      runner,
    } = options;
-@@ -422,7 +453,23 @@ export async function generateStructuredAgentResponseWithFallback<T>(
-   const attempts: StructuredGenerationAttempt[] = [];
+@@ -478,17 +487,24 @@ export async function generateStructuredAgentResponseWithFallback<T>(
+     });
+     logger?.warn(
+       { provider: candidate.provider, model: candidate.model, schemaName },
+-      "Structured generation: deadline spent, skipping remaining provider",
++      "Structured generation: deadline spent, skipping provider",
+     );
+   };
  
    for (const candidate of providers) {
+-    if (deadline - Date.now() <= 0) {
++    const now = Date.now();
++    if (deadline <= now) {
+       recordDeadlineSkip(candidate, false);
+       continue;
+     }
+ 
 -    const availabilityEntry = await manager.getProviderAvailability(candidate.provider);
-+    const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
-+    let availabilityEntry;
-+    try {
-+      availabilityEntry = await waitBeforeDeadline(
-+        manager.getProviderAvailability(candidate.provider),
-+        deadline,
-+        timeoutMs,
-+      );
-+    } catch (error) {
-+      attempts.push({
-+        provider: candidate.provider,
-+        model: candidate.model ?? null,
-+        available: false,
-+        error: errorMessage(error),
-+      });
-+      continue;
-+    }
++    const candidateDeadline =
++      providerTimeoutMs === undefined ? deadline : Math.min(deadline, now + providerTimeoutMs);
++    const availabilityEntry = await withTimeout(
++      manager.getProviderAvailability(candidate.provider),
++      candidateDeadline - now,
++      "Structured generation timed out while checking provider availability",
++    ).catch((error: unknown) => ({ available: false, error: errorMessage(error) }));
      if (!availabilityEntry.available) {
        const reason = availabilityEntry.error ?? "unavailable";
        attempts.push({
-@@ -445,6 +492,7 @@ export async function generateStructuredAgentResponseWithFallback<T>(
-         schema,
-         maxRetries,
-         schemaName,
-+        ...(deadline === undefined ? {} : { timeoutMs: Math.max(0, deadline - Date.now()) }),
-         persistSession,
-         agentConfig: {
-           ...agentConfigOverrides,
+@@ -504,7 +520,7 @@ export async function generateStructuredAgentResponseWithFallback<T>(
+       continue;
+     }
+ 
+-    const remainingMs = deadline - Date.now();
++    const remainingMs = candidateDeadline - Date.now();
+     if (remainingMs <= 0) {
+       recordDeadlineSkip(candidate, true);
+       continue;
 diff --git a/packages/server/src/server/authorization/operation-permissions.ts b/packages/server/src/server/authorization/operation-permissions.ts
-index 8fcdce59b2f18d0ea68a2fdf2977fb99908ef85a..a20a25e2171a3973a512d6a1b5eb0c4e511fc481 100644
+index fafc6e877d2b5b2ef73b7880f2e1b15860748503..dd9933c208c3f4a5be39f64b618453f40774eb3c 100644
 --- a/packages/server/src/server/authorization/operation-permissions.ts
 +++ b/packages/server/src/server/authorization/operation-permissions.ts
-@@ -55,6 +55,11 @@ const INBOUND_PERMISSION = {
+@@ -59,6 +59,11 @@ const INBOUND_PERMISSION = {
    "checkout.commits.list.request": "workspace.read",
    "checkout.worktrees.list.request": "workspace.read",
    "checkout.discard_changes.request": "workspace.write",
@@ -628,7 +687,7 @@ index 8fcdce59b2f18d0ea68a2fdf2977fb99908ef85a..a20a25e2171a3973a512d6a1b5eb0c4e
    "checkout.forge.get_check_details.request": "workspace.read",
    "checkout.forge.set_auto_merge.request": "workspace.write",
    "checkout.github.get_check_details.request": "workspace.read",
-@@ -313,6 +318,11 @@ const OUTBOUND_PERMISSION = {
+@@ -322,6 +327,11 @@ const OUTBOUND_PERMISSION = {
    "checkout.commits.list.response": "workspace.read",
    "checkout.worktrees.list.response": "workspace.read",
    "checkout.discard_changes.response": "workspace.write",
@@ -692,7 +751,7 @@ index 4046bd6747d977a38e3fbd0a7010f0d733b7e3ef..b75e57c9afa285c2d895b7be49f35fc0
      const daemonHandle = await createTestPaseoDaemon({
        auth: { password: CORRECT_PASSWORD_HASH },
 diff --git a/packages/server/src/server/bootstrap.smoke.test.ts b/packages/server/src/server/bootstrap.smoke.test.ts
-index b9b6bb9f1750e90b547cfa6ba672445dd1a851ef..5bbda62f7af2887a01aba0e879d725dedcb04bf8 100644
+index 908194a296dfe026e5769570ecf34f68f86811a7..e73133290093339d0c101f76a0f76cffeea6e640 100644
 --- a/packages/server/src/server/bootstrap.smoke.test.ts
 +++ b/packages/server/src/server/bootstrap.smoke.test.ts
 @@ -1,4 +1,4 @@
@@ -782,10 +841,10 @@ index b9b6bb9f1750e90b547cfa6ba672445dd1a851ef..5bbda62f7af2887a01aba0e879d725de
    );
    await writeFile(
 diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
-index 8a996fd4241c60100d54448f71d39f35aa056501..79d0f99dd39b674563bd954277b6378026d597d6 100644
+index f75551f0ff54843462bee187d506e8e7576c1073..da118146f9e327b0656241a0d830398ac9136749 100644
 --- a/packages/server/src/server/bootstrap.ts
 +++ b/packages/server/src/server/bootstrap.ts
-@@ -152,7 +152,7 @@ import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
+@@ -156,7 +156,7 @@ import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
  import { admitSecuredRelaySocket } from "./websocket/secure-relay-ingress.js";
  import type { PushNotifications, PushNotificationSender } from "./push/index.js";
  import { getOrCreateServerId } from "./server-id.js";
@@ -794,7 +853,7 @@ index 8a996fd4241c60100d54448f71d39f35aa056501..79d0f99dd39b674563bd954277b63780
  import type { AgentClient, AgentProvider } from "./agent/agent-sdk-types.js";
  import type {
    AgentProfile,
-@@ -439,6 +439,10 @@ export interface PaseoDaemonConfig {
+@@ -406,6 +406,10 @@ export interface PaseoDaemonConfig {
        thinkingOptionId?: string;
      }>;
      instructions?: string;
@@ -805,7 +864,7 @@ index 8a996fd4241c60100d54448f71d39f35aa056501..79d0f99dd39b674563bd954277b63780
    };
    providerOverrides?: Record<string, ProviderOverride>;
    log?: PersistedConfig["log"];
-@@ -540,9 +544,11 @@ function createInitialMetadataGenerationConfig(
+@@ -508,9 +512,11 @@ function createInitialMetadataGenerationConfig(
    config: ResolvedDaemonSettings,
  ): MutableDaemonConfig["metadataGeneration"] {
    const instructions = config.metadataGeneration?.instructions?.trim();
@@ -817,7 +876,7 @@ index 8a996fd4241c60100d54448f71d39f35aa056501..79d0f99dd39b674563bd954277b63780
    };
  }
  
-@@ -586,13 +592,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
+@@ -554,13 +560,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
      skills: { selection: config.skillSelection },
    };
  
@@ -833,7 +892,7 @@ index 8a996fd4241c60100d54448f71d39f35aa056501..79d0f99dd39b674563bd954277b63780
  
    return initialConfig;
  }
-@@ -616,7 +618,7 @@ export async function createPaseoDaemon(
+@@ -584,7 +586,7 @@ export async function createPaseoDaemon(
    });
    const bootstrapStart = performance.now();
    const elapsed = () => `${(performance.now() - bootstrapStart).toFixed(0)}ms`;
@@ -920,10 +979,10 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
      pullRemote: snapshot.git.pullRemote,
      pushRemote: snapshot.git.pushRemote,
 diff --git a/packages/server/src/server/daemon-config-store.test.ts b/packages/server/src/server/daemon-config-store.test.ts
-index dca4ceb79b067fe1351e3eb54cee4ce66f0fe6ad..52ecc4993910511e26ad7320f5f74c503d87b284 100644
+index d7cfc687ee8eadddf635dde62a75616ce0787f19..8192b15483e1ec6ee42aaa203de1ea9586989f46 100644
 --- a/packages/server/src/server/daemon-config-store.test.ts
 +++ b/packages/server/src/server/daemon-config-store.test.ts
-@@ -1442,6 +1442,214 @@ describe("DaemonConfigStore", () => {
+@@ -1475,6 +1475,214 @@ describe("DaemonConfigStore", () => {
    });
  });
  
@@ -1139,7 +1198,7 @@ index dca4ceb79b067fe1351e3eb54cee4ce66f0fe6ad..52ecc4993910511e26ad7320f5f74c50
    const tempDirs: string[] = [];
  
 diff --git a/packages/server/src/server/daemon-config-store.ts b/packages/server/src/server/daemon-config-store.ts
-index 6bbc4015d54c3bbccd13a7c5776295d746726cf6..c9aef56065451ddbe9f180f9c46a94766181a85a 100644
+index 080770ec43de79de33ca68e8a818691d0010c05b..90b545d4210a150f3e78345d445277f13be17d75 100644
 --- a/packages/server/src/server/daemon-config-store.ts
 +++ b/packages/server/src/server/daemon-config-store.ts
 @@ -390,6 +390,7 @@ function pickRelayPatch(
@@ -1165,7 +1224,7 @@ index 6bbc4015d54c3bbccd13a7c5776295d746726cf6..c9aef56065451ddbe9f180f9c46a9476
    };
    return Object.keys(picked).length > 0 ? { metadataGeneration: picked } : {};
  }
-@@ -1001,6 +1010,9 @@ function mergeMetadataGenerationPatch(
+@@ -1021,6 +1030,9 @@ function mergeMetadataGenerationPatch(
        delete next.instructions;
      }
    }
@@ -1266,7 +1325,7 @@ index a9789c906ec5515cd00de64d866f441e572d394c..feca67483b402bc93197c387e6e191d8
          },
        },
 diff --git a/packages/server/src/server/daemon-e2e/terminal-workspace-sdk.e2e.test.ts b/packages/server/src/server/daemon-e2e/terminal-workspace-sdk.e2e.test.ts
-index ebad71827a6822c8e58f669915c55031484d0c93..9649c4f82d28d259ab01717b689bd3f847dd6024 100644
+index cb74520d61ed480fb45b22f83ceb864810d55dc4..e9576321d5ee75bdc6d7f4c158449e804736a91a 100644
 --- a/packages/server/src/server/daemon-e2e/terminal-workspace-sdk.e2e.test.ts
 +++ b/packages/server/src/server/daemon-e2e/terminal-workspace-sdk.e2e.test.ts
 @@ -1,4 +1,4 @@
@@ -1575,10 +1634,10 @@ index f3eddf19e6bee3dac064832ed915c2257be9d814..d24b97c5ee96929afb80d0f8d064c17c
      const parsed = PersistedConfigSchema.parse({
        agents: { catalogRefreshTimeoutMs: 180_000 },
 diff --git a/packages/server/src/server/persisted-config.ts b/packages/server/src/server/persisted-config.ts
-index 09056bbf117f02069ea729e0e4926fe8e20d5a70..2fefd2a0425cac2a30286aad804ddff376ef31a5 100644
+index 97fe84ca6b033867a20616a18cc56a4d79b19838..15a7371f2b20ce89ba9729e1646dde993b29732a 100644
 --- a/packages/server/src/server/persisted-config.ts
 +++ b/packages/server/src/server/persisted-config.ts
-@@ -177,10 +177,18 @@ const StructuredGenerationProviderConfigSchema = z
+@@ -188,10 +188,18 @@ const StructuredGenerationProviderConfigSchema = z
    })
    .strict();
  
@@ -1647,7 +1706,7 @@ index 606adfccff5664d0614305caa351cbd1c643ef8a..fcd3cda1088d3627c0a68ec0ed43888e
    );
    await writeFile(
 diff --git a/packages/server/src/server/plugins/plugin-paseo-api.e2e.test.ts b/packages/server/src/server/plugins/plugin-paseo-api.e2e.test.ts
-index 5392f604730d3889cf54a5da72c276b2ca682ee6..414eec9918762947025651ce66d41c2fd3254a03 100644
+index 73579d526dc94a4f5b6b4ad4943ce31b2d87e771..77ed4c28e61c620d65c97250e0ca30f066cab162 100644
 --- a/packages/server/src/server/plugins/plugin-paseo-api.e2e.test.ts
 +++ b/packages/server/src/server/plugins/plugin-paseo-api.e2e.test.ts
 @@ -10,7 +10,7 @@ import { runInNewContext } from "node:vm";
@@ -1668,7 +1727,7 @@ index 5392f604730d3889cf54a5da72c276b2ca682ee6..414eec9918762947025651ce66d41c2f
      }),
    );
    await writeFile(
-@@ -263,7 +263,7 @@ test("daemon config reload enables and disables configured plugins without resta
+@@ -315,7 +315,7 @@ test("daemon config reload enables and disables configured plugins without resta
      path.join(pluginDirectory, "paseo-plugin.json"),
      JSON.stringify({
        id: "reloadable-plugin",
@@ -1763,10 +1822,10 @@ index 24bfd80c935c717c04e244a8a8f4976bc507c1c8..9db652fd39b3cdadaa1e19413a2c8e90
    };
  }
 diff --git a/packages/server/src/server/session.test.ts b/packages/server/src/server/session.test.ts
-index 715d3a588ed5d209c0eed12ffb83d67b1a8903fd..ce33fb06d651ea2b5206da4aa2dd742f64ff3195 100644
+index a8b330e381d7f31e6024a8dc59a5a9fde7a6e773..d583fdb5ba27f76d9b7eedeb09620a276a51307f 100644
 --- a/packages/server/src/server/session.test.ts
 +++ b/packages/server/src/server/session.test.ts
-@@ -321,6 +321,7 @@ interface SessionForTestOptions {
+@@ -323,6 +323,7 @@ interface SessionForTestOptions {
      getCheckout?: ReturnType<typeof vi.fn>;
      getCheckoutDiff?: ReturnType<typeof vi.fn>;
      getSnapshot?: ReturnType<typeof vi.fn>;
@@ -1774,7 +1833,7 @@ index 715d3a588ed5d209c0eed12ffb83d67b1a8903fd..ce33fb06d651ea2b5206da4aa2dd742f
      suggestBranchesForCwd?: ReturnType<typeof vi.fn>;
      listStashes?: ReturnType<typeof vi.fn>;
      validateBranchRef?: ReturnType<typeof vi.fn>;
-@@ -372,6 +373,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
+@@ -376,6 +377,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
      getCheckout: vi.fn(),
      getCheckoutDiff: vi.fn(),
      getSnapshot: vi.fn(),
@@ -1782,7 +1841,7 @@ index 715d3a588ed5d209c0eed12ffb83d67b1a8903fd..ce33fb06d651ea2b5206da4aa2dd742f
      suggestBranchesForCwd: vi.fn(),
      listStashes: vi.fn(),
  
-@@ -4232,10 +4234,14 @@ describe("session checkout status handling", () => {
+@@ -4278,10 +4280,14 @@ describe("session checkout status handling", () => {
          currentBranch: "feature/service",
          isDirty: true,
          baseRef: "main",
@@ -1798,10 +1857,10 @@ index 715d3a588ed5d209c0eed12ffb83d67b1a8903fd..ce33fb06d651ea2b5206da4aa2dd742f
          remoteUrl: "https://github.com/getpaseo/paseo.git",
          isPaseoOwnedWorktree: false,
 diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
-index 19805939e53f00e9ee8678922bda4c52e8bc1e77..f32af6f162423334ccdc5c7bf8b8cb61305371ad 100644
+index 3a81902471bb0e626d36b4243e3d18cbe8c5f6ca..3bc746b9741ec844df44fb60a94f36f028a9170c 100644
 --- a/packages/server/src/server/session.ts
 +++ b/packages/server/src/server/session.ts
-@@ -1136,6 +1136,8 @@ export class Session {
+@@ -1156,6 +1156,8 @@ export class Session {
            logger: this.sessionLogger,
          }),
          logger: this.sessionLogger,
@@ -1810,7 +1869,7 @@ index 19805939e53f00e9ee8678922bda4c52e8bc1e77..f32af6f162423334ccdc5c7bf8b8cb61
        }),
        paseoHome: this.paseoHome,
        worktreesRoot: this.worktreesRoot,
-@@ -3472,6 +3474,15 @@ export class Session {
+@@ -3508,6 +3510,15 @@ export class Session {
          return this.checkoutSession.handleCommitsListRequest(msg);
        case "checkout.worktrees.list.request":
          return this.checkoutSession.handleWorktreesListRequest(msg);
@@ -1826,7 +1885,7 @@ index 19805939e53f00e9ee8678922bda4c52e8bc1e77..f32af6f162423334ccdc5c7bf8b8cb61
        case "checkout.commits.file_diff.request":
          return this.checkoutSession.handleCommitFileDiffRequest(msg, this.delivery.requestSignal);
        case "validate_branch_request":
-@@ -3514,6 +3525,8 @@ export class Session {
+@@ -3550,6 +3561,8 @@ export class Session {
        case "checkout.forge.get_check_details.request":
        case "checkout.github.get_check_details.request":
          return this.checkoutSession.handleCheckoutForgeGetCheckDetailsRequest(msg);
@@ -1835,7 +1894,7 @@ index 19805939e53f00e9ee8678922bda4c52e8bc1e77..f32af6f162423334ccdc5c7bf8b8cb61
        case "checkout_pr_status_request":
          return this.checkoutSession.handleCheckoutPrStatusRequest(msg);
        case "pull_request_timeline_request":
-@@ -6414,8 +6427,10 @@ export class Session {
+@@ -6472,8 +6485,10 @@ export class Session {
        isPaseoOwnedWorktree: snapshot.git.isPaseoOwnedWorktree,
        isDirty: snapshot.git.isDirty,
        aheadBehind: snapshot.git.aheadBehind,
@@ -2505,14 +2564,14 @@ index 964eb692513345ccd803ded1a234f39328294c08..12fe9e12bdaed6bd8c766942f6e366b2
 +  });
  });
 diff --git a/packages/server/src/server/session/checkout/git-metadata-generator.ts b/packages/server/src/server/session/checkout/git-metadata-generator.ts
-index f6f3bbd594e9dccce5b4b3896caf92bcde7a4739..796270bdf85845b7e6041954f14ff4f0f5258bde 100644
+index f6f3bbd594e9dccce5b4b3896caf92bcde7a4739..0d5d24f8abc63c49706673d658d14917b894aeee 100644
 --- a/packages/server/src/server/session/checkout/git-metadata-generator.ts
 +++ b/packages/server/src/server/session/checkout/git-metadata-generator.ts
 @@ -81,6 +81,7 @@ const PULL_REQUEST_FALLBACK: PullRequestText = {
  
  const MAX_COMMIT_PATCH_CHARS = 120_000;
  const MAX_PULL_REQUEST_PATCH_CHARS = 200_000;
-+const METADATA_GENERATION_TIMEOUT_MS = 120_000;
++const METADATA_GENERATION_PROVIDER_TIMEOUT_MS = 120_000;
  
  interface PromptForDiffInput {
    cwd: string;
@@ -2594,7 +2653,7 @@ index f6f3bbd594e9dccce5b4b3896caf92bcde7a4739..796270bdf85845b7e6041954f14ff4f0
          schema,
          schemaName,
          maxRetries: 2,
-+        timeoutMs: METADATA_GENERATION_TIMEOUT_MS,
++        providerTimeoutMs: METADATA_GENERATION_PROVIDER_TIMEOUT_MS,
          providers,
          persistSession: false,
          logger: deps.logger,
@@ -2672,7 +2731,7 @@ index d98d4bc26e06ecf9bc0cbb49a60b9bb6d055c938..954083a3da54294860c88edd3e261a3f
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.relay-reconnect.test.ts b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
-index 9db4d138f6d0038c32ba37dd0592ec63d2063ffe..1fde305cc4f2b73396ce3d0b070856122d3f91d4 100644
+index ac3672396086a325ca86c4b33969373af605a748..0163cf1fe238ab0bcca54a066d59ef2c93e375d3 100644
 --- a/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 +++ b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 @@ -37,6 +37,11 @@ const wsModuleMock = vi.hoisted(() => {
@@ -2722,10 +2781,10 @@ index a11fa2cfd254a33ddf65f0df6a221ff432027c8c..e874f8890472a07932e20d867b9812cf
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e1a5b96ff 100644
+index 1e9e46ad3f2824b20843132cc2fb19eca72e24f0..900a30c6d8a03d38dd492701293a0ddc07ae57be 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
-@@ -25,6 +25,7 @@ import { CreationService } from "./creation/index.js";
+@@ -26,6 +26,7 @@ import { CreationService } from "./creation/index.js";
  import { MessageReceipts } from "./message-receipts/index.js";
  import { WebSocket, WebSocketServer } from "ws";
  import type { IncomingMessage, Server as HTTPServer } from "http";
@@ -2733,7 +2792,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
  import { join } from "path";
  import { getCachedHostMachineKind } from "./host-machine-kind.js";
  import { getHostName } from "./host-name.js";
-@@ -99,7 +100,7 @@ import {
+@@ -104,7 +105,7 @@ import {
    type PushNotificationSender,
  } from "./push/index.js";
  import type { ScriptHealthState } from "./script-health-monitor.js";
@@ -2742,7 +2801,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
  import type { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
  import type { SpeechReadinessSnapshot, SpeechService } from "./speech/speech-runtime.js";
  import type { VoiceCallerContext, VoiceSpeakHandler } from "./voice-types.js";
-@@ -301,6 +302,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
+@@ -306,6 +307,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
      resolveDefaultBranch: async () => "main",
      resolveRepoRemoteUrl: async () => null,
      refresh: async () => {},
@@ -2750,7 +2809,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
      requestWorkingTreeWatch: async () => ({
        repoRoot: null,
        unsubscribe: () => {},
-@@ -966,7 +968,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -980,7 +982,7 @@ export class VoiceAssistantWebSocketServer {
    ): WebSocketServer {
      const password = auth?.password;
      const wss = new WebSocketServer({
@@ -2759,7 +2818,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
        path: "/ws",
        maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
        handleProtocols: (protocols) => selectWebSocketProtocol(protocols, password),
-@@ -979,6 +981,16 @@ export class VoiceAssistantWebSocketServer {
+@@ -993,6 +995,16 @@ export class VoiceAssistantWebSocketServer {
          );
        },
      });
@@ -2776,7 +2835,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
      wss.on("connection", (ws, request) => {
        const socket = Object.assign(ws, { maxFrameBytes: DIRECT_WEBSOCKET_FRAME_BYTES });
        void this.attachAuthenticatedSocket(socket, request, password);
-@@ -2171,6 +2183,8 @@ export class VoiceAssistantWebSocketServer {
+@@ -2186,6 +2198,8 @@ export class VoiceAssistantWebSocketServer {
          // gate and legacy fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
          forgeCheckDetails: true,
@@ -2785,7 +2844,7 @@ index 3ee3f3102060afe52005bd78e9d1acb28e3b86df..6440ad229fd16babc9cc60022eb5314e
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2295,6 +2309,12 @@ export class VoiceAssistantWebSocketServer {
+@@ -2316,6 +2330,12 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
@@ -2876,7 +2935,7 @@ index fdf115d279d87b70b6b3643a593b9cfc276cc8ea..d5d053cf480d92ad212e90e5a7e1d197
      service.dispose();
    });
 diff --git a/packages/server/src/server/workspace-git-service.test.ts b/packages/server/src/server/workspace-git-service.test.ts
-index 614de81536ce453abc8843ef2bdbd6196d442cfa..18d0926d0b830d47167859b44950d933adec3ba5 100644
+index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10bdc6b018f 100644
 --- a/packages/server/src/server/workspace-git-service.test.ts
 +++ b/packages/server/src/server/workspace-git-service.test.ts
 @@ -289,6 +289,7 @@ function buildDefaultTestServiceDeps() {
@@ -2887,7 +2946,7 @@ index 614de81536ce453abc8843ef2bdbd6196d442cfa..18d0926d0b830d47167859b44950d933
        upstreamStatus: facts.upstreamStatus,
      })),
      getCheckoutStatus: vi.fn(async (cwd: string) => createCheckoutStatus(cwd)),
-@@ -1245,6 +1246,7 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1396,6 +1397,7 @@ describe("WorkspaceGitServiceImpl", () => {
      }));
      const getCheckoutRefDerivedState = vi.fn(async (_cwd, facts, current) => ({
        ...current,
@@ -2895,7 +2954,7 @@ index 614de81536ce453abc8843ef2bdbd6196d442cfa..18d0926d0b830d47167859b44950d933
        upstreamStatus: facts.upstreamStatus,
      }));
      const resolveAbsoluteGitDir = vi.fn(async () => join(REPO_CWD, ".git"));
-@@ -1290,6 +1292,101 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1441,6 +1443,101 @@ describe("WorkspaceGitServiceImpl", () => {
      service.dispose();
    });
  
@@ -2997,7 +3056,7 @@ index 614de81536ce453abc8843ef2bdbd6196d442cfa..18d0926d0b830d47167859b44950d933
    test("remote ref name drift outside the fetch interval takes the structural fallback", async () => {
      const runGitFetch = vi
        .fn()
-@@ -1461,7 +1558,6 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1612,7 +1709,6 @@ describe("WorkspaceGitServiceImpl", () => {
        expect(getCheckoutShortstat).toHaveBeenCalledTimes(3);
      });
      expect(listener.mock.lastCall?.[0].git.diffStat).toEqual({ additions: 2, deletions: 0 });
@@ -3006,10 +3065,10 @@ index 614de81536ce453abc8843ef2bdbd6196d442cfa..18d0926d0b830d47167859b44950d933
      service.dispose();
    });
 diff --git a/packages/server/src/server/workspace-git-service.ts b/packages/server/src/server/workspace-git-service.ts
-index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc4687b6b1749 100644
+index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddadbce20882 100644
 --- a/packages/server/src/server/workspace-git-service.ts
 +++ b/packages/server/src/server/workspace-git-service.ts
-@@ -198,10 +198,12 @@ export interface WorkspaceGitRuntimeSnapshot {
+@@ -201,10 +201,12 @@ export interface WorkspaceGitRuntimeSnapshot {
      baseRefExact?: string | null;
      comparisonBaseRef?: string | null;
      aheadBehind: { ahead: number; behind: number } | null;
@@ -3022,7 +3081,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
      hasRemote: boolean;
      pullRemote: string | null;
      pushRemote: string | null;
-@@ -290,6 +292,7 @@ export interface WorkspaceGitService {
+@@ -293,6 +295,7 @@ export interface WorkspaceGitService {
    resolveDefaultBranch(cwdOrRepoRoot: string, options?: WorkspaceGitReadOptions): Promise<string>;
    resolveRepoRemoteUrl(cwd: string, options?: WorkspaceGitReadOptions): Promise<string | null>;
    refresh(cwd: string, options?: { priority?: "normal" | "high" }): Promise<void>;
@@ -3030,7 +3089,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
    requestWorkingTreeWatch(
      cwd: string,
      onChange: () => void,
-@@ -541,6 +544,7 @@ type RepoFetchState =
+@@ -552,6 +555,7 @@ type RepoFetchState =
        remoteUrl: string | null | undefined;
        consecutiveErrors: number;
        pendingRetry: "none" | "on-error" | "always";
@@ -3038,7 +3097,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
      }
    | { kind: "paused-auth"; remoteUrl: string | undefined };
  
-@@ -555,6 +559,7 @@ interface RepoGitTarget {
+@@ -566,6 +570,7 @@ interface RepoGitTarget {
    fallbackPollQuietTickCount: number;
    recovery: WatchRecoveryState;
    fetchState: RepoFetchState;
@@ -3046,7 +3105,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
    bufferedFetchMetadataEvents: FileChange[];
    recentFetchRemoteRefChanges: Map<
      string,
-@@ -731,6 +736,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -742,6 +747,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
    private readonly snapshotUpdatedListeners = new Set<WorkspaceGitSnapshotUpdatedListener>();
    private readonly workspaceTargets = new Map<string, WorkspaceGitTarget>();
    private readonly repoTargets = new Map<string, RepoGitTarget>();
@@ -3054,7 +3113,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
    private readonly workingTreeWatchTargets = new Map<string, WorkingTreeWatchTarget>();
    private readonly workingTreeWatchSetups = new Map<string, Promise<WorkingTreeWatchTarget>>();
    private readonly workingTreeWatchResolutions = new Map<string, Promise<WorkingTreeWatchTarget>>();
-@@ -1150,6 +1156,52 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -1176,6 +1182,52 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      this.scheduleWorkspaceObservationSetup(target);
    }
  
@@ -3107,7 +3166,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
    async requestWorkingTreeWatch(
      cwd: string,
      onChange: () => void,
-@@ -2545,6 +2597,25 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -2600,6 +2652,25 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      return gitDir;
    }
  
@@ -3133,7 +3192,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
    private async ensureRepoTarget(workspaceTarget: WorkspaceGitTarget): Promise<void> {
      const repoGitRoot = workspaceTarget.repoGitRoot;
      if (!repoGitRoot || !this.isActiveObservedWorkspaceTarget(workspaceTarget)) {
-@@ -2580,6 +2651,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -2635,6 +2706,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
          setupKey: `repository-metadata:${paths.identity}`,
        },
        fetchState: { kind: "idle", remoteUrl: undefined },
@@ -3141,7 +3200,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
        bufferedFetchMetadataEvents: [],
        recentFetchRemoteRefChanges: new Map(),
        knownRemoteRefs: null,
-@@ -2614,6 +2686,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -2669,6 +2741,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      repoTarget: RepoGitTarget,
      fetchWorkspaceTarget: WorkspaceGitTarget,
    ): Promise<void> {
@@ -3153,7 +3212,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
      const facts = fetchWorkspaceTarget.latestFacts;
      const hasOrigin =
        facts?.isGit === true
-@@ -3794,7 +3871,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -3849,7 +3926,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      const derived = await this.deps.getCheckoutRefDerivedState(
        target.cwd,
        facts,
@@ -3166,7 +3225,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
        movedRemoteRefs,
        {
          paseoHome: this.paseoHome,
-@@ -3808,6 +3889,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -3863,6 +3944,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      target.latestGit = {
        ...latestGit,
        aheadBehind: derived.aheadBehind,
@@ -3174,7 +3233,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
        diffStat: derived.diffStat,
        ...projectUpstreamStatus(derived.upstreamStatus),
      };
-@@ -3904,10 +3986,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -3959,10 +4041,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
        baseRefExact: checkoutStatus.baseRefExact,
        comparisonBaseRef: checkoutStatus.comparisonBaseRef,
        aheadBehind: checkoutStatus.aheadBehind,
@@ -3187,7 +3246,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
        hasRemote: checkoutStatus.hasRemote,
        pullRemote: checkoutStatus.pullRemote,
        pushRemote: checkoutStatus.pushRemote,
-@@ -4145,7 +4229,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4222,7 +4306,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      }
      if (!target.closed && target.fetchState.kind === "in-flight") {
        target.fetchState = {
@@ -3196,7 +3255,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
          remoteUrl: null,
          consecutiveErrors: 0,
          pendingRetry: "none",
-@@ -4170,7 +4254,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4247,7 +4331,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
            ? "always"
            : "on-error";
        target.fetchState = {
@@ -3205,7 +3264,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
          remoteUrl,
          consecutiveErrors: 0,
          pendingRetry,
-@@ -4291,36 +4375,51 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4368,36 +4452,51 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      this.armRepoFetchTimer(target, remoteUrl, 0, BACKGROUND_GIT_FETCH_INTERVAL_MS);
    }
  
@@ -3266,7 +3325,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
        try {
          result = await this.deps.runGitFetch(
            target.cwd,
-@@ -4332,19 +4431,21 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4409,19 +4508,21 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
                }
              },
            },
@@ -3295,7 +3354,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
      }
    }
  
-@@ -4365,7 +4466,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4442,7 +4543,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      this.scheduleNextRepoFetch(target, state.remoteUrl, state.consecutiveErrors, fetchError);
    }
  
@@ -3304,7 +3363,7 @@ index 5de1fe3d6f570a87383fe890e730a284e930c1b7..5765d996fc8db7e9a84cf394e1dcc468
      if (target.fetchState.kind !== "in-flight") {
        return;
      }
-@@ -4374,10 +4475,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4451,10 +4552,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      if (
        remoteUrl !== null &&
        pendingRetry !== "none" &&

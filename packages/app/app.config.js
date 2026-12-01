@@ -2,8 +2,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("./package.json");
 const withAndroidAsyncStorageSize = "./plugins/with-android-async-storage-size";
+const withAndroidIgnoreBoldText = "./plugins/with-android-ignore-bold-text";
 const withAndroidOptionalCamera = "./plugins/with-android-optional-camera";
 const withAndroidProfileable = "./plugins/with-android-profileable";
+const withAndroidSplashWindowBackground = "./plugins/with-android-splash-window-background";
 const withFdroidAutolinking = "./plugins/with-fdroid-autolinking";
 const withPasteInput = "./plugins/with-paste-input";
 const withAndroidScroll = "./modules/paseo-scroll/app.plugin";
@@ -157,6 +159,7 @@ module.exports = {
       withPasteInput,
       withAndroidScroll,
       withAndroidDisplayMetrics,
+      withAndroidIgnoreBoldText,
       [withAndroidAsyncStorageSize, 64],
       ...buildProfile.cameraPlugins,
       withAndroidOptionalCamera,
@@ -172,6 +175,7 @@ module.exports = {
           },
         },
       ],
+      withAndroidSplashWindowBackground,
       ...buildProfile.notificationPlugins,
       "expo-audio",
       [

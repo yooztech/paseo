@@ -32,6 +32,10 @@
     "typecheck": {
       "command": "node ./scripts/fork/upstream.mjs run -- npm run typecheck"
     },
+    "fetch-upstream": {
+      "type": "script",
+      "command": "git fetch upstream --tags"
+    },
     "ci-patch-build": {
       "type": "script",
       "command": "node ./scripts/ci-patch-build.mjs"
