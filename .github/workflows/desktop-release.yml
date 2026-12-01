@@ -60,17 +60,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Apply fork patches
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: node scripts/fork/upstream.mjs ci-apply
+
       - name: Verify release CI
         if: ${{ contains(github.ref_name, '-fork.') || contains(github.event.inputs.tag, '-fork.') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fork/release-ci-gate.mjs --sha "$(git rev-parse HEAD)"
-
-      - name: Apply fork patches
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: node scripts/fork/upstream.mjs ci-apply
 
       - name: Resolve release metadata
         shell: bash
@@ -127,17 +127,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Apply fork patches
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: node scripts/fork/upstream.mjs ci-apply
+
       - name: Verify release CI
         if: ${{ contains(github.ref_name, '-fork.') || contains(github.event.inputs.tag, '-fork.') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fork/release-ci-gate.mjs --sha "$(git rev-parse HEAD)"
-
-      - name: Apply fork patches
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: node scripts/fork/upstream.mjs ci-apply
 
       - name: Resolve release metadata
         shell: bash
@@ -253,17 +253,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Apply fork patches
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: node scripts/fork/upstream.mjs ci-apply
+
       - name: Verify release CI
         if: ${{ contains(github.ref_name, '-fork.') || contains(github.event.inputs.tag, '-fork.') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fork/release-ci-gate.mjs --sha "$(git rev-parse HEAD)"
-
-      - name: Apply fork patches
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: node scripts/fork/upstream.mjs ci-apply
 
       - name: Resolve release metadata
         shell: bash
@@ -367,17 +367,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Apply fork patches
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: node scripts/fork/upstream.mjs ci-apply
+
       - name: Verify release CI
         if: ${{ contains(github.ref_name, '-fork.') || contains(github.event.inputs.tag, '-fork.') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fork/release-ci-gate.mjs --sha "$(git rev-parse HEAD)"
-
-      - name: Apply fork patches
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: node scripts/fork/upstream.mjs ci-apply
 
       - name: Resolve release metadata
         shell: bash
@@ -476,17 +476,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Apply fork patches
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: node scripts/fork/upstream.mjs ci-apply
+
       - name: Verify release CI
         if: ${{ contains(github.ref_name, '-fork.') || contains(github.event.inputs.tag, '-fork.') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fork/release-ci-gate.mjs --sha "$(git rev-parse HEAD)"
-
-      - name: Apply fork patches
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: node scripts/fork/upstream.mjs ci-apply
 
       - name: Resolve release tag
         shell: bash

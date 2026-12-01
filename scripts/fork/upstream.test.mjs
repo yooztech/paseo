@@ -27,7 +27,17 @@ const bootstrap = [
 ];
 const directOverrides = [...bootstrap, "paseo.json"];
 
-function fixture(t) {
+function actualTrees() {
+  const repo = fileURLToPath(new URL("../../", import.meta.url));
+  const marker = path.join(repo, ".dev", "fork-build-state.json");
+  if (existsSync(marker)) {
+    const { tree, sourceRoot } = JSON.parse(readFileSync(marker, "utf8"));
+    return { tree, sourceRoot };
+  }
+  return JSON.parse(execFileSync(process.execPath, [cli, "tree"], { cwd: repo, encoding: "utf8" }));
+}
+
+function fixture(t, scripts = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "pristine-upstream-"));
   const repo = path.join(root, "repo");
   mkdirSync(repo);
@@ -92,7 +102,7 @@ function fixture(t) {
     JSON.stringify({
       name: "fixture",
       version: "1.0.0",
-      scripts: { postinstall: "node install.cjs" },
+      scripts: { postinstall: "node install.cjs", ...scripts },
     }) + "\n",
   );
   put(
@@ -121,10 +131,14 @@ function fixture(t) {
   put("assets/image.bin", Buffer.from([0, 9, 8, 255]));
   rmSync(path.join(repo, "tools/delete.txt"));
   chmodSync(path.join(repo, "tools/execute.sh"), 0o755);
-  const diff = (...paths) =>
-    execFileSync("git", ["diff", "--binary", "--", ...paths], { cwd: repo, encoding: "utf8" });
-  const contents = [diff("packages/app"), diff("packages/server"), diff("tools", "assets")];
-  git("restore", ".");
+  put("fork-only/local.txt", "fork addition\n");
+  git("add", "-A");
+  const contents = [
+    gitPatch(repo, "packages/app"),
+    gitPatch(repo, "packages/server"),
+    gitPatch(repo, "tools", "assets", "fork-only"),
+  ];
+  git("restore", "--source=HEAD", "--staged", "--worktree", "--", ".");
   git("checkout", "-qb", "fork", base);
   git(
     "rm",
@@ -136,11 +150,10 @@ function fixture(t) {
     "assets",
     "install.cjs",
   );
-  put("fork-only/local.txt", "fork addition\n");
   put(`${store}/series.json`, JSON.stringify({ ref: "upstream-base", commit: base }) + "\n");
   patches.forEach((name, index) => put(`${store}/${name}`, contents[index]));
   git("add", "-A");
-  git("commit", "-qm", "fork metadata and additions");
+  git("commit", "-qm", "fork metadata and patches");
   return {
     root,
     repo,
@@ -154,6 +167,21 @@ function fixture(t) {
     fail,
     workspace: path.join(root, "build"),
   };
+}
+
+function gitPatch(repo, ...paths) {
+  return execFileSync("git", ["diff", "--cached", "--binary", "--full-index", "--", ...paths], {
+    cwd: repo,
+    encoding: "utf8",
+  });
+}
+
+function appendFixturePatch(f, patchFile, ...names) {
+  f.git("add", "--", ...names);
+  const patch = gitPatch(f.repo, ...names);
+  f.git("restore", "--source=HEAD", "--staged", "--worktree", "--", ...names);
+  const file = `${store}/${patchFile}`;
+  f.put(file, f.get(file) + patch);
 }
 
 function nextBase(f, edit = () => {}) {
@@ -334,37 +362,51 @@ test("tree, materialize and ci-apply retain modified, added and deleted canonica
   assert.equal(again.status, 0, `${again.stdout}\n${again.stderr}`);
 });
 
-test("product patches cannot alter direct overrides", (t) => {
-  for (const name of [".github/workflows/build.yml", "AGENTS.md", ...directOverrides]) {
+test("product patches cannot alter direct, Markdown or patch store paths", (t) => {
+  for (const name of [
+    ".github/workflows/build.yml",
+    ".github/workflows/README.md",
+    "AGENTS.md",
+    "LICENSE",
+    ...directOverrides,
+    "scripts/fork/upstream.mjs",
+    "scripts/fork/upstream.mjs/generated.txt",
+    `${store}/unexpected.txt`,
+    "docs/new.MD",
+  ]) {
     const f = fixture(t);
     nextBase(f, () => f.put("tools/new.txt", "new upstream\n"));
     f.put(name, "forbidden patch edit\n");
-    const patch = execFileSync("git", ["diff", "--binary", "--", name], {
-      cwd: f.repo,
-      encoding: "utf8",
-    });
-    f.git("restore", name);
-    f.put(`${store}/${patches[2]}`, f.get(`${store}/${patches[2]}`) + patch);
-    assert.match(f.fail("check"), /disallowed|AGENTS/i);
-    assert.match(f.fail("check", "--upstream", "upstream-next"), /disallowed|AGENTS/i);
+    appendFixturePatch(f, patches[2], name);
+    const diagnostic = `disallowed paths:\n${name}`;
+    assert.ok(f.fail("check").includes(diagnostic));
+    assert.ok(f.fail("check", "--upstream", "upstream-next").includes(diagnostic));
     const before = snapshot(f);
-    assert.match(f.fail("update", "--upstream", "upstream-next"), /disallowed|AGENTS/i);
+    assert.ok(f.fail("update", "--upstream", "upstream-next").includes(diagnostic));
     assert.deepEqual(snapshot(f), before);
   }
 });
 
-test("refresh refuses generated CI changes without modifying patches", (t) => {
+test("refresh refuses generated edits to protected paths without modifying patches", (t) => {
   const f = fixture(t);
   f.ok("materialize", "--directory", f.workspace);
   const before = patches.map((name) => f.get(`${store}/${name}`));
-  f.put(".github/workflows/build.yml", "generated edit\n", f.workspace);
   f.put("packages/app/view.txt", "generated business edit\n", f.workspace);
-  assert.match(f.fail("refresh", "--directory", f.workspace), /CI|workflow|direct/i);
+  for (const name of [
+    ".github/workflows/build.yml",
+    "AGENTS.md",
+    "README.md",
+    "scripts/fork/upstream.mjs",
+    `${store}/${patches[0]}`,
+  ]) {
+    f.put(name, "protected generated edit\n", f.workspace);
+    assert.ok(f.fail("refresh", "--directory", f.workspace).includes(name));
+  }
   assert.deepEqual(
     patches.map((name) => f.get(`${store}/${name}`)),
     before,
   );
-  assert.equal(f.get(".github/workflows/build.yml", f.workspace), "generated edit\n");
+  assert.equal(f.get(".github/workflows/build.yml", f.workspace), "protected generated edit\n");
 });
 
 test("direct overrides materialize, rebase in update and reject generated edits", (t) => {
@@ -384,7 +426,7 @@ test("direct overrides materialize, rebase in update and reject generated edits"
   const before = patches.map((name) => f.get(`${store}/${name}`));
   for (const name of directOverrides) {
     f.put(name, "generated edit\n", f.workspace);
-    assert.match(f.fail("refresh", "--directory", f.workspace), /CI|bootstrap|direct/i);
+    assert.ok(f.fail("refresh", "--directory", f.workspace).includes(name));
     f.put(name, f.get(name), f.workspace);
   }
   assert.deepEqual(
@@ -415,13 +457,10 @@ test("conflicting direct overrides stop update without changes", (t) => {
 test("fork setup seeds native caches and server config into runtime while keeping home canonical", (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "paseo-seed-runtime-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repo = fileURLToPath(new URL("../../", import.meta.url));
-  const { tree } = JSON.parse(
-    execFileSync(process.execPath, [cli, "tree"], { cwd: repo, encoding: "utf8" }),
-  );
+  const { tree, sourceRoot } = actualTrees();
   const scripts = ["seed-dev-home.mjs", "seed-ios-native-cache.mjs", "seed-worktree-dev-state.mjs"];
   for (const script of scripts) {
-    const content = execFileSync("git", ["show", `${tree}:scripts/${script}`], { cwd: repo });
+    const content = execFileSync("git", ["show", `${tree}:scripts/${script}`], { cwd: sourceRoot });
     writeFileSync(path.join(root, script), content);
   }
   for (const migrated of [false, true]) {
@@ -517,14 +556,12 @@ test("the configured app receives the managed runtime and canonical branch", (t)
   f.put("paseo.json", JSON.stringify(config));
   f.put("scripts/fork/upstream.mjs", readFileSync(cli));
   f.put("scripts/fork/source.mjs", readFileSync(new URL("./source.mjs", import.meta.url)));
-  const sourceRoot = fileURLToPath(new URL("../../", import.meta.url));
-  const tree = JSON.parse(
-    execFileSync(process.execPath, [cli, "tree"], { cwd: sourceRoot, encoding: "utf8" }),
-  );
+  const { tree, sourceRoot } = actualTrees();
   for (const name of ["scripts/dev-app.sh", "scripts/dev-home.sh"]) {
-    f.put(name, execFileSync("git", ["show", `${tree.tree}:${name}`], { cwd: tree.sourceRoot }));
+    f.put(name, execFileSync("git", ["show", `${tree}:${name}`], { cwd: sourceRoot }));
   }
   chmodSync(path.join(f.repo, "scripts/dev-app.sh"), 0o755);
+  appendFixturePatch(f, patches[2], "scripts/dev-app.sh", "scripts/dev-home.sh");
   const bin = path.join(f.root, "bin");
   mkdirSync(bin);
   const npm = path.join(bin, "npm");
@@ -562,21 +599,35 @@ test("the configured app receives the managed runtime and canonical branch", (t)
 });
 
 test("the configured desktop release uses the real fork runtime and canonical Git checkout", (t) => {
-  const f = fixture(t);
+  const f = fixture(t, { "release:fork:desktop": "node scripts/release-fork-desktop.mjs" });
   const config = JSON.parse(readFileSync(new URL("../../paseo.json", import.meta.url), "utf8"));
   f.put("paseo.json", JSON.stringify(config));
+  const { tree, sourceRoot } = actualTrees();
+  const routed = JSON.parse(
+    execFileSync("git", ["show", "HEAD:package.json"], { cwd: sourceRoot, encoding: "utf8" }),
+  );
+  f.put(
+    "package.json",
+    JSON.stringify({
+      private: true,
+      scripts: { "release:fork:desktop": routed.scripts["release:fork:desktop"] },
+    }),
+  );
   for (const name of [
     "scripts/fork/upstream.mjs",
     "scripts/fork/source.mjs",
     "scripts/fork/github.mjs",
+  ])
+    f.put(name, readFileSync(new URL(`../../${name}`, import.meta.url)));
+  const releaseFiles = [
     "scripts/release-fork-desktop.mjs",
-    "scripts/fork/release/launch.mjs",
     "scripts/fork/release/ci-gate.mjs",
     "scripts/fork/release/failure.mjs",
     "scripts/fork/release/release.mjs",
-  ]) {
-    f.put(name, readFileSync(new URL(`../../${name}`, import.meta.url)));
-  }
+  ];
+  for (const name of releaseFiles)
+    f.put(name, execFileSync("git", ["show", `${tree}:${name}`], { cwd: sourceRoot }));
+  appendFixturePatch(f, patches[2], ...releaseFiles);
   f.git("branch", "-m", "downstream/patch-build");
   f.git("add", "-A");
   f.git("commit", "-qm", "configure desktop release");
@@ -586,9 +637,6 @@ test("the configured desktop release uses the real fork runtime and canonical Gi
   f.git("remote", "add", "origin", remote);
   const bin = path.join(f.root, "bin");
   mkdirSync(bin);
-  const npm = path.join(bin, "npm");
-  writeFileSync(npm, "#!/bin/sh\nexit 0\n");
-  chmodSync(npm, 0o755);
   const gh = path.join(bin, "gh");
   writeFileSync(
     gh,
@@ -644,8 +692,7 @@ test("skipped-build daemon prepares server dependencies on every launch", (t) =>
     '#!/bin/sh\nif [ "$PASEO_SKIP_DEV_SERVER_BUILD" = 1 ]; then [ -f "$TEST_BUILT" ] || exit 91; fi\necho "daemon:$PASEO_SKIP_DEV_SERVER_BUILD:$PASEO_HOME" >> "$TEST_LOG"\n',
   );
   chmodSync(path.join(f.repo, "scripts/dev-daemon.sh"), 0o755);
-  f.git("add", "scripts/dev-daemon.sh");
-  f.git("commit", "-qm", "add daemon fixture");
+  appendFixturePatch(f, patches[2], "scripts/dev-daemon.sh");
   const env = {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     TEST_LOG: log,
@@ -836,6 +883,82 @@ test("check rejects stray upstream source and uncommitted canonical Markdown edi
   assert.match(f.fail("check"), /tools\/execute\.sh/);
 });
 
+test("canonical product files are disallowed even when they do not exist upstream", (t) => {
+  const f = fixture(t);
+  const files = [
+    "fork-only/local.txt",
+    "packages/app/src/fork/feature.ts",
+    "scripts/fork/upstream-extra.mjs",
+    `${store}/not-a-control.txt`,
+  ];
+  nextBase(f, () => f.put(files[0], "fork addition\n"));
+  for (const name of files) f.put(name, "fork addition\n");
+  const untracked = f.fail("check");
+  for (const name of files) assert.ok(untracked.includes(name));
+  f.git("add", "--", ...files);
+  f.git("commit", "-qm", "attempt to store product additions directly");
+  const before = snapshot(f);
+  for (const args of [
+    ["tree"],
+    ["check", "--upstream", "upstream-next"],
+    ["update", "--upstream", "upstream-next"],
+  ]) {
+    const rejected = f.fail(...args);
+    for (const name of files) assert.ok(rejected.includes(name));
+  }
+  assert.deepEqual(snapshot(f), before);
+});
+
+test("check uses the working patch migration before canonical overlay removal is committed", (t) => {
+  const f = fixture(t);
+  const name = "fork-only/local.txt";
+  f.put(name, "legacy overlay\n");
+  f.git("add", "--", name);
+  f.git("commit", "-qm", "legacy direct addition");
+  assert.ok(f.fail("check").includes(name));
+
+  rmSync(path.join(f.repo, name));
+  const patchFile = `${store}/${patches[2]}`;
+  f.put(patchFile, f.get(patchFile).replace("fork addition", "migrated fork addition"));
+  const before = snapshot(f);
+  f.ok("check");
+  const { tree } = JSON.parse(f.ok("tree").stdout);
+  assert.equal(f.git("show", `HEAD:${name}`), "legacy overlay");
+  assert.equal(f.git("show", `${tree}:${name}`), "migrated fork addition");
+  assert.deepEqual(snapshot(f), before);
+});
+
+test("replay rejects even an identical add/add with a path newly adopted upstream", (t) => {
+  const f = fixture(t);
+  const name = "fork-only/local.txt";
+  nextBase(f, () => f.put(name, "fork addition\n"));
+  const before = snapshot(f);
+  for (const action of ["check", "update"])
+    assert.match(
+      f.fail(action, "--upstream", "upstream-next"),
+      /Fork addition collides with upstream path:\nfork-only\/local\.txt/,
+    );
+  assert.deepEqual(snapshot(f), before);
+
+  f.git("checkout", "-q", "official-next");
+  f.put(name, "fork modification to adopted path\n");
+  f.git("add", "--", name);
+  const resolved = gitPatch(f.repo, name);
+  f.git("restore", "--source=HEAD", "--staged", "--worktree", "--", name);
+  f.git("checkout", "-q", "fork");
+  const patchFile = `${store}/${patches[2]}`;
+  const patch = f
+    .get(patchFile)
+    .split(/(?=^diff --git )/m)
+    .filter((chunk) => !chunk.startsWith(`diff --git a/${name} b/${name}\n`))
+    .join("");
+  f.put(patchFile, patch + resolved);
+  f.ok("check", "--upstream", "upstream-next");
+  f.ok("update", "--upstream", "upstream-next");
+  const { tree } = JSON.parse(f.ok("tree").stdout);
+  assert.equal(f.git("show", `${tree}:${name}`), "fork modification to adopted path");
+});
+
 test("snapshots preserve tracked executable modes when Git cannot trust filesystem modes", (t) => {
   const f = fixture(t);
   f.git("config", "core.filemode", "false");
@@ -913,6 +1036,7 @@ test("tree and materialize preserve source and index and include effective chang
   f.ok("materialize", "--directory", f.workspace);
   assert.deepEqual(snapshot(f), before);
   assert.equal(existsSync(path.join(f.repo, "packages/app/view.txt")), false);
+  assert.equal(existsSync(path.join(f.repo, "fork-only/local.txt")), false);
   assert.equal(f.get("packages/app/view.txt", f.workspace), "fork app\n");
   assert.deepEqual(
     readFileSync(path.join(f.workspace, "assets/image.bin")),
@@ -948,20 +1072,44 @@ test("materialize reuses workspace but refuses developer edits", (t) => {
   assert.equal(f.get("fork-only/local.txt", f.workspace), "developer fork edit\n");
 });
 
-test("refresh captures generated upstream edits only, keeping canonical sources pristine", (t) => {
+test("refresh round-trips generated edits and patch-only additions without canonical overlays", (t) => {
   const f = fixture(t);
   f.ok("materialize", "--directory", f.workspace);
   const before = snapshot(f);
   f.put("packages/app/view.txt", "refreshed app\n", f.workspace);
+  f.put("fork-only/local.txt", "edit a fork addition\n", f.workspace);
+  f.put("packages/app/new.txt", "new fork app file\n", f.workspace);
+  f.put("packages/server/new.sh", "#!/bin/sh\nexit 0\n", f.workspace);
+  chmodSync(path.join(f.workspace, "packages/server/new.sh"), 0o755);
+  const binary = Buffer.from([0, 3, 5, 255]);
+  f.put("assets/new.bin", binary, f.workspace);
   f.ok("refresh", "--directory", f.workspace);
-  assert.equal(existsSync(path.join(f.repo, "packages/app/view.txt")), false);
+  for (const name of [
+    "packages/app/view.txt",
+    "fork-only/local.txt",
+    "packages/app/new.txt",
+    "packages/server/new.sh",
+    "assets/new.bin",
+  ]) {
+    assert.equal(existsSync(path.join(f.repo, name)), false);
+  }
   assert.equal(f.git("ls-files", "--stage", "-z"), before.index);
   assert.match(f.get(`${store}/${patches[0]}`), /refreshed app/);
+  assert.match(f.get(`${store}/${patches[0]}`), /new fork app file/);
+  assert.match(f.get(`${store}/${patches[1]}`), /new file mode 100755/);
+  assert.match(f.get(`${store}/${patches[2]}`), /edit a fork addition/);
   f.ok("check");
   f.ok("materialize", "--directory", f.workspace);
   assert.equal(f.get("packages/app/view.txt", f.workspace), "refreshed app\n");
-  f.put("README.md", "not allowed\n", f.workspace);
-  f.fail("refresh", "--directory", f.workspace);
+  assert.equal(f.get("fork-only/local.txt", f.workspace), "edit a fork addition\n");
+  assert.equal(f.get("packages/app/new.txt", f.workspace), "new fork app file\n");
+  assert.ok(lstatSync(path.join(f.workspace, "packages/server/new.sh")).mode & 0o111);
+  assert.deepEqual(readFileSync(path.join(f.workspace, "assets/new.bin")), binary);
+  rmSync(path.join(f.workspace, "fork-only/local.txt"));
+  f.ok("refresh", "--directory", f.workspace);
+  f.ok("materialize", "--directory", f.workspace);
+  assert.equal(existsSync(path.join(f.workspace, "fork-only/local.txt")), false);
+  assert.doesNotMatch(f.get(`${store}/${patches[2]}`), /fork-only\/local\.txt/);
 });
 
 test("refresh rejects a workspace made stale by uncommitted patch changes", (t) => {
@@ -1151,6 +1299,7 @@ test("ci-apply requires explicit CI ownership and applies effective tree", (t) =
   const f = fixture(t);
   f.fail("ci-apply");
   assert.equal(existsSync(path.join(f.repo, "packages/app/view.txt")), false);
+  assert.equal(existsSync(path.join(f.repo, "fork-only/local.txt")), false);
   const result = f.runEnv({ GITHUB_ACTIONS: "true" }, "ci-apply");
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(f.get("packages/app/view.txt"), "fork app\n");
@@ -1179,7 +1328,7 @@ test("ci-apply rejects a tampered index even when worktree files match", (t) => 
   assert.equal(f.get("packages/app/view.txt"), "fork app\n");
 });
 
-test("update creates pristine next base with rebased patch and preserves fork overlay", (t) => {
+test("update rebases patch additions without copying them into canonical source", (t) => {
   const f = fixture(t);
   const next = nextBase(f, () => f.put("tools/new.txt", "new official\n"));
   const before = snapshot(f);
@@ -1187,6 +1336,7 @@ test("update creates pristine next base with rebased patch and preserves fork ov
   assertUpdated(f, before);
   assert.equal(existsSync(path.join(f.repo, "packages/app/view.txt")), false);
   assert.equal(existsSync(path.join(f.repo, "tools/new.txt")), false);
+  assert.equal(existsSync(path.join(f.repo, "fork-only/local.txt")), false);
   assert.equal(f.get("AGENTS.md"), "official instructions\n");
   assert.equal(JSON.parse(f.get(`${store}/series.json`)).commit, next);
   f.ok("check");
@@ -1197,6 +1347,7 @@ test("update creates pristine next base with rebased patch and preserves fork ov
   });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
   assert.equal(f.get("packages/app/view.txt", build), "fork app\n");
+  assert.equal(f.get("fork-only/local.txt", build), "fork addition\n");
 });
 
 test("update rejects missing tags, invalid options and stale committed source", (t) => {

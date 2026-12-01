@@ -42,15 +42,15 @@
     },
     "release-fork-daemon": {
       "type": "script",
-      "command": "node ./scripts/release-fork-daemon.mjs"
+      "command": "npm run release:fork:daemon"
     },
     "release-fork-desktop": {
       "type": "script",
-      "command": "node ./scripts/release-fork-desktop.mjs"
+      "command": "npm run release:fork:desktop"
     },
     "release-fork-app": {
       "type": "script",
-      "command": "node ./scripts/release-fork-app.mjs"
+      "command": "npm run release:fork:app"
     }
   }
 }

@@ -17,6 +17,34 @@ import { CONTROL_FILES, fetchLatestReleaseTag } from "./source.mjs";
 
 const STORE = "scripts/fork/upstream";
 const PATCHES = ["01-app.patch", "02-runtime.patch", "03-tooling.patch"];
+const STORE_FILES = new Set([...PATCHES, "series.json"].map((name) => `${STORE}/${name}`));
+const SYNCED_FILES = ["LICENSE", "packages/app/package.json"];
+const CI_DIRECTORIES = [".github/workflows", ".github/actions", "packages/app/.eas/workflows"];
+const OVERRIDE_FILES = [
+  ".github/ci-paths.yml",
+  "paseo.json",
+  "packages/app/app.config.js",
+  "packages/app/eas.json",
+  "packages/app/native-release-version.js",
+];
+const BOOTSTRAP_OVERLAYS = new Set([
+  "app-build.sh",
+  "lefthook-local.yml",
+  "scripts/ci-patch-build.mjs",
+  "scripts/fork/github.mjs",
+  "scripts/fork/hook-check.mjs",
+  "scripts/fork/source.mjs",
+  "scripts/fork/upstream.mjs",
+  "scripts/fork/upstream.test.mjs",
+]);
+const PATCH_PROTECTED_PATHS = [
+  "AGENTS.md",
+  "LICENSE",
+  STORE,
+  ...CI_DIRECTORIES,
+  ...OVERRIDE_FILES,
+  ...BOOTSTRAP_OVERLAYS,
+];
 const HELP = `Usage:
   node scripts/fork/upstream.mjs check [--upstream <ref>]
   node scripts/fork/upstream.mjs tree
@@ -36,9 +64,9 @@ dependencies before starting the daemon, including when --no-install is used.
 The versioned Lefthook override checks staged control files in the canonical checkout;
 other staged files are checked in the effective worktree.
 
-Edit upstream files in the generated worktree, then run refresh --directory on that
-worktree to update patches. Edit fork-only files in the canonical checkout instead.
-Edit CI definitions and these three bootstrap files in the canonical checkout directly.
+Edit product files in the generated worktree, then run refresh --directory on that
+worktree to record additions, changes, and deletions in the patch store.
+Edit direct CI and bootstrap files in the canonical checkout.
 CI bootstrap alone may patch its disposable checkout. The pinned commit is
 authoritative if its label is absent; moved labels are rejected.
 Daily development and releases use downstream/patch-build. Update selects the latest
@@ -110,28 +138,25 @@ function setEntries(index, changes) {
 function isStore(name) {
   return name === STORE || name.startsWith(`${STORE}/`);
 }
-function isCI(name) {
-  return (
-    !/\.md$/i.test(name) &&
-    (name === ".github/ci-paths.yml" ||
-      name.startsWith(".github/workflows/") ||
-      name.startsWith(".github/actions/") ||
-      name.startsWith("packages/app/.eas/workflows/"))
-  );
+function isMarkdown(name) {
+  return /\.md$/i.test(name);
 }
 function isOverride(name) {
   return (
-    isCI(name) ||
-    [
-      "paseo.json",
-      "packages/app/app.config.js",
-      "packages/app/eas.json",
-      "packages/app/native-release-version.js",
-    ].includes(name)
+    OVERRIDE_FILES.includes(name) ||
+    (!isMarkdown(name) && CI_DIRECTORIES.some((directory) => name.startsWith(`${directory}/`)))
   );
 }
 function isDirect(name) {
-  return name === "AGENTS.md" || isOverride(name);
+  return name === "AGENTS.md" || BOOTSTRAP_OVERLAYS.has(name) || isOverride(name);
+}
+function isPatchProtected(name) {
+  return (
+    isMarkdown(name) ||
+    PATCH_PROTECTED_PATHS.some(
+      (direct) => name === direct || name.startsWith(`${direct}/`) || direct.startsWith(`${name}/`),
+    )
+  );
 }
 function group(name) {
   if (name.startsWith("packages/app/")) return 0;
@@ -147,21 +172,10 @@ function sourceTree(index) {
   return tree(index);
 }
 function patchesFor(base, snapshot, index) {
-  const upstream = entries(base);
+  const changed = namesBetween(base, snapshot).filter((name) => !isPatchProtected(name));
   const source = entries(snapshot);
   const changes = [[], [], []];
-  for (const name of source.keys()) {
-    if (!upstream.has(name) && !isStore(name) && /\.md$/i.test(name) && name !== "AGENTS.md")
-      fail(`Fork Markdown difference is not allowed: ${name}`);
-  }
-  for (const [name, entry] of upstream) {
-    if (isStore(name) || isDirect(name)) continue;
-    const current = source.get(name);
-    if (same(entry, current)) continue;
-    if (/\.md$/i.test(name) && name !== "AGENTS.md")
-      fail(`Fork Markdown difference is not allowed: ${name}`);
-    changes[group(name)].push([name, current]);
-  }
+  for (const name of changed) changes[group(name)].push([name, source.get(name)]);
   return changes.map((items) => {
     initIndex(index, base);
     setEntries(index, items);
@@ -235,11 +249,51 @@ function readPatches() {
     }
   });
 }
+function patchPaths(patch, original, index) {
+  // A fake ancestor records the paths with patch preimages. Without this
+  // check, git apply --3way can accept a clean add/add merge with upstream.
+  const ancestor = path.join(temporary, "patch-ancestor");
+  const result = indexed(
+    index,
+    ["apply", "--numstat", "-z", `--build-fake-ancestor=${ancestor}`, "-"],
+    { input: patch, allowFailure: true },
+  );
+  if (result.status !== 0) return { error: result.stderr.toString().trim() };
+  const names = result.stdout
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => line.slice(line.indexOf("\t", line.indexOf("\t") + 1) + 1));
+  const preimages = new Set(
+    indexed(ancestor, ["ls-files", "-z"]).stdout.toString().split("\0").filter(Boolean),
+  );
+  const collisions = names.filter((name) => original.has(name) && !preimages.has(name));
+  return { names: [...new Set([...names, ...preimages])], collisions };
+}
+
+function assertPatchPaths(names) {
+  const invalid = names.filter(isPatchProtected);
+  if (invalid.length) fail(`Patches modify disallowed paths:\n${invalid.join("\n")}`);
+}
+
 function replay(base, patches, index) {
   initIndex(index, base);
+  const original = entries(base);
   const failures = [];
   for (let i = 0; i < patches.length; i++) {
     if (!patches[i].length) continue;
+    const { names, collisions, error } = patchPaths(patches[i], original, index);
+    if (error !== undefined) {
+      failures.push(`${PATCHES[i]}: ${error}`);
+      continue;
+    }
+    assertPatchPaths(names);
+    if (collisions.length) {
+      failures.push(
+        `${PATCHES[i]}: Fork addition collides with upstream path:\n${collisions.join("\n")}`,
+      );
+      continue;
+    }
     const before = tree(index);
     const result = indexed(index, ["apply", "--cached", "--3way", "--whitespace=nowarn", "-"], {
       input: patches[i],
@@ -254,8 +308,7 @@ function replay(base, patches, index) {
       failures.push(`${PATCHES[i]}: ${unmerged.length ? `${unmerged.join(", ")}\n` : ""}${detail}`);
       initIndex(index, before);
     } else {
-      const invalid = namesBetween(before, tree(index)).filter(isDirect);
-      if (invalid.length) fail(`Patches modify disallowed paths:\n${invalid.join("\n")}`);
+      assertPatchPaths(namesBetween(before, tree(index)));
     }
   }
   if (failures.length) fail(`Patch replay failed:\n${failures.join("\n")}`);
@@ -327,55 +380,19 @@ function cleanForUpdate(snapshot) {
     .split("\0")
     .filter(Boolean);
   const dirty = [...new Set([...namesBetween("HEAD", snapshot), ...staged])].filter(
-    (name) => !isStore(name) && !isOverride(name),
+    (name) => !STORE_FILES.has(name) && !isOverride(name),
   );
   if (dirty.length)
     fail(
       `update requires a clean source and index (patch store changes are allowed); refresh and commit source and patch store before update:\n${dirty.join("\n")}`,
     );
 }
-function forkAdditions(snapshot, target) {
-  const source = entries(snapshot);
-  const targetEntries = entries(target);
-  const targetDirectories = new Set();
-  for (const name of targetEntries.keys()) {
-    let slash = name.indexOf("/");
-    while (slash !== -1) {
-      targetDirectories.add(name.slice(0, slash));
-      slash = name.indexOf("/", slash + 1);
-    }
-  }
-  const additions = [];
-  for (const [name, entry] of source) {
-    if (
-      isStore(name) ||
-      isDirect(name) ||
-      CONTROL_FILES.has(name) ||
-      name === "LICENSE" ||
-      /\.md$/i.test(name)
-    )
-      continue;
-    const official = targetEntries.get(name);
-    if (official && !same(official, entry))
-      fail(`Fork addition collides with upstream path: ${name}`);
-    let collision = targetDirectories.has(name) ? name : undefined;
-    let slash = name.indexOf("/");
-    while (!collision && slash !== -1) {
-      const parent = name.slice(0, slash);
-      if (targetEntries.has(parent)) collision = parent;
-      slash = name.indexOf("/", slash + 1);
-    }
-    if (collision) fail(`Fork addition collides with upstream path: ${name} (${collision})`);
-    if (!official) additions.push([name, entry]);
-  }
-  return additions;
-}
 function canonicalMarkdownChanges(snapshot, source) {
   if (snapshot === "HEAD") return [];
   const committed = entries("HEAD");
   return [...new Set([...source.keys(), ...committed.keys()])].filter(
     (name) =>
-      /\.md$/i.test(name) &&
+      isMarkdown(name) &&
       name !== "AGENTS.md" &&
       !isStore(name) &&
       !same(source.get(name), committed.get(name)),
@@ -386,41 +403,30 @@ function pristine(base, snapshot) {
   const source = entries(snapshot);
   const invalid = canonicalMarkdownChanges(snapshot, source);
   for (const [name, entry] of source) {
-    if (name === "AGENTS.md" || isDirect(name) || isStore(name) || /\.md$/i.test(name)) continue;
-    if (name === "LICENSE" || name === "packages/app/package.json") {
+    if (SYNCED_FILES.includes(name)) {
       if (!same(entry, upstream.get(name))) invalid.push(name);
-    } else if (!CONTROL_FILES.has(name) && upstream.has(name)) invalid.push(name);
-  }
-  for (const name of upstream.keys()) {
-    if ((name === "LICENSE" || name === "packages/app/package.json") && !source.has(name))
+    } else if (isStore(name)) {
+      if (!STORE_FILES.has(name)) invalid.push(name);
+    } else if (!isDirect(name) && !isMarkdown(name) && !CONTROL_FILES.has(name)) {
       invalid.push(name);
+    }
+  }
+  for (const name of SYNCED_FILES) {
+    if (upstream.has(name) && !source.has(name)) invalid.push(name);
   }
   if (invalid.length)
     fail(
-      `Canonical source contains unauthorized or mismatched upstream files:\n${invalid.join("\n")}`,
+      `Canonical source contains unauthorized files or mismatched bootstrap inputs; keep product files in the patch store:\n${invalid.join("\n")}`,
     );
-}
-function assertProductChanges(base, patched) {
-  const official = entries(base),
-    replayed = entries(patched);
-  const invalid = [...new Set([...official.keys(), ...replayed.keys()])].filter(
-    (name) =>
-      !same(official.get(name), replayed.get(name)) &&
-      (!official.has(name) || isDirect(name) || /\.md$/i.test(name)),
-  );
-  if (invalid.length) fail(`Patches modify disallowed paths:\n${invalid.join("\n")}`);
 }
 function effective(base, snapshot, patches, index) {
   pristine(base.commit, snapshot);
   const patched = replay(base.commit, patches, index);
-  assertProductChanges(base.commit, patched);
-  const additions = forkAdditions(snapshot, patched);
   const source = entries(snapshot);
   initIndex(index, replayCI(base.commit, snapshot, patched, index));
   setEntries(index, [
-    ...additions,
     ["AGENTS.md", source.get("AGENTS.md")],
-    ...[...source].filter(([name]) => isStore(name)),
+    ...[...source].filter(([name]) => STORE_FILES.has(name) || BOOTSTRAP_OVERLAYS.has(name)),
   ]);
   return tree(index);
 }
@@ -546,36 +552,23 @@ function update(targetRef, target, base, snapshot, patches, index) {
   const committed = committedStore();
   if (committed.base.commit !== base.commit) fail("Working manifest differs from HEAD");
   pristine(base.commit, "HEAD");
-  assertProductChanges(base.commit, replay(base.commit, committed.patches, index));
+  replay(base.commit, committed.patches, index);
   pristine(base.commit, snapshot);
   if (target === base.commit && targetRef === base.ref) {
     console.log(`Already pinned to ${targetRef} (${target}); nothing to update.`);
     return;
   }
   const patched = replay(target, patches, index);
-  assertProductChanges(target, patched);
-  forkAdditions(snapshot, target);
   const rebased = patchesFor(target, patched, index);
   const direct = entries(replayCI(base.commit, snapshot, target, index));
   const source = entries(snapshot);
   const targetEntries = entries(target);
-  const synchronized = ["LICENSE", "packages/app/package.json"];
   const overrides = new Set([...source.keys(), ...direct.keys()].filter(isOverride));
-  const adopted = [...source.keys()].filter(
-    (name) =>
-      targetEntries.has(name) &&
-      !isStore(name) &&
-      !isDirect(name) &&
-      !CONTROL_FILES.has(name) &&
-      name !== "LICENSE" &&
-      !/\.md$/i.test(name),
-  );
   const [packageJson, packageLock] = bootstrapFiles(patched, target);
   initIndex(index, snapshot);
   setEntries(index, [
-    ...synchronized.map((name) => [name, targetEntries.get(name)]),
+    ...SYNCED_FILES.map((name) => [name, targetEntries.get(name)]),
     ...[...overrides].map((name) => [name, direct.get(name)]),
-    ...adopted.map((name) => [name, undefined]),
     ["package.json", blob(packageJson)],
     ["package-lock.json", blob(packageLock)],
   ]);
@@ -635,7 +628,6 @@ function parse(args) {
 }
 let root, temporary, exitSignal;
 function refresh(options, base, snapshot, patches, index) {
-  pristine(base.commit, snapshot);
   const directory = path.resolve(options.directory),
     state = readState(directory);
   if (state.sourceRoot !== root || state.baseCommit !== base.commit)
@@ -644,18 +636,9 @@ function refresh(options, base, snapshot, patches, index) {
   if (differences(state.tree, currentTree).length)
     fail("Worktree is stale: canonical source or patches changed since materialization");
   const edited = workspaceSnapshot(directory, state.tree, index);
-  const baseEntries = entries(base.commit),
-    current = entries(snapshot),
-    changed = entries(edited);
-  const ciChanges = differences(state.tree, edited).filter(isOverride);
-  if (ciChanges.length)
-    fail(`Edit direct override files in the canonical checkout first:\n${ciChanges.join("\n")}`);
-  const forkChanges = [...new Set([...current.keys(), ...changed.keys()])].filter(
-    (name) =>
-      !baseEntries.has(name) && !isStore(name) && !same(current.get(name), changed.get(name)),
-  );
-  if (forkChanges.length)
-    fail(`Copy fork-only edits to the canonical checkout first:\n${forkChanges.join("\n")}`);
+  const protectedChanges = namesBetween(state.tree, edited).filter(isPatchProtected);
+  if (protectedChanges.length)
+    fail(`Cannot refresh patches from edits to protected paths:\n${protectedChanges.join("\n")}`);
   writeStore(base.ref, base.commit, patchesFor(base.commit, edited, index));
   console.log(`Refreshed patches against ${base.ref}.`);
 }
@@ -846,12 +829,10 @@ async function main() {
     const committed = committedStore();
     if (committed.base.commit !== base.commit) fail("Working manifest differs from HEAD");
     pristine(base.commit, "HEAD");
-    assertProductChanges(base.commit, replay(base.commit, committed.patches, index));
+    replay(base.commit, committed.patches, index);
     pristine(base.commit, snapshot);
     const target = resolve(options.upstream);
-    const patched = replay(target, patches, index);
-    assertProductChanges(target, patched);
-    forkAdditions(snapshot, target);
+    replay(target, patches, index);
     replayCI(base.commit, snapshot, target, index);
     console.log(`Pristine source and patches verified against ${options.upstream}.`);
     return;

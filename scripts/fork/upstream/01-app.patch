@@ -2808,3 +2808,4488 @@ index 0e423b02c37acc0628fcf6a7203db8434b279f98..adda9ff20df044dfd9fc372cb668d637
 +    ).toEqual([...previousExplorerTabs, "pull_request"]);
    });
  });
+diff --git a/packages/app/e2e/browser/fork-explorer-resize.spec.ts b/packages/app/e2e/browser/fork-explorer-resize.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dc116527beea44064ecb6d518928bc2a85528d9
+--- /dev/null
++++ b/packages/app/e2e/browser/fork-explorer-resize.spec.ts
+@@ -0,0 +1,170 @@
++import type { Locator, Page } from "@playwright/test";
++import { expect, test } from "../support/fixtures";
++import { gotoWorkspace } from "../support/helpers/launcher";
++import { seedWorkspace } from "../support/helpers/seed-client";
++import {
++  ensureExplorerSidebar,
++  waitForWorkspaceTabsVisible,
++} from "../support/helpers/workspace-tabs";
++
++async function readPersistedPanelState(page: Page) {
++  const persisted = await page.evaluate(() => localStorage.getItem("panel-state"));
++  return persisted ? JSON.parse(persisted) : null;
++}
++
++function readTabIds(tabs: Locator): Promise<(string | null)[]> {
++  return tabs.evaluateAll((elements) =>
++    elements.map((element) => element.getAttribute("data-testid")),
++  );
++}
++
++test("fork Explorer defaults remain accessible and closed tabs restore without resetting saved layout", async ({
++  page,
++}) => {
++  const workspace = await seedWorkspace({ repoPrefix: "fork-explorer-resize-" });
++  const explorer = page.getByTestId("workspace-explorer-sidebar").filter({ visible: true });
++  const menu = page.getByTestId("workspace-new-tab-menu").filter({ visible: true });
++  const menuButton = explorer.getByRole("button", { name: "New tab", exact: true });
++
++  try {
++    await gotoWorkspace(page, workspace.workspaceId);
++    await waitForWorkspaceTabsVisible(page);
++    await ensureExplorerSidebar(page);
++    await expect(explorer.locator('[data-testid^="workspace-tab-"]')).toHaveCount(4);
++
++    for (const kind of ["repository_graph", "branch_ci"] as const) {
++      const tab = explorer.getByTestId(`workspace-tab-${kind}`);
++      await expect(tab).toBeVisible();
++      await tab.click();
++      await expect(tab).toHaveAttribute("aria-selected", "true");
++      const label = await tab.getAttribute("aria-label");
++      expect(label).toBeTruthy();
++
++      await menuButton.click();
++      const item = menu.getByRole("menuitem", { name: label!, exact: true });
++      await expect(item).toHaveAttribute("aria-checked", "true");
++      await item.click();
++      await expect(tab).toHaveCount(0);
++
++      await page.reload();
++      await waitForWorkspaceTabsVisible(page);
++      await ensureExplorerSidebar(page);
++      await expect(tab).toHaveCount(0);
++      await expect(explorer.locator('[data-testid^="workspace-tab-"]')).toHaveCount(3);
++      await menuButton.click();
++      await expect(item).toHaveAttribute("aria-checked", "false");
++      await item.click();
++      await expect(tab).toBeVisible();
++      await tab.click();
++      await expect(tab).toHaveAttribute("aria-selected", "true");
++
++      await page.reload();
++      await waitForWorkspaceTabsVisible(page);
++      await ensureExplorerSidebar(page);
++      await expect(tab).toHaveAttribute("aria-selected", "true");
++      await expect(explorer.locator('[data-testid^="workspace-tab-"]')).toHaveCount(4);
++    }
++  } finally {
++    await workspace.cleanup();
++  }
++});
++
++for (const explorerTab of ["repository_graph", "branch_ci"] as const) {
++  test(`legacy fork ${explorerTab} selection migrates without losing panel preferences`, async ({
++    page,
++  }) => {
++    const workspace = await seedWorkspace({
++      repoPrefix: `fork-explorer-migration-${explorerTab}-`,
++    });
++    const preferences = {
++      sidebarWidth: 400,
++      treeRailWidth: 300,
++      expandedPathsByWorkspace: { workspace: ["src", "src/app"] },
++      explorerSortOption: "modified",
++      explorerShowHiddenFiles: false,
++      fileTreeVisible: true,
++    };
++
++    try {
++      await page.addInitScript(
++        ({ explorerTab: legacyTab, preferences: savedPreferences }) => {
++          const marker = "fork-explorer-migration-seeded";
++          if (localStorage.getItem(marker)) {
++            return;
++          }
++          localStorage.setItem(
++            "panel-state",
++            JSON.stringify({
++              version: 16,
++              state: {
++                ...savedPreferences,
++                explorerTab: legacyTab,
++                explorerTabByCheckout: { checkout: legacyTab },
++                explorerWidth: 450,
++                desktop: {
++                  agentListOpen: true,
++                  focusModeEnabled: false,
++                  fileExplorerOpen: true,
++                },
++              },
++            }),
++          );
++          localStorage.setItem(marker, "1");
++        },
++        { explorerTab, preferences },
++      );
++      await gotoWorkspace(page, workspace.workspaceId);
++      await waitForWorkspaceTabsVisible(page);
++
++      const main = page.getByTestId("workspace-pane-main");
++
++      for (const phase of ["after migration", "after reload"] as const) {
++        await test.step(phase, async () => {
++          if (phase === "after reload") {
++            await page.reload();
++            await waitForWorkspaceTabsVisible(page);
++          }
++          const mainTabs = main.locator('[data-testid^="workspace-tab-"]');
++          const mainTabIds = await readTabIds(mainTabs);
++          const activeMainTab = main.locator(
++            '[data-testid^="workspace-tab-"][aria-selected="true"]',
++          );
++          const activeMainId = await activeMainTab.getAttribute("data-testid");
++          expect(mainTabIds.length).toBeGreaterThan(0);
++          expect(activeMainId).toBeTruthy();
++
++          await expect
++            .poll(() => readPersistedPanelState(page))
++            .toEqual({
++              version: 17,
++              state: expect.objectContaining({
++                ...preferences,
++                expandedPathsByWorkspace: expect.objectContaining(
++                  preferences.expandedPathsByWorkspace,
++                ),
++              }),
++            });
++          const persisted = await readPersistedPanelState(page);
++          expect(persisted.state).not.toHaveProperty("explorerTab");
++          expect(persisted.state).not.toHaveProperty("explorerTabByCheckout");
++          expect(persisted.state).not.toHaveProperty("explorerWidth");
++          expect(persisted.state.desktop).not.toHaveProperty("fileExplorerOpen");
++
++          const explorer = await ensureExplorerSidebar(page);
++          const explorerTabs = explorer.locator('[data-testid^="workspace-tab-"]');
++          await expect(explorerTabs).toHaveCount(4);
++          for (const kind of ["files", "changes_tree", "repository_graph", "branch_ci"]) {
++            const tab = explorer.getByTestId(`workspace-tab-${kind}`);
++            await expect(tab).toBeVisible();
++            await tab.click();
++            await expect(tab).toHaveAttribute("aria-selected", "true");
++            expect(await readTabIds(mainTabs)).toEqual(mainTabIds);
++            await expect(activeMainTab).toHaveAttribute("data-testid", activeMainId!);
++          }
++        });
++      }
++    } finally {
++      await workspace.cleanup();
++    }
++  });
++}
+diff --git a/packages/app/src/fork/branch-ci/pane.tsx b/packages/app/src/fork/branch-ci/pane.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1aa10a70a6500da90104992a5c6392b456dea77
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/pane.tsx
+@@ -0,0 +1,356 @@
++import React, { useCallback, useMemo, useState } from "react";
++import { ScrollView, Text, View, type PressableStateCallbackType } from "react-native";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import { ExternalLink, RotateCw } from "lucide-react-native";
++import { useTranslation } from "react-i18next";
++import type {
++  CheckoutPipeline,
++  CheckoutPipelineJob,
++  CheckoutPipelineStage,
++} from "@getpaseo/protocol/messages";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { PressHighlight } from "@/components/ui/press-highlight";
++import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
++import { useToast } from "@/contexts/toast-context";
++import { useCheckoutGitActionsStore } from "@/git/actions-store";
++import { getForgePresentation } from "@/git/forge";
++import { mapPipelineStatus } from "@/git/forges/gitlab";
++import { classifyCheck } from "@/git/check-presentation";
++import { CheckPresentationIcon } from "@/git/check-presentation.view";
++import {
++  CheckPresentationSummaryPill,
++  Section,
++  foregroundMutedColorMapping,
++  sectionKitStyles,
++} from "@/git/pull-request-panel/section-kit";
++import { useSessionStore } from "@/stores/session-store";
++import { ICON_SIZE } from "@/styles/theme";
++import { openExternalUrl } from "@/utils/open-external-url";
++import { formatDuration } from "@/utils/time";
++
++const ThemedExternalLink = withUnistyles(ExternalLink);
++const ThemedRotateCw = withUnistyles(RotateCw);
++const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
++
++export function BranchCiPane({
++  serverId,
++  cwd,
++  pipeline,
++  branch,
++  isLoading,
++  error,
++}: {
++  serverId: string;
++  cwd: string;
++  pipeline: CheckoutPipeline | null;
++  branch: string | null;
++  isLoading: boolean;
++  error: Error | null;
++}) {
++  const { t } = useTranslation();
++  const toast = useToast();
++  const [open, setOpen] = useState(true);
++  const handleToggle = useCallback(() => {
++    setOpen((value) => !value);
++  }, []);
++  const jobs = useMemo(() => (pipeline?.stages ?? []).flatMap((stage) => stage.jobs), [pipeline]);
++  const counts = useMemo(() => countPipelineJobs(jobs), [jobs]);
++
++  const refreshSupported = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.checkoutRefresh === true,
++  );
++  const runRefresh = useCheckoutGitActionsStore((state) => state.refresh);
++  const isRefreshing =
++    useCheckoutGitActionsStore((state) =>
++      state.getStatus({ serverId, cwd, actionId: "refresh" }),
++    ) === "pending";
++  const forgePresentation = getForgePresentation("gitlab");
++
++  const handleRefresh = useCallback(() => {
++    if (isRefreshing) {
++      return;
++    }
++    void runRefresh({ serverId, cwd }).catch((refreshError) => {
++      toast.error(
++        refreshError instanceof Error
++          ? refreshError.message
++          : t("workspace.git.diff.failedRefresh"),
++      );
++    });
++  }, [cwd, isRefreshing, runRefresh, serverId, t, toast]);
++
++  const handleOpenPipeline = useCallback(() => {
++    if (pipeline?.url) {
++      void openExternalUrl(pipeline.url);
++    }
++  }, [pipeline?.url]);
++
++  return (
++    <View style={styles.root} testID="branch-ci-pane">
++      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
++        <View style={styles.toolbar} testID="branch-ci-toolbar">
++          {branch ? (
++            <Text style={styles.branchLabel} testID="branch-ci-branch">
++              {branch}
++            </Text>
++          ) : (
++            <View />
++          )}
++          {refreshSupported ? (
++            <ToolbarButton
++              label={
++                isRefreshing
++                  ? t("workspace.git.diff.refreshing")
++                  : t("workspace.git.diff.refreshState", { brand: forgePresentation.brandLabel })
++              }
++              testID="branch-ci-refresh"
++              style={styles.refreshButton}
++              hitSlop={8}
++              onPress={handleRefresh}
++              disabled={isRefreshing}
++            >
++              <View style={styles.refreshIcon}>
++                {isRefreshing ? (
++                  <ThemedLoadingSpinner
++                    size={ICON_SIZE.sm}
++                    uniProps={foregroundMutedColorMapping}
++                  />
++                ) : (
++                  <ThemedRotateCw size={ICON_SIZE.sm} uniProps={foregroundMutedColorMapping} />
++                )}
++              </View>
++            </ToolbarButton>
++          ) : null}
++        </View>
++        <Section
++          title={t("workspace.git.pr.sections.pipeline")}
++          open={open}
++          onToggle={handleToggle}
++          summary={
++            <>
++              <CheckPresentationSummaryPill
++                count={counts.passed}
++                presentation="success"
++                testID="branch-ci-passed"
++              />
++              <CheckPresentationSummaryPill
++                count={counts.failed}
++                presentation="failure"
++                testID="branch-ci-failed"
++              />
++              <CheckPresentationSummaryPill
++                count={counts.pending}
++                presentation="pending"
++                testID="branch-ci-pending"
++              />
++              {pipeline ? (
++                <CheckPresentationIcon
++                  presentation={classifyCheck({ status: mapPipelineStatus(pipeline.status) })}
++                  size={12}
++                />
++              ) : null}
++            </>
++          }
++        >
++          {isLoading ? (
++            <Text style={sectionKitStyles.emptyText}>
++              {t("workspace.git.pr.empty.loadingPipeline")}
++            </Text>
++          ) : null}
++          {!isLoading && error ? (
++            <Text style={sectionKitStyles.emptyText}>
++              {error.message || t("workspace.git.pr.empty.pipelineJobsLoadFailed")}
++            </Text>
++          ) : null}
++          {!isLoading && !error && !pipeline ? (
++            <Text style={sectionKitStyles.emptyText} testID="branch-ci-empty">
++              {t("workspace.git.pr.empty.noChecks")}
++            </Text>
++          ) : null}
++          {!isLoading && pipeline ? (
++            <>
++              <PressHighlight
++                onPress={handleOpenPipeline}
++                style={rowPressableStyle}
++                highlightStyle={styles.hoverable}
++                disabled={!pipeline.url}
++                testID="branch-ci-pipeline-link"
++              >
++                <CheckPresentationIcon
++                  presentation={classifyCheck({ status: mapPipelineStatus(pipeline.status) })}
++                  size={12}
++                />
++                <Text style={sectionKitStyles.checkName} numberOfLines={1}>
++                  {`Pipeline #${pipeline.id}`}
++                </Text>
++                {pipeline.rawStatus ? (
++                  <Text style={sectionKitStyles.checkWorkflow} numberOfLines={1}>
++                    {pipeline.rawStatus}
++                  </Text>
++                ) : null}
++                {pipeline.url ? (
++                  <View style={sectionKitStyles.checkTrailing}>
++                    <ThemedExternalLink size={12} uniProps={foregroundMutedColorMapping} />
++                  </View>
++                ) : null}
++              </PressHighlight>
++              {pipeline.stages.length === 0 ? (
++                <Text style={sectionKitStyles.emptyText}>{t("workspace.git.pr.empty.noJobs")}</Text>
++              ) : (
++                pipeline.stages.map((stage) => (
++                  <PipelineStageGroup key={stage.name} stage={stage} />
++                ))
++              )}
++            </>
++          ) : null}
++        </Section>
++      </ScrollView>
++    </View>
++  );
++}
++
++function PipelineStageGroup({ stage }: { stage: CheckoutPipelineStage }) {
++  return (
++    <View>
++      <View style={styles.pipelineStageHeader}>
++        <CheckPresentationIcon
++          presentation={classifyCheck({ status: mapPipelineStatus(stage.status) })}
++          size={12}
++        />
++        <Text style={styles.pipelineStageName} numberOfLines={1}>
++          {stage.name}
++        </Text>
++      </View>
++      {stage.jobs.map((job) => (
++        <PipelineJobRow key={job.id} job={job} />
++      ))}
++    </View>
++  );
++}
++
++function PipelineJobRow({ job }: { job: CheckoutPipelineJob }) {
++  const { t } = useTranslation();
++  const handlePress = useCallback(() => {
++    if (job.url) {
++      void openExternalUrl(job.url);
++    }
++  }, [job.url]);
++  const duration =
++    job.durationSeconds && job.durationSeconds > 0
++      ? formatDuration(job.durationSeconds * 1000)
++      : "";
++  return (
++    <PressHighlight
++      onPress={handlePress}
++      style={jobRowPressableStyle}
++      highlightStyle={styles.hoverable}
++      disabled={!job.url}
++    >
++      <CheckPresentationIcon
++        presentation={classifyCheck({ status: mapPipelineStatus(job.status) })}
++        size={12}
++      />
++      <Text style={sectionKitStyles.checkName} numberOfLines={1}>
++        {job.name}
++      </Text>
++      {job.allowFailure ? (
++        <Text style={sectionKitStyles.checkWorkflow} numberOfLines={1}>
++          {t("workspace.git.pr.empty.allowedToFail")}
++        </Text>
++      ) : null}
++      <View style={sectionKitStyles.checkTrailing}>
++        {duration ? <Text style={sectionKitStyles.checkDuration}>{duration}</Text> : null}
++      </View>
++    </PressHighlight>
++  );
++}
++
++function countPipelineJobs(jobs: CheckoutPipelineJob[]) {
++  const counts = { passed: 0, failed: 0, pending: 0 };
++  for (const job of jobs) {
++    const status = mapPipelineStatus(job.status);
++    if (status === "success") counts.passed += 1;
++    else if (status === "failure") counts.failed += 1;
++    else if (status === "pending") counts.pending += 1;
++  }
++  return counts;
++}
++
++function rowPressableStyle({
++  hovered = false,
++  pressed,
++}: PressableStateCallbackType & { hovered?: boolean }) {
++  return [sectionKitStyles.checkRow, (hovered || pressed) && styles.hoverable];
++}
++
++function jobRowPressableStyle({
++  hovered = false,
++  pressed,
++}: PressableStateCallbackType & { hovered?: boolean }) {
++  return [styles.pipelineJobRow, (hovered || pressed) && styles.hoverable];
++}
++
++const styles = StyleSheet.create((theme) => ({
++  root: {
++    flex: 1,
++  },
++  scroll: {
++    flex: 1,
++    paddingHorizontal: theme.spacing[3],
++    paddingTop: theme.spacing[2],
++  },
++  toolbar: {
++    flexDirection: "row",
++    alignItems: "center",
++    minHeight: 28,
++    marginBottom: theme.spacing[2],
++    gap: theme.spacing[2],
++  },
++  branchLabel: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    flexShrink: 1,
++  },
++  refreshButton: {
++    marginLeft: "auto",
++    width: 22,
++    height: 22,
++    borderRadius: theme.borderRadius.md,
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  refreshIcon: {
++    width: ICON_SIZE.md,
++    height: ICON_SIZE.md,
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  hoverable: {
++    backgroundColor: theme.colors.surface1,
++  },
++  pipelineStageHeader: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++    paddingHorizontal: theme.spacing[3],
++    paddingTop: theme.spacing[2],
++    paddingBottom: theme.spacing[1],
++  },
++  pipelineStageName: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++    color: theme.colors.foregroundMuted,
++    textTransform: "uppercase",
++    letterSpacing: 0.5,
++    flexShrink: 1,
++  },
++  pipelineJobRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++    paddingVertical: theme.spacing[2],
++    paddingRight: theme.spacing[3],
++    paddingLeft: theme.spacing[6],
++    minHeight: 32,
++  },
++}));
+diff --git a/packages/app/src/fork/branch-ci/query-keys.ts b/packages/app/src/fork/branch-ci/query-keys.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..93bc8d073820686be00b97b5f6313e87be3f9cd6
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/query-keys.ts
+@@ -0,0 +1,13 @@
++export const branchCiPipelineQueryKind = "branchCiPipeline";
++
++export function branchCiPipelineQueryKey({
++  serverId,
++  cwd,
++  branch,
++}: {
++  serverId: string;
++  cwd: string;
++  branch: string | null;
++}) {
++  return [branchCiPipelineQueryKind, serverId, cwd, branch] as const;
++}
+diff --git a/packages/app/src/fork/branch-ci/use-data.ts b/packages/app/src/fork/branch-ci/use-data.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b956b2777ae87c0e2aeeb99e83b112d475a248a
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/use-data.ts
+@@ -0,0 +1,84 @@
++import { useMemo } from "react";
++import type { CheckoutPipeline } from "@getpaseo/protocol/messages";
++import { useFetchQuery } from "@/data/query";
++import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
++import { isPipelineActiveStatus } from "@/git/forges/gitlab";
++import { branchCiPipelineQueryKey } from "./query-keys";
++
++const LIVE_PIPELINE_REFETCH_MS = 15_000;
++
++export interface UseBranchCiPipelineOptions {
++  serverId: string;
++  cwd: string;
++  branch: string | null;
++  enabled: boolean;
++}
++
++export interface UseBranchCiPipelineResult {
++  pipeline: CheckoutPipeline | null;
++  branch: string | null;
++  supported: boolean;
++  isLoading: boolean;
++  isFetching: boolean;
++  error: Error | null;
++}
++
++export function useBranchCiPipeline({
++  serverId,
++  cwd,
++  branch,
++  enabled,
++}: UseBranchCiPipelineOptions): UseBranchCiPipelineResult {
++  const daemonClient = useHostRuntimeClient(serverId);
++  const isConnected = useHostRuntimeIsConnected(serverId);
++  const shouldFetch = enabled && !!daemonClient && isConnected && !!cwd && !!branch;
++
++  const query = useFetchQuery<{
++    pipeline: CheckoutPipeline | null;
++    branch: string | null;
++    supported: boolean;
++  }>({
++    queryKey: useMemo(
++      () => branchCiPipelineQueryKey({ serverId, cwd, branch }),
++      [serverId, cwd, branch],
++    ),
++    queryFn: async () => {
++      if (!daemonClient || !branch) {
++        return { pipeline: null, branch, supported: false };
++      }
++      const payload = await daemonClient.checkoutForgeGetBranchPipeline({
++        cwd,
++        branch,
++      });
++      if (!payload.success) {
++        throw new Error(payload.error?.message ?? "Could not load branch pipeline");
++      }
++      return {
++        pipeline: payload.pipeline ?? null,
++        branch: payload.branch,
++        supported: payload.supported,
++      };
++    },
++    enabled: shouldFetch,
++    dataShape: "list",
++    staleTimeMs: 0,
++    refetchInterval: (queryState) => {
++      const raw = queryState.state.data?.pipeline?.rawStatus;
++      if (!shouldFetch || !raw || !isPipelineActiveStatus(raw)) {
++        return false;
++      }
++      return LIVE_PIPELINE_REFETCH_MS;
++    },
++    refetchOnReconnect: false,
++    refetchOnWindowFocus: false,
++  });
++
++  return {
++    pipeline: query.data?.pipeline ?? null,
++    branch: query.data?.branch ?? branch,
++    supported: query.data?.supported ?? true,
++    isLoading: shouldFetch && query.isLoading,
++    isFetching: query.isFetching,
++    error: query.error,
++  };
++}
+diff --git a/packages/app/src/fork/branch-ci/use-visibility.ts b/packages/app/src/fork/branch-ci/use-visibility.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..45c6558077dbbcdee354895316849a6e73fa3146
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/use-visibility.ts
+@@ -0,0 +1,31 @@
++import { useSessionStore } from "@/stores/session-store";
++import { useBranchCiPipeline } from "./use-data";
++
++interface ForkBranchCiVisibilityInput {
++  serverId: string;
++  cwd: string | null;
++  branch: string | null;
++  isRouteFocused: boolean;
++  isGitCheckout: boolean;
++  hasPullRequest: boolean;
++}
++
++export function useShouldShowForkBranchCi({
++  serverId,
++  cwd,
++  branch,
++  isRouteFocused,
++  isGitCheckout,
++  hasPullRequest,
++}: ForkBranchCiVisibilityInput): boolean {
++  const featureEnabled = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.forgeBranchPipeline === true,
++  );
++  const branchCi = useBranchCiPipeline({
++    serverId,
++    cwd: cwd ?? "",
++    branch,
++    enabled: isRouteFocused && isGitCheckout && !hasPullRequest && featureEnabled,
++  });
++  return featureEnabled && !hasPullRequest && (branchCi.isLoading || branchCi.pipeline !== null);
++}
+diff --git a/packages/app/src/fork/branch-ci/visibility.test.ts b/packages/app/src/fork/branch-ci/visibility.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a99d09a98f7eca016597241e568b7dfb72654a35
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/visibility.test.ts
+@@ -0,0 +1,50 @@
++import { describe, expect, it } from "vitest";
++import { shouldShowBranchCiTab } from "./visibility";
++
++const visiblePipeline = {
++  hasPullRequest: false,
++  prLoading: false,
++  forgeBranchPipelineEnabled: true,
++  prForge: "gitlab" as const,
++  activeTab: "changes",
++  supported: true,
++  isLoading: false,
++  hasPipeline: true,
++};
++
++describe("Branch CI tab visibility", () => {
++  it("shows an available GitLab branch pipeline", () => {
++    expect(shouldShowBranchCiTab(visiblePipeline)).toBe(true);
++  });
++
++  it("keeps a supported persisted CI tab visible while its pipeline is empty", () => {
++    for (const activeTab of ["ci", "branch_ci"]) {
++      expect(
++        shouldShowBranchCiTab({
++          ...visiblePipeline,
++          prForge: "github",
++          activeTab,
++          hasPipeline: false,
++        }),
++      ).toBe(true);
++    }
++  });
++
++  it("hides a persisted CI tab when branch pipeline RPCs are unavailable", () => {
++    expect(
++      shouldShowBranchCiTab({
++        ...visiblePipeline,
++        activeTab: "ci",
++        forgeBranchPipelineEnabled: false,
++      }),
++    ).toBe(false);
++  });
++
++  it("hides branch CI while a pull request owns the pipeline view", () => {
++    expect(shouldShowBranchCiTab({ ...visiblePipeline, hasPullRequest: true })).toBe(false);
++  });
++
++  it("hides an empty inactive branch CI tab after loading", () => {
++    expect(shouldShowBranchCiTab({ ...visiblePipeline, hasPipeline: false })).toBe(false);
++  });
++});
+diff --git a/packages/app/src/fork/branch-ci/visibility.ts b/packages/app/src/fork/branch-ci/visibility.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5fc89de421365b7aa659b9bea2ed78e9028e1ce
+--- /dev/null
++++ b/packages/app/src/fork/branch-ci/visibility.ts
+@@ -0,0 +1,24 @@
++import type { Forge } from "@/git/forge";
++
++interface BranchCiTabVisibilityInput {
++  hasPullRequest: boolean;
++  prLoading: boolean;
++  forgeBranchPipelineEnabled: boolean;
++  prForge: Forge;
++  activeTab: string;
++  supported: boolean;
++  isLoading: boolean;
++  hasPipeline: boolean;
++}
++
++export function shouldShowBranchCiTab(input: BranchCiTabVisibilityInput): boolean {
++  return (
++    !input.hasPullRequest &&
++    !(input.activeTab === "pr" && input.prLoading) &&
++    input.forgeBranchPipelineEnabled &&
++    (input.prForge === "gitlab" || input.activeTab === "ci" || input.activeTab === "branch_ci") &&
++    (input.hasPipeline ||
++      input.isLoading ||
++      ((input.activeTab === "ci" || input.activeTab === "branch_ci") && input.supported))
++  );
++}
+diff --git a/packages/app/src/fork/explorer-tabs/panels.tsx b/packages/app/src/fork/explorer-tabs/panels.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6754575aab595e0bdcb9cc9f25e5c2124d8804bb
+--- /dev/null
++++ b/packages/app/src/fork/explorer-tabs/panels.tsx
+@@ -0,0 +1,150 @@
++import type { TFunction } from "i18next";
++import { Text, View } from "react-native";
++import { GitGraph } from "lucide-react-native";
++import { useTranslation } from "react-i18next";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import invariant from "tiny-invariant";
++import { GitLabIcon } from "@/components/icons/gitlab-icon";
++import { useRetainedPanelActive } from "@/components/retained-panel";
++import { BranchCiPane } from "@/fork/branch-ci/pane";
++import { useBranchCiPipeline } from "@/fork/branch-ci/use-data";
++import { RepositoryGraphPane } from "@/fork/repository-graph/pane";
++import { usePaneContext } from "@/panels/pane-context";
++import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
++import { useWorkspaceDirectory, useWorkspaceFields } from "@/stores/session-store-hooks";
++import { useSessionStore } from "@/stores/session-store";
++
++const ThemedGitGraph = withUnistyles(GitGraph);
++const repositoryGraphPresentation = {
++  label: (t: TFunction) => t("workspace.tabs.explorerSidebar.repositoryGraph"),
++  subtitle: (t: TFunction) => t("workspace.tabs.explorerSidebar.repositoryGraph"),
++  tooltip: (t: TFunction) => t("workspace.tabs.explorerSidebar.repositoryGraph"),
++  icon: ThemedGitGraph,
++};
++
++const branchCiPresentation = {
++  label: (t: TFunction) => t("workspace.tabs.explorerSidebar.ci"),
++  subtitle: (t: TFunction) => t("workspace.tabs.explorerSidebar.ci"),
++  tooltip: (t: TFunction) => t("workspace.tabs.explorerSidebar.ci"),
++  icon: GitLabIcon,
++};
++
++function RepositoryGraphPanel() {
++  const { serverId, workspaceId, target } = usePaneContext();
++  const cwd = useWorkspaceDirectory(serverId, workspaceId);
++  const enabled = useRetainedPanelActive();
++  invariant(target.kind === "repository_graph", "RepositoryGraphPanel requires repository_graph");
++  if (!cwd) {
++    return <MissingDirectory />;
++  }
++  return (
++    <RepositoryGraphPane
++      serverId={serverId}
++      workspaceId={workspaceId}
++      cwd={cwd}
++      enabled={enabled}
++    />
++  );
++}
++
++function BranchCiPanel() {
++  const { serverId, workspaceId, target } = usePaneContext();
++  const { t } = useTranslation();
++  const cwd = useWorkspaceDirectory(serverId, workspaceId);
++  const branch = useWorkspaceFields(
++    serverId,
++    workspaceId,
++    (workspace) => workspace.gitRuntime?.currentBranch ?? null,
++  );
++  const enabled = useRetainedPanelActive();
++  const featureEnabled = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.forgeBranchPipeline === true,
++  );
++  invariant(target.kind === "branch_ci", "BranchCiPanel requires branch_ci");
++  const branchCi = useBranchCiPipeline({
++    serverId,
++    cwd: cwd ?? "",
++    branch,
++    enabled: enabled && Boolean(cwd) && featureEnabled,
++  });
++  if (!cwd) {
++    return <MissingDirectory />;
++  }
++  if (!featureEnabled) {
++    return (
++      <View style={styles.centerState}>
++        <Text style={styles.mutedText}>{t("workspace.tabs.explorerSidebar.ciUpdateHost")}</Text>
++      </View>
++    );
++  }
++  return (
++    <BranchCiPane
++      serverId={serverId}
++      cwd={cwd}
++      pipeline={branchCi.pipeline}
++      branch={branchCi.branch}
++      isLoading={branchCi.isLoading}
++      error={branchCi.error}
++    />
++  );
++}
++
++function MissingDirectory() {
++  const { t } = useTranslation();
++  return (
++    <View style={styles.centerState}>
++      <Text style={styles.mutedText}>{t("panels.file.directoryMissing")}</Text>
++    </View>
++  );
++}
++
++function useRepositoryGraphDescriptor(): PanelDescriptor {
++  const { t } = useTranslation();
++  const label = repositoryGraphPresentation.label(t);
++  return {
++    label,
++    subtitle: label,
++    tooltip: label,
++    titleState: "ready",
++    icon: ThemedGitGraph,
++    statusBucket: null,
++  };
++}
++
++function useBranchCiDescriptor(): PanelDescriptor {
++  const { t } = useTranslation();
++  const label = branchCiPresentation.label(t);
++  return {
++    label,
++    subtitle: label,
++    tooltip: label,
++    titleState: "ready",
++    icon: GitLabIcon,
++    statusBucket: null,
++  };
++}
++
++export const repositoryGraphPanelRegistration = definePanel("repository_graph", {
++  component: RepositoryGraphPanel,
++  useDescriptor: useRepositoryGraphDescriptor,
++  presentation: repositoryGraphPresentation,
++});
++
++export const branchCiPanelRegistration = definePanel("branch_ci", {
++  component: BranchCiPanel,
++  useDescriptor: useBranchCiDescriptor,
++  presentation: branchCiPresentation,
++});
++
++const styles = StyleSheet.create((theme) => ({
++  centerState: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    padding: theme.spacing[4],
++  },
++  mutedText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++}));
+diff --git a/packages/app/src/fork/git-action-policy.test.ts b/packages/app/src/fork/git-action-policy.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..390f73de4a3198843922839645367cde68c5ec2c
+--- /dev/null
++++ b/packages/app/src/fork/git-action-policy.test.ts
+@@ -0,0 +1,151 @@
++import { describe, expect, it } from "vitest";
++import type { GitActionId } from "../git/policy";
++import { buildForkGitActions, type ForkBuildGitActionsInput } from "./git-action-policy";
++
++const ACTION_IDS: GitActionId[] = [
++  "commit",
++  "pull",
++  "push",
++  "pull-and-push",
++  "pr",
++  "merge-pr-squash",
++  "merge-pr-merge",
++  "merge-pr-rebase",
++  "enable-pr-auto-merge-squash",
++  "enable-pr-auto-merge-merge",
++  "enable-pr-auto-merge-rebase",
++  "disable-pr-auto-merge",
++  "merge-branch",
++  "merge-from-base",
++  "archive-workspace",
++];
++
++function createInput(overrides: Partial<ForkBuildGitActionsInput> = {}): ForkBuildGitActionsInput {
++  const runtime = Object.fromEntries(
++    ACTION_IDS.map((id) => [id, { disabled: false, status: "idle" as const, handler: () => {} }]),
++  ) as ForkBuildGitActionsInput["runtime"];
++
++  return {
++    isGit: true,
++    githubFeaturesEnabled: true,
++    forgeBrandLabel: "GitHub",
++    forgeChangeRequestNoun: "PR",
++    githubAutoMergeActionsEnabled: false,
++    hasPullRequest: false,
++    pullRequestUrl: null,
++    pullRequestState: null,
++    pullRequestIsDraft: false,
++    pullRequestIsMerged: false,
++    pullRequestMergeable: "UNKNOWN",
++    mergeCapability: null,
++    hasRemote: false,
++    isPaseoOwnedWorktree: true,
++    isOnBaseBranch: true,
++    canMergeLocally: true,
++    hasUncommittedChanges: false,
++    baseRefAvailable: true,
++    baseRefLabel: "main",
++    aheadCount: 0,
++    contentDiff: { hasChangesFromBase: false },
++    behindBaseCount: 0,
++    aheadOfOrigin: 0,
++    behindOfOrigin: 0,
++    shouldPromoteArchive: false,
++    shipDefault: "pr",
++    runtime,
++    ...overrides,
++  };
++}
++
++function mergeablePullRequest(
++  overrides: Partial<ForkBuildGitActionsInput> = {},
++): ForkBuildGitActionsInput {
++  return createInput({
++    hasPullRequest: true,
++    pullRequestUrl: "https://github.com/getpaseo/paseo/pull/1",
++    pullRequestState: "open",
++    pullRequestMergeable: "MERGEABLE",
++    isOnBaseBranch: false,
++    aheadCount: 1,
++    contentDiff: { hasChangesFromBase: true },
++    ...overrides,
++  });
++}
++
++describe("fork git action policy", () => {
++  it("keeps Archive secondary instead of promoting it for an owned worktree", () => {
++    const input = createInput();
++    const actions = buildForkGitActions(input);
++
++    expect(actions.primary).toBeNull();
++    const archive = actions.secondary.filter((action) => action.id === "archive-workspace");
++    expect(archive).toHaveLength(1);
++    expect(archive[0]?.handler).toBe(input.runtime["archive-workspace"].handler);
++  });
++
++  it("keeps Archive available for directory workspaces", () => {
++    const actions = buildForkGitActions(createInput({ isPaseoOwnedWorktree: false }));
++
++    expect(actions.primary).toBeNull();
++    expect(actions.secondary.at(-1)?.id).toBe("archive-workspace");
++  });
++
++  it.each([
++    { aheadOfOrigin: 0, behindOfOrigin: 1, expectedPrimary: "pull" },
++    { aheadOfOrigin: 1, behindOfOrigin: 0, expectedPrimary: "push" },
++  ])("preserves Archive after a promoted $expectedPrimary", (scenario) => {
++    const actions = buildForkGitActions(
++      createInput({
++        hasRemote: true,
++        isPaseoOwnedWorktree: false,
++        aheadOfOrigin: scenario.aheadOfOrigin,
++        behindOfOrigin: scenario.behindOfOrigin,
++        shouldPromoteArchive: true,
++      }),
++    );
++
++    expect(actions.primary?.id).toBe(scenario.expectedPrimary);
++    expect(actions.secondary.map((action) => action.id)).toEqual([
++      "pull",
++      "push",
++      "pull-and-push",
++      "archive-workspace",
++    ]);
++  });
++
++  it("preserves Archive runtime availability", () => {
++    const input = createInput();
++    input.runtime["archive-workspace"] = {
++      ...input.runtime["archive-workspace"],
++      disabled: true,
++      status: "pending",
++    };
++
++    const actions = buildForkGitActions(input);
++
++    expect(actions.secondary.find((action) => action.id === "archive-workspace")).toMatchObject({
++      disabled: true,
++      status: "pending",
++      handler: input.runtime["archive-workspace"].handler,
++    });
++  });
++
++  it("uses content difference instead of commit ancestry", () => {
++    const actions = buildForkGitActions(
++      createInput({
++        isOnBaseBranch: false,
++        aheadCount: 1,
++        contentDiff: { hasChangesFromBase: false },
++        shipDefault: "merge",
++      }),
++    );
++
++    expect(actions.primary?.id).not.toBe("merge-branch");
++  });
++
++  it("defaults direct pull request merges to merge commits", () => {
++    const actions = buildForkGitActions(mergeablePullRequest());
++
++    expect(actions.primary?.id).toBe("merge-pr-merge");
++  });
++});
+diff --git a/packages/app/src/fork/git-action-policy.ts b/packages/app/src/fork/git-action-policy.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a847eb4132713f08e6d1dd392915823f24787c65
+--- /dev/null
++++ b/packages/app/src/fork/git-action-policy.ts
+@@ -0,0 +1,69 @@
++import { buildGitActions, type BuildGitActionsInput, type GitActions } from "../git/policy";
++
++export interface ForkBuildGitActionsInput extends BuildGitActionsInput {
++  contentDiff?: {
++    hasChangesFromBase?: boolean;
++  };
++}
++
++function preferMergeCommit(
++  input: ForkBuildGitActionsInput,
++): BuildGitActionsInput["mergeCapability"] {
++  const capability = input.mergeCapability;
++  if (
++    !capability ||
++    capability.preferredMethod !== null ||
++    !capability.allowedMethods.includes("merge")
++  ) {
++    return capability;
++  }
++  return { ...capability, preferredMethod: "merge" };
++}
++
++function preferDirectMergeAction(actions: GitActions, input: ForkBuildGitActionsInput): GitActions {
++  if (
++    input.mergeCapability?.preferredMethod != null ||
++    (input.mergeCapability !== null && !input.mergeCapability.allowedMethods.includes("merge"))
++  ) {
++    return actions;
++  }
++
++  const mergeAction = actions.secondary.find((action) => action.id === "merge-pr-merge");
++  if (!mergeAction) {
++    return actions;
++  }
++
++  return {
++    ...actions,
++    primary:
++      actions.primary?.id === "merge-pr-squash"
++        ? { ...mergeAction, startsGroup: actions.primary.startsGroup }
++        : actions.primary,
++  };
++}
++
++function demoteArchiveAction(actions: GitActions): GitActions {
++  if (actions.primary?.id !== "archive-workspace") {
++    return actions;
++  }
++
++  return {
++    ...actions,
++    primary: null,
++    secondary: [...actions.secondary, actions.primary],
++  };
++}
++
++export function buildForkGitActions(input: ForkBuildGitActionsInput): GitActions {
++  const hasChangesFromBase = input.contentDiff?.hasChangesFromBase ?? input.aheadCount > 0;
++
++  const upstreamActions = buildGitActions({
++    ...input,
++    aheadCount: hasChangesFromBase ? Math.max(input.aheadCount, 1) : 0,
++    pullRequestIsDraft: input.pullRequestIsDraft,
++    mergeCapability: preferMergeCommit(input),
++    shouldPromoteArchive: false,
++  });
++
++  return demoteArchiveAction(preferDirectMergeAction(upstreamActions, input));
++}
+diff --git a/packages/app/src/fork/i18n-resources.ts b/packages/app/src/fork/i18n-resources.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4ac90c52eb
+--- /dev/null
++++ b/packages/app/src/fork/i18n-resources.ts
+@@ -0,0 +1,685 @@
++export const forkTranslations = {
++  en: {
++    workspace: {
++      repositoryGraph: {
++        loading: "Loading repository history...",
++        loadError: "Unable to load repository history",
++        retry: "Retry",
++        empty: "No commits found",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        checkout: {
++          commit: "Checkout Commit (Detached HEAD)",
++          branch: "Checkout Branch",
++          selectBranch: "Checkout local branch",
++          currentBranch: "{{name}} (current)",
++          onBranch: "HEAD · {{name}}",
++          detached: "Detached HEAD · {{sha}}",
++          unborn: "HEAD · No commits",
++          head: "HEAD",
++          pending: "Checking out…",
++          failed: "Checkout failed",
++          success: "Checkout complete",
++          dismiss: "Dismiss",
++        },
++        updateHost: "Update the host to view the repository graph",
++        limit: "Showing the latest {{count}} commits",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "Repository Graph",
++          ci: "CI",
++          ciUpdateHost: "Update the host to view branch CI.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "PR conflict",
++          viewPrConflict_mr: "MR conflict",
++        },
++        pr: {
++          empty: {
++            noChecks: "No checks",
++          },
++        },
++      },
++    },
++  },
++  ar: {
++    workspace: {
++      repositoryGraph: {
++        loading: "جارٍ تحميل سجل المستودع...",
++        loadError: "تعذر تحميل سجل المستودع",
++        retry: "إعادة المحاولة",
++        empty: "لم يتم العثور على التزامات",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "حدّث المضيف لعرض مخطط المستودع",
++        limit: "عرض أحدث {{count}} التزامات",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "مخطط المستودع",
++          ci: "CI",
++          ciUpdateHost: "حدّث المضيف لعرض CI للفرع.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "تعارض PR",
++          viewPrConflict_mr: "تعارض MR",
++        },
++        pr: {
++          empty: {
++            noChecks: "لا توجد فحوصات",
++          },
++        },
++      },
++    },
++  },
++  es: {
++    workspace: {
++      repositoryGraph: {
++        loading: "Cargando historial del repositorio...",
++        loadError: "No se pudo cargar el historial del repositorio",
++        retry: "Reintentar",
++        empty: "No se encontraron commits",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "Actualiza el host para ver el gráfico del repositorio",
++        limit: "Mostrando los últimos {{count}} commits",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "Gráfico del repositorio",
++          ci: "CI",
++          ciUpdateHost: "Actualiza el host para ver la CI de la rama.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "Conflicto de PR",
++          viewPrConflict_mr: "Conflicto de MR",
++        },
++        pr: {
++          empty: {
++            noChecks: "Sin checks",
++          },
++        },
++      },
++    },
++  },
++  fr: {
++    workspace: {
++      repositoryGraph: {
++        loading: "Chargement de l'historique du dépôt...",
++        loadError: "Impossible de charger l'historique du dépôt",
++        retry: "Réessayer",
++        empty: "Aucun commit trouvé",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "Mettez à jour l'hôte pour afficher le graphe du dépôt",
++        limit: "Affichage des {{count}} derniers commits",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "Graphe du dépôt",
++          ci: "CI",
++          ciUpdateHost: "Mettez à jour l’hôte pour afficher la CI de la branche.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "Conflit de PR",
++          viewPrConflict_mr: "Conflit de MR",
++        },
++        pr: {
++          empty: {
++            noChecks: "Aucun check",
++          },
++        },
++      },
++    },
++  },
++  ja: {
++    workspace: {
++      repositoryGraph: {
++        loading: "リポジトリ履歴を読み込み中...",
++        loadError: "リポジトリ履歴を読み込めませんでした",
++        retry: "再試行",
++        empty: "コミットが見つかりません",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "リポジトリグラフを表示するにはホストを更新してください",
++        limit: "最新の{{count}}件のコミットを表示",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "リポジトリグラフ",
++          ci: "CI",
++          ciUpdateHost: "ブランチの CI を表示するにはホストを更新してください。",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "PRの競合",
++          viewPrConflict_mr: "MRの競合",
++        },
++        pr: {
++          empty: {
++            noChecks: "チェックなし",
++          },
++        },
++      },
++    },
++  },
++  ko: {
++    workspace: {
++      repositoryGraph: {
++        loading: "리포지토리 기록을 불러오는 중...",
++        loadError: "리포지토리 기록을 불러올 수 없습니다",
++        retry: "다시 시도",
++        empty: "커밋을 찾을 수 없습니다",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "리포지토리 그래프를 보려면 호스트를 업데이트하세요",
++        limit: "최신 {{count}}개 커밋 표시 중",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "리포지토리 그래프",
++          ci: "CI",
++          ciUpdateHost: "브랜치 CI를 보려면 호스트를 업데이트하세요.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "PR 충돌 보기",
++          viewPrConflict_mr: "MR 충돌 보기",
++        },
++        pr: {
++          empty: {
++            noChecks: "검사 없음",
++          },
++        },
++      },
++    },
++  },
++  "pt-BR": {
++    workspace: {
++      repositoryGraph: {
++        loading: "Carregando histórico do repositório...",
++        loadError: "Não foi possível carregar o histórico do repositório",
++        retry: "Tentar novamente",
++        empty: "Nenhum commit encontrado",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "Atualize o host para ver o gráfico do repositório",
++        limit: "Mostrando os {{count}} commits mais recentes",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "Gráfico do repositório",
++          ci: "CI",
++          ciUpdateHost: "Atualize o host para ver a CI da branch.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "Conflito de PR",
++          viewPrConflict_mr: "Conflito de MR",
++        },
++        pr: {
++          empty: {
++            noChecks: "Sem checks",
++          },
++        },
++      },
++    },
++  },
++  ru: {
++    workspace: {
++      repositoryGraph: {
++        loading: "Загрузка истории репозитория...",
++        loadError: "Не удалось загрузить историю репозитория",
++        retry: "Повторить",
++        empty: "Коммиты не найдены",
++        searchPlaceholder: "Search commits",
++        clearSearch: "Clear commit search",
++        noSearchResults: "No matching commits",
++        refresh: "Refresh repository graph",
++        updateHost: "Обновите хост для просмотра графа репозитория",
++        limit: "Показаны последние {{count}} коммитов",
++        detailsLoading: "Loading commit details...",
++        detailsLoadError: "Unable to load commit details",
++        detailsUpdateHost: "Update the host to view commit details",
++        commit: "Commit:",
++        parents: "Parents:",
++        author: "Author:",
++        authorDate: "Author Date:",
++        committer: "Committer:",
++        committerDate: "Committer Date:",
++        none: "None",
++        noChangedFiles: "No changed files",
++        actions: {
++          renameBranch: "Rename Branch...",
++          renameTag: "Rename Tag...",
++          deleteBranch: "Delete Branch...",
++          deleteTag: "Delete Tag...",
++          copyBranchName: "Copy Branch Name",
++          copyTagName: "Copy Tag Name",
++          branchNameCopied: "Branch name copied",
++          tagNameCopied: "Tag name copied",
++          deleteMessage: "Delete {{name}}?",
++          forceDelete: "Force delete",
++          deleteOnRemote: "Delete this branch on the remote",
++          deleteTagOnRemote: "Delete this tag on origin",
++          createTag: "Create Tag...",
++          tagName: "Tag name",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "Push this tag to origin",
++          create: "Create",
++          createFailed: "Unable to create tag",
++          created: "Tag created",
++          delete: "Delete",
++          deleteFailed: "Unable to delete reference",
++          renamed: "Reference renamed",
++          deleted: "Reference deleted",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "Граф репозитория",
++          ci: "CI",
++          ciUpdateHost: "Обновите хост, чтобы просматривать CI ветки.",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "Конфликт PR",
++          viewPrConflict_mr: "Конфликт MR",
++        },
++        pr: {
++          empty: {
++            noChecks: "Нет проверок",
++          },
++        },
++      },
++    },
++  },
++  "zh-CN": {
++    workspace: {
++      repositoryGraph: {
++        loading: "正在加载仓库历史...",
++        loadError: "无法加载仓库历史",
++        retry: "重试",
++        empty: "未找到提交",
++        searchPlaceholder: "搜索提交",
++        clearSearch: "清除提交搜索",
++        noSearchResults: "没有匹配的提交",
++        refresh: "刷新仓库图",
++        checkout: {
++          commit: "检出提交（分离 HEAD）",
++          branch: "检出分支",
++          selectBranch: "检出本地分支",
++          currentBranch: "{{name}}（当前）",
++          onBranch: "HEAD · {{name}}",
++          detached: "分离 HEAD · {{sha}}",
++          unborn: "HEAD · 暂无提交",
++          head: "HEAD",
++          pending: "正在检出…",
++          failed: "检出失败",
++          success: "检出完成",
++          dismiss: "关闭",
++        },
++        updateHost: "请更新 Host 以查看仓库图",
++        limit: "显示最近 {{count}} 个提交",
++        detailsLoading: "正在加载提交详情...",
++        detailsLoadError: "无法加载提交详情",
++        detailsUpdateHost: "请更新 Host 以查看提交详情",
++        commit: "提交：",
++        parents: "父提交：",
++        author: "作者：",
++        authorDate: "作者日期：",
++        committer: "提交者：",
++        committerDate: "提交日期：",
++        none: "无",
++        noChangedFiles: "没有变更文件",
++        actions: {
++          renameBranch: "重命名分支...",
++          renameTag: "重命名标签...",
++          deleteBranch: "删除分支...",
++          deleteTag: "删除标签...",
++          copyBranchName: "复制分支名称",
++          copyTagName: "复制标签名称",
++          branchNameCopied: "已复制分支名称",
++          tagNameCopied: "已复制标签名称",
++          deleteMessage: "确定删除 {{name}} 吗？",
++          forceDelete: "强制删除",
++          deleteOnRemote: "同时删除远端分支",
++          deleteTagOnRemote: "同时删除 origin 上的标签",
++          createTag: "创建标签...",
++          tagName: "标签名称",
++          tagNamePlaceholder: "v1.0.0",
++          pushTagToRemote: "将标签推送到 origin",
++          create: "创建",
++          createFailed: "无法创建标签",
++          created: "标签已创建",
++          delete: "删除",
++          deleteFailed: "无法删除引用",
++          renamed: "引用已重命名",
++          deleted: "引用已删除",
++        },
++      },
++      tabs: {
++        explorerSidebar: {
++          repositoryGraph: "仓库图",
++          ci: "CI",
++          ciUpdateHost: "更新主机以查看当前分支 CI。",
++        },
++      },
++      git: {
++        actions: {
++          viewPrConflict: "PR 冲突",
++          viewPrConflict_mr: "MR 冲突",
++        },
++        pr: {
++          empty: {
++            noChecks: "无检查",
++          },
++        },
++      },
++    },
++  },
++} as const;
++
++export type ForkLocale = keyof typeof forkTranslations;
++
++function isRecord(value: unknown): value is Record<string, unknown> {
++  return value !== null && typeof value === "object" && !Array.isArray(value);
++}
++
++function mergeRecords(
++  base: Record<string, unknown>,
++  overlay: Record<string, unknown>,
++): Record<string, unknown> {
++  const merged = { ...base };
++  for (const [key, value] of Object.entries(overlay)) {
++    const baseValue = merged[key];
++    merged[key] = isRecord(baseValue) && isRecord(value) ? mergeRecords(baseValue, value) : value;
++  }
++  return merged;
++}
++
++export function withForkTranslations<T extends Record<string, unknown>>(
++  base: T,
++  locale: ForkLocale,
++): T {
++  return mergeRecords(base, forkTranslations[locale]) as T;
++}
+diff --git a/packages/app/src/fork/repository-graph/file-diff-panel.tsx b/packages/app/src/fork/repository-graph/file-diff-panel.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..113efc4a81c896b3f2afdd685f2e7b9aa4fcb5d0
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/file-diff-panel.tsx
+@@ -0,0 +1,120 @@
++import { useCallback, useMemo, type ReactNode } from "react";
++import { Text, View } from "react-native";
++import { GitCommitHorizontal } from "lucide-react-native";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import invariant from "tiny-invariant";
++import { useIsCompactFormFactor, WORKSPACE_SECONDARY_HEADER_HEIGHT } from "@/constants/layout";
++import { isWeb } from "@/constants/platform";
++import { DiffLayoutToggle, resolveDiffLayout } from "@/git/diff-pane";
++import { DiffDocument } from "@/git/diff-document";
++import { useChangesPreferences } from "@/hooks/use-changes-preferences";
++import { useAppSettings } from "@/hooks/use-settings";
++import { usePaneContext } from "@/panels/pane-context";
++import { definePanel, type PanelDescriptor } from "@/panels/panel-registry";
++import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
++import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
++import { useRepositoryGraphFileDiff } from "./use-file-diff";
++
++const ThemedGitCommitHorizontal = withUnistyles(GitCommitHorizontal);
++
++function RepositoryGraphFileDiffPanel() {
++  const { serverId, workspaceId, target } = usePaneContext();
++  invariant(
++    target.kind === "repository_graph_file_diff",
++    "RepositoryGraphFileDiffPanel requires repository_graph_file_diff target",
++  );
++  const cwd = useWorkspaceDirectory(serverId, workspaceId);
++  const { settings } = useAppSettings();
++  const { preferences, updatePreferences } = useChangesPreferences();
++  const isCompact = useIsCompactFormFactor();
++  const canUseSplitLayout = isWeb && !isCompact;
++  const displayPreferences = useMemo(
++    () => ({
++      layout: resolveDiffLayout(preferences.layout, canUseSplitLayout),
++      wrapLines: preferences.wrapLines,
++      codeFontSize: settings.codeFontSize,
++      monoFontFamily: settings.monoFontFamily,
++    }),
++    [canUseSplitLayout, preferences.layout, preferences.wrapLines, settings],
++  );
++  const diff = useRepositoryGraphFileDiff({
++    serverId,
++    cwd: cwd ?? "",
++    sha: target.sha,
++    path: target.path,
++  });
++  const toggleLayout = useCallback(() => {
++    void updatePreferences({ layout: preferences.layout === "unified" ? "split" : "unified" });
++  }, [preferences.layout, updatePreferences]);
++  const mode = useMemo(() => ({ kind: "commit" as const }), []);
++  let body: ReactNode;
++  if (!cwd) {
++    body = <PanelState message="Workspace directory is unavailable." />;
++  } else if (diff.error) {
++    body = <PanelState message="Unable to load file diff." error />;
++  } else if (diff.isLoading && diff.files.length === 0) {
++    body = <PanelState message="Loading diff..." />;
++  } else if (diff.files.length === 0) {
++    body = <PanelState message="No textual changes." />;
++  } else {
++    body = <DiffDocument files={diff.files} displayPreferences={displayPreferences} mode={mode} />;
++  }
++
++  return (
++    <View style={styles.container} testID="repository-graph-file-diff-panel">
++      {canUseSplitLayout ? (
++        <View style={styles.toolbar}>
++          <DiffLayoutToggle
++            layout={preferences.layout}
++            isMobile={isCompact}
++            testID="repository-graph-file-diff-toggle-layout"
++            onToggle={toggleLayout}
++          />
++        </View>
++      ) : null}
++      <View style={styles.body}>{body}</View>
++    </View>
++  );
++}
++
++function PanelState({ message, error = false }: { message: string; error?: boolean }) {
++  return (
++    <View style={styles.state}>
++      <Text style={error ? styles.errorText : styles.mutedText}>{message}</Text>
++    </View>
++  );
++}
++
++function useDescriptor(
++  target: Extract<WorkspaceTabTarget, { kind: "repository_graph_file_diff" }>,
++): PanelDescriptor {
++  return {
++    label: target.path.split("/").findLast(Boolean) ?? target.path,
++    subtitle: target.path,
++    tooltip: `${target.path} (${target.sha.slice(0, 7)})`,
++    titleState: "ready",
++    icon: ThemedGitCommitHorizontal,
++    statusBucket: null,
++  };
++}
++
++export const repositoryGraphFileDiffPanelRegistration = definePanel("repository_graph_file_diff", {
++  component: RepositoryGraphFileDiffPanel,
++  useDescriptor,
++});
++
++const styles = StyleSheet.create((theme) => ({
++  container: { flex: 1, minHeight: 0 },
++  toolbar: {
++    height: WORKSPACE_SECONDARY_HEADER_HEIGHT,
++    alignItems: "flex-end",
++    justifyContent: "center",
++    paddingHorizontal: theme.spacing[3],
++    borderBottomWidth: 1,
++    borderBottomColor: theme.colors.borderAccent,
++  },
++  body: { flex: 1, minHeight: 0 },
++  state: { flex: 1, alignItems: "center", justifyContent: "center", padding: theme.spacing[4] },
++  mutedText: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
++  errorText: { color: theme.colors.statusDanger, fontSize: theme.fontSize.sm },
++}));
+diff --git a/packages/app/src/fork/repository-graph/filter.test.ts b/packages/app/src/fork/repository-graph/filter.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..02fc3ac640234d99c64b6cf147a38ce5976ff607
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/filter.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, it } from "vitest";
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++import { matchesRepositoryGraphSearch } from "./filter";
++
++const commit: RepositoryGraphCommit = {
++  sha: "abc123def456",
++  shortSha: "abc123d",
++  parents: [],
++  subject: "Fix repository graph search",
++  authorName: "Ada Lovelace",
++  authorDate: "2026-09-04T00:00:00Z",
++  refs: [{ name: "release/v1", kind: "tag", current: false }],
++};
++
++describe("matchesRepositoryGraphSearch", () => {
++  it("matches commit text, author, sha, and refs case-insensitively", () => {
++    expect(matchesRepositoryGraphSearch(commit, "GRAPH ada")).toBe(true);
++    expect(matchesRepositoryGraphSearch(commit, "def456")).toBe(true);
++    expect(matchesRepositoryGraphSearch(commit, "release/v1")).toBe(true);
++  });
++
++  it("requires every search term and treats blank search as unfiltered", () => {
++    expect(matchesRepositoryGraphSearch(commit, "graph missing")).toBe(false);
++    expect(matchesRepositoryGraphSearch(commit, "   ")).toBe(true);
++  });
++});
+diff --git a/packages/app/src/fork/repository-graph/filter.ts b/packages/app/src/fork/repository-graph/filter.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bee6089be989346e9bdf89f519b6fe897cdb2d2
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/filter.ts
+@@ -0,0 +1,22 @@
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++
++export function matchesRepositoryGraphSearch(
++  commit: RepositoryGraphCommit,
++  search: string,
++): boolean {
++  const terms = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
++  if (terms.length === 0) {
++    return true;
++  }
++
++  const searchableText = [
++    commit.subject,
++    commit.authorName,
++    commit.sha,
++    commit.shortSha,
++    ...commit.refs.map((ref) => ref.name),
++  ]
++    .join("\n")
++    .toLocaleLowerCase();
++  return terms.every((term) => searchableText.includes(term));
++}
+diff --git a/packages/app/src/fork/repository-graph/layout.test.ts b/packages/app/src/fork/repository-graph/layout.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dbe5c1c5e5215a0cbeb9be66615b9af4db216efe
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/layout.test.ts
+@@ -0,0 +1,149 @@
++import { describe, expect, it } from "vitest";
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++import { layoutRepositoryGraph } from "./layout";
++
++function commit(sha: string, parents: string[], current = false): RepositoryGraphCommit {
++  return {
++    sha,
++    shortSha: sha,
++    parents,
++    subject: sha,
++    authorName: "Test User",
++    authorDate: "2026-01-01T00:00:00Z",
++    refs: current ? [{ name: "main", kind: "head", current: true }] : [],
++  };
++}
++
++describe("layoutRepositoryGraph", () => {
++  it("keeps a linear history in one lane", () => {
++    const rows = layoutRepositoryGraph([
++      commit("c", ["b"], true),
++      commit("b", ["a"]),
++      commit("a", []),
++    ]);
++
++    expect(rows.map((row) => row.column)).toEqual([0, 0, 0]);
++    expect(rows.map((row) => row.laneCount)).toEqual([1, 1, 1]);
++    expect(rows.map((row) => row.color)).toEqual([0, 0, 0]);
++    expect(rows.map((row) => row.startsLane)).toEqual([true, false, false]);
++  });
++
++  it("creates and rejoins lanes for a merge", () => {
++    const rows = layoutRepositoryGraph([
++      commit("merge", ["main", "feature"], true),
++      commit("feature", ["base"]),
++      commit("main", ["base"]),
++      commit("base", []),
++    ]);
++
++    expect(rows[0]?.edges.map(({ from, to }) => ({ from, to }))).toEqual([
++      { from: 0, to: 0 },
++      { from: 0, to: 1 },
++    ]);
++    expect(rows[1]?.column).toBe(1);
++    expect(rows[2]?.column).toBe(0);
++    expect(rows[3]?.column).toBe(0);
++    expect(rows.map((row) => row.color)).toEqual([0, 1, 0, 0]);
++    expect(rows[0]?.edges.map(({ from, to, color }) => ({ from, to, color }))).toEqual([
++      { from: 0, to: 0, color: 0 },
++      { from: 0, to: 1, color: 1 },
++    ]);
++    expect(rows[2]?.edges.map(({ from, to }) => ({ from, to }))).toEqual([
++      { from: 0, to: 0 },
++      { from: 1, to: 0 },
++    ]);
++  });
++
++  it("keeps each active branch on one color through multiple commits", () => {
++    const rows = layoutRepositoryGraph([
++      commit("merge", ["main-2", "feature-2"], true),
++      commit("feature-2", ["feature-1"]),
++      commit("feature-1", ["base"]),
++      commit("main-2", ["main-1"]),
++      commit("main-1", ["base"]),
++      commit("base", []),
++    ]);
++
++    expect(rows.map((row) => row.color)).toEqual([0, 1, 1, 0, 0, 0]);
++  });
++
++  it("keeps nested merges in stable lanes until their shared ancestors", () => {
++    const rows = layoutRepositoryGraph([
++      commit("merge-release", ["main-2", "release"], true),
++      commit("release", ["merge-feature"]),
++      commit("merge-feature", ["main-1", "feature"]),
++      commit("feature", ["base"]),
++      commit("main-2", ["main-1"]),
++      commit("main-1", ["base"]),
++      commit("base", []),
++    ]);
++
++    expect(rows.map((row) => row.column)).toEqual([0, 1, 1, 2, 0, 0, 0]);
++    expect(rows.map((row) => row.color)).toEqual([0, 1, 1, 2, 0, 0, 0]);
++    expect(rows.map((row) => row.laneCount)).toEqual([2, 2, 3, 3, 3, 2, 1]);
++    expect(rows[5]?.edges.map(({ from, to }) => ({ from, to }))).toEqual([
++      { from: 0, to: 0 },
++      { from: 1, to: 0 },
++    ]);
++  });
++
++  it("restores the existing trunk color when a side lane rejoins it", () => {
++    const rows = layoutRepositoryGraph([
++      commit("merge", ["trunk", "branch-2"], true),
++      commit("branch-2", ["branch-1"]),
++      commit("branch-1", ["base"]),
++      commit("trunk", ["base"]),
++      commit("base", ["older"]),
++      commit("older", []),
++    ]);
++
++    expect(rows[2]?.column).toBe(1);
++    expect(rows[2]?.color).toBe(1);
++    expect(rows[4]?.column).toBe(0);
++    expect(rows[4]?.color).toBe(0);
++  });
++
++  it("keeps independent worktree tips in separate right-side lanes", () => {
++    const rows = layoutRepositoryGraph([
++      commit("worktree-a", ["shared"]),
++      commit("worktree-b", ["shared"]),
++      commit("main", ["shared"], true),
++      commit("shared", ["base"]),
++      commit("base", []),
++    ]);
++
++    expect(rows.slice(0, 3).map((row) => row.column)).toEqual([0, 1, 2]);
++    expect(rows.slice(0, 3).map((row) => row.color)).toEqual([0, 1, 2]);
++    expect(rows.slice(0, 3).map((row) => row.startsLane)).toEqual([true, true, true]);
++    expect(rows[3]?.column).toBe(0);
++    expect(rows[3]?.laneCount).toBe(1);
++    expect(rows[3]?.startsLane).toBe(false);
++  });
++
++  it("keeps an existing parent branch color when another branch joins it", () => {
++    const rows = layoutRepositoryGraph([
++      commit("side-tip", ["side-base"]),
++      commit("merge", ["main", "side-base"], true),
++      commit("main", ["side-base"]),
++      commit("side-base", ["base"]),
++      commit("base", []),
++    ]);
++
++    expect(rows.map((row) => row.color)).toEqual([0, 1, 1, 0, 0]);
++    expect(rows[1]?.edges.at(-1)?.color).toBe(1);
++    expect(rows[3]?.color).toBe(0);
++  });
++
++  it("reuses a color only after its previous branch is no longer visible", () => {
++    const rows = layoutRepositoryGraph([
++      commit("first-tip", ["first-root"]),
++      commit("first-root", []),
++      commit("second-tip", ["second-root"]),
++      commit("second-root", []),
++    ]);
++
++    expect(rows.map((row) => row.color)).toEqual([0, 0, 0, 0]);
++    expect(rows.map((row) => row.column)).toEqual([0, 0, 0, 0]);
++    expect(rows.map((row) => row.startsLane)).toEqual([true, false, true, false]);
++  });
++});
+diff --git a/packages/app/src/fork/repository-graph/layout.ts b/packages/app/src/fork/repository-graph/layout.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1bee246c51f0a3f5b4b05bbd1eb74645df0569b7
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/layout.ts
+@@ -0,0 +1,234 @@
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++
++export interface RepositoryGraphEdge {
++  from: number;
++  to: number;
++  color: number;
++  startsAtCommit: boolean;
++}
++
++export interface RepositoryGraphRowLayout {
++  commit: RepositoryGraphCommit;
++  column: number;
++  color: number;
++  edges: RepositoryGraphEdge[];
++  laneCount: number;
++  startsLane: boolean;
++}
++
++interface Point {
++  x: number;
++  y: number;
++}
++
++interface Connection {
++  target: number;
++  branch: number;
++}
++
++interface Vertex {
++  parents: number[];
++  nextParent: number;
++  branch: number | null;
++  column: number;
++  nextColumn: number;
++  connections: Array<Connection | undefined>;
++}
++
++interface BranchLine {
++  from: Point;
++  to: Point;
++}
++
++interface Branch {
++  color: number;
++  lines: BranchLine[];
++}
++
++const OUTSIDE_GRAPH = -1;
++
++function getNextParent(vertex: Vertex): number | null {
++  return vertex.parents[vertex.nextParent] ?? null;
++}
++
++function addToBranch(vertex: Vertex, branch: number, column: number) {
++  if (vertex.branch === null) {
++    vertex.branch = branch;
++    vertex.column = column;
++  }
++}
++
++function getNextPoint(vertex: Vertex, row: number): Point {
++  return { x: vertex.nextColumn, y: row };
++}
++
++function registerConnection(vertex: Vertex, column: number, target: number, branch: number) {
++  if (column !== vertex.nextColumn) {
++    return;
++  }
++  vertex.connections[column] = { target, branch };
++  vertex.nextColumn += 1;
++}
++
++function findConnectionPoint(
++  vertex: Vertex,
++  row: number,
++  target: number,
++  branch: number,
++): Point | null {
++  const column = vertex.connections.findIndex(
++    (connection) => connection?.target === target && connection.branch === branch,
++  );
++  return column === -1 ? null : { x: column, y: row };
++}
++
++function getAvailableColor(availableColors: number[], startAt: number): number {
++  const color = availableColors.findIndex((end) => startAt > end);
++  if (color !== -1) {
++    return color;
++  }
++  availableColors.push(0);
++  return availableColors.length - 1;
++}
++
++function joinExistingBranch(
++  vertices: Vertex[],
++  branches: Branch[],
++  startAt: number,
++  parent: number,
++  parentBranch: number,
++  lastPoint: Point,
++) {
++  const vertex = vertices[startAt];
++  for (let row = startAt + 1; row < vertices.length; row += 1) {
++    const current = vertices[row];
++    const connection = findConnectionPoint(current, row, parent, parentBranch);
++    const currentPoint = connection ?? getNextPoint(current, row);
++    branches[parentBranch].lines.push({ from: lastPoint, to: currentPoint });
++    registerConnection(current, currentPoint.x, parent, parentBranch);
++    lastPoint = currentPoint;
++    if (connection !== null) {
++      vertex.nextParent += 1;
++      return;
++    }
++  }
++}
++
++function addBranchPath(
++  vertices: Vertex[],
++  branches: Branch[],
++  availableColors: number[],
++  startAt: number,
++) {
++  let row = startAt;
++  let vertex = vertices[row];
++  let parent = getNextParent(vertex);
++  let lastPoint = vertex.branch === null ? getNextPoint(vertex, row) : { x: vertex.column, y: row };
++
++  const parentBranch = parent === null || parent === OUTSIDE_GRAPH ? null : vertices[parent].branch;
++  const joinsExistingBranch =
++    vertex.parents.length > 1 && vertex.branch !== null && parentBranch !== null;
++
++  if (parent !== null && parent !== OUTSIDE_GRAPH && joinsExistingBranch) {
++    joinExistingBranch(vertices, branches, startAt, parent, parentBranch, lastPoint);
++    return;
++  }
++
++  const branchIndex = branches.length;
++  const color = getAvailableColor(availableColors, startAt);
++  const branch: Branch = { color, lines: [] };
++  branches.push(branch);
++  addToBranch(vertex, branchIndex, lastPoint.x);
++  registerConnection(vertex, lastPoint.x, startAt, branchIndex);
++
++  for (row = startAt + 1; row < vertices.length; row += 1) {
++    const current = vertices[row];
++    const reachesParent = parent === row;
++    const currentPoint =
++      reachesParent && current.branch !== null
++        ? { x: current.column, y: row }
++        : getNextPoint(current, row);
++    branch.lines.push({ from: lastPoint, to: currentPoint });
++    registerConnection(current, currentPoint.x, parent ?? OUTSIDE_GRAPH, branchIndex);
++    lastPoint = currentPoint;
++
++    if (reachesParent) {
++      vertex.nextParent += 1;
++      const parentAlreadyAssigned = current.branch !== null;
++      addToBranch(current, branchIndex, currentPoint.x);
++      vertex = current;
++      parent = getNextParent(vertex);
++      if (parent === null || parentAlreadyAssigned) {
++        break;
++      }
++    }
++  }
++
++  if (row === vertices.length && parent === OUTSIDE_GRAPH) {
++    vertex.nextParent += 1;
++  }
++  availableColors[color] = row;
++}
++
++function createVertices(commits: RepositoryGraphCommit[]): Vertex[] {
++  const commitRows = new Map(commits.map((commit, row) => [commit.sha, row]));
++  return commits.map((commit) => ({
++    parents: commit.parents.map((sha) => commitRows.get(sha) ?? OUTSIDE_GRAPH),
++    nextParent: 0,
++    branch: null,
++    column: 0,
++    nextColumn: 0,
++    connections: [],
++  }));
++}
++
++export function layoutRepositoryGraph(
++  commits: RepositoryGraphCommit[],
++): RepositoryGraphRowLayout[] {
++  const vertices = createVertices(commits);
++  const branches: Branch[] = [];
++  const availableColors: number[] = [];
++
++  let row = 0;
++  while (row < vertices.length) {
++    const vertex = vertices[row];
++    if (getNextParent(vertex) !== null || vertex.branch === null) {
++      addBranchPath(vertices, branches, availableColors, row);
++    } else {
++      row += 1;
++    }
++  }
++
++  const edges = commits.map((): RepositoryGraphEdge[] => []);
++  const incomingColumns = commits.map(() => new Set<number>());
++  for (const branch of branches) {
++    for (const line of branch.lines) {
++      const vertex = vertices[line.from.y];
++      edges[line.from.y].push({
++        from: line.from.x,
++        to: line.to.x,
++        color: branch.color,
++        startsAtCommit: line.from.x === vertex.column,
++      });
++      incomingColumns[line.to.y].add(line.to.x);
++    }
++  }
++
++  return commits.map((commit, index) => {
++    const vertex = vertices[index];
++    const branch = branches[vertex.branch ?? 0];
++    const rowColumns = [
++      vertex.column,
++      ...incomingColumns[index],
++      ...edges[index].flatMap((edge) => [edge.from, edge.to]),
++    ];
++    return {
++      commit,
++      column: vertex.column,
++      color: branch?.color ?? 0,
++      edges: edges[index],
++      laneCount: Math.max(...rowColumns) + 1,
++      startsLane: !incomingColumns[index].has(vertex.column),
++    };
++  });
++}
+diff --git a/packages/app/src/fork/repository-graph/pane.tsx b/packages/app/src/fork/repository-graph/pane.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9ba06348bf
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/pane.tsx
+@@ -0,0 +1,1316 @@
++import { useCallback, useMemo, useState } from "react";
++import {
++  FlatList,
++  ScrollView,
++  Text,
++  View,
++  type ListRenderItem,
++  type ListRenderItemInfo,
++} from "react-native";
++import {
++  ChevronRight,
++  Copy,
++  File,
++  GitBranch,
++  GitCommitHorizontal,
++  Pencil,
++  RotateCw,
++  Tag,
++  Trash2,
++} from "lucide-react-native";
++import Svg, { Circle, Path } from "react-native-svg";
++import { useTranslation } from "react-i18next";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import type {
++  RepositoryGraphCommit,
++  RepositoryGraphCommitDetails,
++} from "@getpaseo/protocol/messages";
++import { DiffStat } from "@/components/diff-stat";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { PressHighlight } from "@/components/ui/press-highlight";
++import { AdaptiveRenameModal } from "@/components/rename-modal";
++import { SearchField } from "@/components/ui/search-field";
++import {
++  PaneContentToolbar,
++  paneContentToolbarIconSize,
++  paneContentToolbarTrailingPadding,
++  ToolbarButton,
++  ToolbarControls,
++} from "@/components/ui/pane-content-toolbar";
++import {
++  ContextMenu,
++  ContextMenuContent,
++  ContextMenuItem,
++  ContextMenuSeparator,
++  ContextMenuTrigger,
++} from "@/components/ui/context-menu";
++import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
++import { useToast } from "@/contexts/toast-context";
++import { copyToClipboard } from "@/utils/copy-to-clipboard";
++import { useSessionStore } from "@/stores/session-store";
++import { useIsCompactFormFactor } from "@/constants/layout";
++import { extraMutedIconColorMapping } from "@/components/ui/icon-button-chrome";
++import type { Theme } from "@/styles/theme";
++import { formatTimeAgo } from "@/utils/time";
++import {
++  collectAllTabs,
++  useWorkspaceLayoutStore,
++  type OpenWorkspaceTabInput,
++} from "@/stores/workspace-layout-store";
++import { buildWorkspaceTabPersistenceKey, type WorkspaceTabTarget } from "@/workspace-tabs/model";
++import { layoutRepositoryGraph, type RepositoryGraphRowLayout } from "./layout";
++import { useRepositoryGraphCommitDetails } from "./use-commit-details";
++import { useRepositoryGraphHistory } from "./use-history";
++import { useRepositoryGraphRefMutation } from "./use-ref-mutation";
++import { RefDeleteModal } from "./ref-delete-modal";
++import { matchesRepositoryGraphSearch } from "./filter";
++import { TagCreateModal } from "./tag-create-modal";
++import { useRepositoryGraphCheckout, type GraphCheckoutTarget } from "./use-checkout";
++
++interface GraphCheckout {
++  enabled: boolean;
++  pending: boolean;
++  currentBranch: string | null;
++  headSha: string | null;
++  onCheckout: (target: GraphCheckoutTarget) => void;
++}
++
++const EMPTY_COMMITS: RepositoryGraphCommit[] = [];
++const ROW_HEIGHT = 52;
++const LANE_WIDTH = 14;
++const LANE_PADDING = 10;
++const GRAPH_COLORS = [
++  "#0085d9",
++  "#d9008f",
++  "#00a92d",
++  "#d98500",
++  "#a300d9",
++  "#e02d2d",
++  "#00a89d",
++  "#d53bdd",
++  "#72ad00",
++  "#dc5b23",
++  "#6f24d6",
++  "#bd8f00",
++];
++const ThemedChevronRight = withUnistyles(ChevronRight);
++const ThemedFile = withUnistyles(File);
++const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
++const ThemedPencil = withUnistyles(Pencil);
++const ThemedTrash = withUnistyles(Trash2);
++const ThemedCopy = withUnistyles(Copy);
++const ThemedTag = withUnistyles(Tag);
++const ThemedRotateCw = withUnistyles(RotateCw);
++const ThemedGitBranch = withUnistyles(GitBranch);
++const ThemedGitCommitHorizontal = withUnistyles(GitCommitHorizontal);
++const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
++const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
++const destructiveColorMapping = (theme: Theme) => ({ color: theme.colors.palette.red[500] });
++const interactiveRowStyle = ({ pressed }: { pressed: boolean }) => [
++  styles.row,
++  pressed && styles.rowHovered,
++];
++const interactiveFileRowStyle = ({ pressed }: { pressed: boolean }) => [
++  styles.fileRow,
++  pressed && styles.fileRowHovered,
++];
++
++function getContrastingTextColor(backgroundColor: string): string {
++  const red = Number.parseInt(backgroundColor.slice(1, 3), 16);
++  const green = Number.parseInt(backgroundColor.slice(3, 5), 16);
++  const blue = Number.parseInt(backgroundColor.slice(5, 7), 16);
++  return red * 0.299 + green * 0.587 + blue * 0.114 > 150 ? "#111827" : "#ffffff";
++}
++
++function GraphCell({ row, laneCount }: { row: RepositoryGraphRowLayout; laneCount: number }) {
++  const width = LANE_PADDING * 2 + laneCount * LANE_WIDTH;
++  const x = (column: number) => LANE_PADDING + column * LANE_WIDTH + LANE_WIDTH / 2;
++  return (
++    <Svg width={width} height={ROW_HEIGHT} viewBox={`0 0 ${width} ${ROW_HEIGHT}`}>
++      {row.edges.map((edge) => {
++        const fromX = x(edge.from);
++        const toX = x(edge.to);
++        const startY = edge.startsAtCommit ? ROW_HEIGHT / 2 : 0;
++        return (
++          <Path
++            key={`${edge.from}-${edge.to}-${edge.color}-${edge.startsAtCommit}`}
++            d={`M ${fromX} ${startY} C ${fromX} ${(startY + ROW_HEIGHT) / 2}, ${toX} ${(startY + ROW_HEIGHT) / 2}, ${toX} ${ROW_HEIGHT}`}
++            fill="none"
++            stroke={GRAPH_COLORS[edge.color % GRAPH_COLORS.length]}
++            strokeWidth={2}
++          />
++        );
++      })}
++      {!row.startsLane ? (
++        <Path
++          d={`M ${x(row.column)} 0 L ${x(row.column)} ${ROW_HEIGHT / 2}`}
++          fill="none"
++          stroke={GRAPH_COLORS[row.color % GRAPH_COLORS.length]}
++          strokeWidth={2}
++        />
++      ) : null}
++      <Circle
++        cx={x(row.column)}
++        cy={ROW_HEIGHT / 2}
++        r={4}
++        fill={GRAPH_COLORS[row.color % GRAPH_COLORS.length]}
++      />
++    </Svg>
++  );
++}
++
++type GraphRef = RepositoryGraphCommit["refs"][number];
++
++function RefBadge({
++  refInfo,
++  remote,
++  color,
++  actionsEnabled,
++  onRename,
++  onDelete,
++  onCopy,
++  checkout,
++}: {
++  refInfo: GraphRef;
++  remote?: string;
++  color: string;
++  actionsEnabled: boolean;
++  onRename: (refInfo: GraphRef) => void;
++  onDelete: (refInfo: GraphRef) => void;
++  onCopy: (refInfo: GraphRef) => void;
++  checkout: GraphCheckout;
++}) {
++  const { t } = useTranslation();
++  const RefIcon = refInfo.kind === "tag" ? Tag : GitBranch;
++  const foregroundColor = getContrastingTextColor(color);
++  const handleRename = useCallback(() => onRename(refInfo), [onRename, refInfo]);
++  const handleDelete = useCallback(() => onDelete(refInfo), [onDelete, refInfo]);
++  const handleCopy = useCallback(() => onCopy(refInfo), [onCopy, refInfo]);
++  const { onCheckout } = checkout;
++  const handleCheckout = useCallback(
++    () => onCheckout({ kind: "branch", name: refInfo.name }),
++    [onCheckout, refInfo.name],
++  );
++  const checkoutLeading = useMemo(
++    () => <ThemedGitBranch size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  const renameLeading = useMemo(
++    () => <ThemedPencil size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  const deleteLeading = useMemo(
++    () => <ThemedTrash size={15} uniProps={destructiveColorMapping} />,
++    [],
++  );
++  const copyLeading = useMemo(
++    () => <ThemedCopy size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  const badge = (
++    <View style={styles.refBadge}>
++      <View style={[styles.localRef, { backgroundColor: color }]}>
++        <RefIcon size={12} strokeWidth={2.5} color={foregroundColor} />
++        <Text style={[styles.refText, { color: foregroundColor }]}>{refInfo.name}</Text>
++      </View>
++      {remote ? (
++        <View style={styles.remoteRef}>
++          <Text style={styles.remoteRefText}>{remote}</Text>
++        </View>
++      ) : null}
++    </View>
++  );
++  const isTag = refInfo.kind === "tag";
++  const isRemote = refInfo.kind === "remote";
++  return (
++    <ContextMenu>
++      <ContextMenuTrigger testID={`repository-graph-ref-${refInfo.kind}-${refInfo.name}`}>
++        {badge}
++      </ContextMenuTrigger>
++      <ContextMenuContent align="start" width={230} sheetTitle={refInfo.name}>
++        {refInfo.kind === "head" && checkout.enabled && refInfo.name !== checkout.currentBranch ? (
++          <ContextMenuItem
++            leading={checkoutLeading}
++            disabled={checkout.pending}
++            onSelect={handleCheckout}
++          >
++            {t("workspace.repositoryGraph.checkout.branch")}
++          </ContextMenuItem>
++        ) : null}
++        {!isRemote && actionsEnabled ? (
++          <ContextMenuItem leading={renameLeading} onSelect={handleRename}>
++            {isTag
++              ? t("workspace.repositoryGraph.actions.renameTag")
++              : t("workspace.repositoryGraph.actions.renameBranch")}
++          </ContextMenuItem>
++        ) : null}
++        {actionsEnabled ? (
++          <ContextMenuItem
++            leading={deleteLeading}
++            destructive
++            disabled={refInfo.current}
++            onSelect={handleDelete}
++          >
++            {isTag
++              ? t("workspace.repositoryGraph.actions.deleteTag")
++              : t("workspace.repositoryGraph.actions.deleteBranch")}
++          </ContextMenuItem>
++        ) : null}
++        {actionsEnabled ? <ContextMenuSeparator /> : null}
++        <ContextMenuItem leading={copyLeading} onSelect={handleCopy}>
++          {isTag
++            ? t("workspace.repositoryGraph.actions.copyTagName")
++            : t("workspace.repositoryGraph.actions.copyBranchName")}
++        </ContextMenuItem>
++      </ContextMenuContent>
++    </ContextMenu>
++  );
++}
++
++function RefBadges({
++  refs,
++  color,
++  actionsEnabled,
++  onRename,
++  onDelete,
++  onCopy,
++  checkout,
++}: {
++  refs: GraphRef[];
++  color: string;
++  actionsEnabled: boolean;
++  onRename: (refInfo: GraphRef) => void;
++  onDelete: (refInfo: GraphRef) => void;
++  onCopy: (refInfo: GraphRef) => void;
++  checkout: GraphCheckout;
++}) {
++  const consumedRemotes = new Set<string>();
++  const badges: Array<{ refInfo: GraphRef; remote?: string }> = refs.flatMap((refInfo) => {
++    if (refInfo.kind === "remote" && consumedRemotes.has(refInfo.name)) {
++      return [];
++    }
++    if (refInfo.kind !== "head") {
++      return [{ refInfo }];
++    }
++    const remote = refs.find(
++      (candidate) =>
++        candidate.kind === "remote" &&
++        (candidate.name === refInfo.upstream ||
++          (!refInfo.upstream && candidate.name.split("/").slice(1).join("/") === refInfo.name)),
++    );
++    if (!remote) {
++      return [{ refInfo }];
++    }
++    consumedRemotes.add(remote.name);
++    return [{ refInfo, remote: remote.name.split("/")[0] }];
++  });
++
++  return badges.map(({ refInfo, remote }) => (
++    <RefBadge
++      key={`${refInfo.kind}:${refInfo.name}`}
++      refInfo={refInfo}
++      remote={remote}
++      color={color}
++      actionsEnabled={actionsEnabled}
++      onRename={onRename}
++      onDelete={onDelete}
++      onCopy={onCopy}
++      checkout={checkout}
++    />
++  ));
++}
++
++function CommitRow({
++  row,
++  laneCount,
++  selected,
++  onPress,
++  actionsEnabled,
++  tagActionsEnabled,
++  onRenameRef,
++  onDeleteRef,
++  onCopyRef,
++  onCreateTag,
++  checkout,
++}: {
++  row: RepositoryGraphRowLayout;
++  laneCount: number;
++  selected: boolean;
++  onPress: () => void;
++  actionsEnabled: boolean;
++  tagActionsEnabled: boolean;
++  onRenameRef: (refInfo: GraphRef) => void;
++  onDeleteRef: (refInfo: GraphRef) => void;
++  onCopyRef: (refInfo: GraphRef) => void;
++  onCreateTag: (sha: string) => void;
++  checkout: GraphCheckout;
++}) {
++  const { t } = useTranslation();
++  const openCreateTag = useCallback(
++    () => onCreateTag(row.commit.sha),
++    [onCreateTag, row.commit.sha],
++  );
++  const { onCheckout } = checkout;
++  const handleCheckout = useCallback(
++    () => onCheckout({ kind: "commit", sha: row.commit.sha }),
++    [onCheckout, row.commit.sha],
++  );
++  const createTagLeading = useMemo(
++    () => <ThemedTag size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  const checkoutLeading = useMemo(
++    () => <ThemedGitCommitHorizontal size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  const rowContent = (
++    <PressHighlight
++      style={interactiveRowStyle}
++      highlightStyle={styles.rowHovered}
++      testID={`repository-graph-commit-${row.commit.shortSha}`}
++      onPress={onPress}
++    >
++      <GraphCell row={row} laneCount={laneCount} />
++      <View style={styles.commitBody}>
++        <View style={styles.subjectLine}>
++          <RefBadges
++            refs={row.commit.refs}
++            color={GRAPH_COLORS[row.color % GRAPH_COLORS.length] ?? GRAPH_COLORS[0]}
++            actionsEnabled={actionsEnabled}
++            onRename={onRenameRef}
++            onDelete={onDeleteRef}
++            onCopy={onCopyRef}
++            checkout={checkout}
++          />
++          <Text style={styles.subject} numberOfLines={1}>
++            {row.commit.subject}
++          </Text>
++        </View>
++        <View style={styles.metaLine}>
++          {checkout.headSha === row.commit.sha ? (
++            <Text style={styles.sha}>{t("workspace.repositoryGraph.checkout.head")}</Text>
++          ) : null}
++          <Text style={styles.author} numberOfLines={1}>
++            {row.commit.authorName}
++          </Text>
++          <Text style={styles.date}>{formatTimeAgo(new Date(row.commit.authorDate))}</Text>
++          <Text style={styles.sha}>{row.commit.shortSha}</Text>
++        </View>
++      </View>
++    </PressHighlight>
++  );
++
++  return (
++    <View style={selected && styles.rowSelected}>
++      {tagActionsEnabled || checkout.enabled ? (
++        <ContextMenu>
++          <ContextMenuTrigger>{rowContent}</ContextMenuTrigger>
++          <ContextMenuContent align="start" width={230} sheetTitle={row.commit.shortSha}>
++            {checkout.enabled ? (
++              <ContextMenuItem
++                leading={checkoutLeading}
++                disabled={checkout.pending}
++                onSelect={handleCheckout}
++              >
++                {t("workspace.repositoryGraph.checkout.commit")}
++              </ContextMenuItem>
++            ) : null}
++            {tagActionsEnabled ? (
++              <ContextMenuItem leading={createTagLeading} onSelect={openCreateTag}>
++                {t("workspace.repositoryGraph.actions.createTag")}
++              </ContextMenuItem>
++            ) : null}
++          </ContextMenuContent>
++        </ContextMenu>
++      ) : (
++        rowContent
++      )}
++    </View>
++  );
++}
++
++function ChangedFileRow({
++  file,
++  onOpenFile,
++}: {
++  file: RepositoryGraphCommitDetails["files"][number];
++  onOpenFile: (path: string) => void;
++}) {
++  const handlePress = useCallback(() => onOpenFile(file.path), [file.path, onOpenFile]);
++  return (
++    <PressHighlight
++      style={interactiveFileRowStyle}
++      highlightStyle={styles.fileRowHovered}
++      testID={`repository-graph-file-${file.path}`}
++      onPress={handlePress}
++    >
++      <ThemedFile size={13} uniProps={foregroundMutedColorMapping} />
++      <Text style={styles.filePath} numberOfLines={1}>
++        {file.path}
++      </Text>
++      <DiffStat additions={file.additions} deletions={file.deletions} />
++      <Text style={styles.fileStatus}>{file.status?.charAt(0).toUpperCase() ?? "M"}</Text>
++      <ThemedChevronRight size={13} uniProps={foregroundMutedColorMapping} />
++    </PressHighlight>
++  );
++}
++
++function DetailField({
++  label,
++  value,
++  mono = false,
++}: {
++  label: string;
++  value: string;
++  mono?: boolean;
++}) {
++  return (
++    <View style={styles.detailField}>
++      <Text style={styles.detailLabel}>{label}</Text>
++      <Text style={[styles.detailValue, mono && styles.detailMono]} selectable numberOfLines={1}>
++        {value}
++      </Text>
++    </View>
++  );
++}
++
++function CommitDetails({
++  serverId,
++  cwd,
++  sha,
++  onOpenFile,
++}: {
++  serverId: string;
++  cwd: string;
++  sha: string;
++  onOpenFile: (path: string) => void;
++}) {
++  const { t } = useTranslation();
++  const query = useRepositoryGraphCommitDetails({ serverId, cwd, sha, enabled: true });
++
++  if (!query.supported) {
++    return (
++      <View style={styles.details}>
++        <State message={t("workspace.repositoryGraph.detailsUpdateHost")} />
++      </View>
++    );
++  }
++  if (query.isLoading && !query.data) {
++    return (
++      <View style={styles.details}>
++        <State message={t("workspace.repositoryGraph.detailsLoading")} loading />
++      </View>
++    );
++  }
++  if (query.error || !query.data) {
++    return (
++      <View style={styles.details}>
++        <State message={t("workspace.repositoryGraph.detailsLoadError")} />
++      </View>
++    );
++  }
++
++  const details = query.data;
++  const formatDate = (value: string) => new Date(value).toLocaleString();
++  return (
++    <View style={styles.details} testID={`repository-graph-details-${details.sha.slice(0, 7)}`}>
++      <View style={styles.detailColumns}>
++        <ScrollView style={styles.summaryPane} contentContainerStyle={styles.summaryContent}>
++          <DetailField label={t("workspace.repositoryGraph.commit")} value={details.sha} mono />
++          <DetailField
++            label={t("workspace.repositoryGraph.parents")}
++            value={details.parents.join(", ") || t("workspace.repositoryGraph.none")}
++            mono
++          />
++          <DetailField
++            label={t("workspace.repositoryGraph.author")}
++            value={`${details.authorName}${details.authorEmail ? ` <${details.authorEmail}>` : ""}`}
++          />
++          <DetailField
++            label={t("workspace.repositoryGraph.authorDate")}
++            value={formatDate(details.authorDate)}
++          />
++          <DetailField
++            label={t("workspace.repositoryGraph.committer")}
++            value={`${details.committerName}${details.committerEmail ? ` <${details.committerEmail}>` : ""}`}
++          />
++          <DetailField
++            label={t("workspace.repositoryGraph.committerDate")}
++            value={formatDate(details.committerDate)}
++          />
++          <Text style={styles.detailSubject} selectable>
++            {details.subject}
++          </Text>
++          {details.body ? (
++            <Text style={styles.detailBody} selectable>
++              {details.body}
++            </Text>
++          ) : null}
++        </ScrollView>
++        <ScrollView style={styles.filesPane} contentContainerStyle={styles.filesContent}>
++          {details.files.map((file) => (
++            <ChangedFileRow key={file.path} file={file} onOpenFile={onOpenFile} />
++          ))}
++          {details.files.length === 0 ? (
++            <Text style={styles.emptyFiles}>{t("workspace.repositoryGraph.noChangedFiles")}</Text>
++          ) : null}
++        </ScrollView>
++      </View>
++    </View>
++  );
++}
++
++function CommitGraphItem({
++  item,
++  laneCount,
++  selectedSha,
++  setSelectedSha,
++  serverId,
++  cwd,
++  persistenceKey,
++  openWorkspaceTab,
++  replaceWorkspaceTab,
++  actionsEnabled,
++  tagActionsEnabled,
++  onRenameRef,
++  onDeleteRef,
++  onCopyRef,
++  onCreateTag,
++  checkout,
++}: {
++  item: RepositoryGraphRowLayout;
++  laneCount: number;
++  selectedSha: string | null;
++  setSelectedSha: (sha: string | null) => void;
++  serverId: string;
++  cwd: string;
++  persistenceKey: string | null;
++  openWorkspaceTab: (input: OpenWorkspaceTabInput) => string | null;
++  replaceWorkspaceTab: (
++    workspaceKey: string,
++    tabId: string,
++    target: WorkspaceTabTarget,
++  ) => string | null;
++  actionsEnabled: boolean;
++  tagActionsEnabled: boolean;
++  onRenameRef: (refInfo: GraphRef) => void;
++  onDeleteRef: (refInfo: GraphRef) => void;
++  onCopyRef: (refInfo: GraphRef) => void;
++  onCreateTag: (sha: string) => void;
++  checkout: GraphCheckout;
++}) {
++  const selected = item.commit.sha === selectedSha;
++  const handlePress = useCallback(
++    () => setSelectedSha(selected ? null : item.commit.sha),
++    [item.commit.sha, selected, setSelectedSha],
++  );
++  const handleOpenFile = useCallback(
++    (path: string) => {
++      if (!persistenceKey) {
++        return;
++      }
++      const target = {
++        kind: "repository_graph_file_diff" as const,
++        sha: item.commit.sha,
++        path,
++        requestId: Date.now(),
++      };
++      const layout = useWorkspaceLayoutStore.getState().layoutByWorkspace[persistenceKey];
++      const existingTab = layout
++        ? collectAllTabs(layout.root).find(
++            (tab) =>
++              tab.target.kind === "repository_graph_file_diff" &&
++              tab.target.sha === item.commit.sha,
++          )
++        : undefined;
++      if (existingTab) {
++        replaceWorkspaceTab(persistenceKey, existingTab.tabId, target);
++        return;
++      }
++      openWorkspaceTab({
++        workspaceKey: persistenceKey,
++        target,
++        intent: "reveal",
++        placement: { mode: "focused" },
++      });
++    },
++    [item.commit.sha, openWorkspaceTab, persistenceKey, replaceWorkspaceTab],
++  );
++  return (
++    <View>
++      <CommitRow
++        row={item}
++        laneCount={laneCount}
++        selected={selected}
++        onPress={handlePress}
++        actionsEnabled={actionsEnabled}
++        tagActionsEnabled={tagActionsEnabled}
++        onRenameRef={onRenameRef}
++        onDeleteRef={onDeleteRef}
++        onCopyRef={onCopyRef}
++        onCreateTag={onCreateTag}
++        checkout={checkout}
++      />
++      {selected ? (
++        <CommitDetails
++          serverId={serverId}
++          cwd={cwd}
++          sha={item.commit.sha}
++          onOpenFile={handleOpenFile}
++        />
++      ) : null}
++    </View>
++  );
++}
++
++function State({ message, loading = false }: { message: string; loading?: boolean }) {
++  return (
++    <View style={styles.state}>
++      {loading ? <ThemedLoadingSpinner size="small" uniProps={foregroundColorMapping} /> : null}
++      <Text style={styles.stateText}>{message}</Text>
++    </View>
++  );
++}
++
++interface RepositoryGraphContentProps {
++  commits: RepositoryGraphCommit[];
++  rows: RepositoryGraphRowLayout[];
++  isLoading: boolean;
++  hasError: boolean;
++  hasMore: boolean;
++  renderItem: ListRenderItem<RepositoryGraphRowLayout>;
++  keyExtractor: (row: RepositoryGraphRowLayout) => string;
++}
++
++function RepositoryGraphContent({
++  commits,
++  rows,
++  isLoading,
++  hasError,
++  hasMore,
++  renderItem,
++  keyExtractor,
++}: RepositoryGraphContentProps) {
++  const { t } = useTranslation();
++  if (isLoading && commits.length === 0) {
++    return <State message={t("workspace.repositoryGraph.loading")} loading />;
++  }
++  if (hasError) {
++    return <State message={t("workspace.repositoryGraph.loadError")} />;
++  }
++  if (commits.length === 0) {
++    return <State message={t("workspace.repositoryGraph.empty")} />;
++  }
++  if (rows.length === 0) {
++    return <State message={t("workspace.repositoryGraph.noSearchResults")} />;
++  }
++  return (
++    <>
++      <FlatList
++        style={styles.commitList}
++        data={rows}
++        renderItem={renderItem}
++        keyExtractor={keyExtractor}
++        contentContainerStyle={styles.listContent}
++        testID="repository-graph-list"
++      />
++      {hasMore ? (
++        <Text style={styles.limitText}>
++          {t("workspace.repositoryGraph.limit", { count: commits.length })}
++        </Text>
++      ) : null}
++    </>
++  );
++}
++function CheckoutHeadLabel({ checkout }: { checkout: GraphCheckout }) {
++  const { t } = useTranslation();
++  if (checkout.currentBranch)
++    return t("workspace.repositoryGraph.checkout.onBranch", { name: checkout.currentBranch });
++  if (checkout.headSha)
++    return t("workspace.repositoryGraph.checkout.detached", { sha: checkout.headSha.slice(0, 7) });
++  return t("workspace.repositoryGraph.checkout.unborn");
++}
++
++function CheckoutBranchItem({ name, checkout }: { name: string; checkout: GraphCheckout }) {
++  const { t } = useTranslation();
++  const { onCheckout } = checkout;
++  const handleSelect = useCallback(() => onCheckout({ kind: "branch", name }), [name, onCheckout]);
++  const checkoutLeading = useMemo(
++    () => <ThemedGitBranch size={15} uniProps={foregroundMutedColorMapping} />,
++    [],
++  );
++  return (
++    <DropdownMenuItem
++      leading={checkoutLeading}
++      disabled={checkout.pending || name === checkout.currentBranch}
++      onSelect={handleSelect}
++    >
++      {name === checkout.currentBranch
++        ? t("workspace.repositoryGraph.checkout.currentBranch", { name })
++        : name}
++    </DropdownMenuItem>
++  );
++}
++
++function CheckoutBranchMenu({
++  checkout,
++  branches,
++}: {
++  checkout: GraphCheckout;
++  branches: string[];
++}) {
++  const { t } = useTranslation();
++  const isCompact = useIsCompactFormFactor();
++  return (
++    <DropdownMenu compactMode="sheet">
++      <ToolbarButton
++        kind="menu"
++        label={t("workspace.repositoryGraph.checkout.selectBranch")}
++        testID="repository-graph-checkout-branches"
++        disabled={!checkout.enabled || checkout.pending || branches.length === 0}
++      >
++        <ThemedGitBranch
++          size={paneContentToolbarIconSize(isCompact)}
++          uniProps={extraMutedIconColorMapping}
++        />
++      </ToolbarButton>
++      <DropdownMenuContent
++        align="end"
++        width={280}
++        sheetTitle={t("workspace.repositoryGraph.checkout.selectBranch")}
++      >
++        {branches.map((name) => (
++          <CheckoutBranchItem key={name} name={name} checkout={checkout} />
++        ))}
++      </DropdownMenuContent>
++    </DropdownMenu>
++  );
++}
++
++interface CheckoutStatusMutation {
++  variables?: GraphCheckoutTarget;
++  error: Error | null;
++  reset: () => void;
++  isSuccess: boolean;
++}
++
++function CheckoutStatus({
++  checkout,
++  mutation,
++}: {
++  checkout: GraphCheckout;
++  mutation: CheckoutStatusMutation;
++}) {
++  const { t } = useTranslation();
++  const { variables, reset } = mutation;
++  const { onCheckout } = checkout;
++  const retry = useCallback(() => {
++    if (variables) onCheckout(variables);
++  }, [onCheckout, variables]);
++  if (checkout.pending) {
++    return (
++      <View
++        style={styles.checkoutStatus}
++        accessibilityLiveRegion="polite"
++        testID="repository-graph-checkout-pending"
++      >
++        <ThemedLoadingSpinner size="small" uniProps={foregroundMutedColorMapping} />
++        <Text style={styles.stateText}>{t("workspace.repositoryGraph.checkout.pending")}</Text>
++      </View>
++    );
++  }
++  if (mutation.error) {
++    return (
++      <View
++        style={styles.checkoutStatus}
++        accessibilityRole="alert"
++        testID="repository-graph-checkout-error"
++      >
++        <Text style={[styles.stateText, styles.checkoutMessage]}>
++          {t("workspace.repositoryGraph.checkout.failed")}: {mutation.error.message}
++        </Text>
++        <PressHighlight
++          accessibilityRole="button"
++          accessibilityLabel={t("workspace.repositoryGraph.retry")}
++          disabled={!checkout.enabled}
++          onPress={retry}
++        >
++          <Text style={styles.retryText}>{t("workspace.repositoryGraph.retry")}</Text>
++        </PressHighlight>
++        <PressHighlight
++          accessibilityRole="button"
++          accessibilityLabel={t("workspace.repositoryGraph.checkout.dismiss")}
++          onPress={reset}
++        >
++          <Text style={styles.retryText}>{t("workspace.repositoryGraph.checkout.dismiss")}</Text>
++        </PressHighlight>
++      </View>
++    );
++  }
++  if (mutation.isSuccess) {
++    return (
++      <View
++        style={styles.checkoutStatus}
++        accessibilityLiveRegion="polite"
++        testID="repository-graph-checkout-result"
++      >
++        <Text style={styles.stateText}>{t("workspace.repositoryGraph.checkout.success")}</Text>
++      </View>
++    );
++  }
++  return null;
++}
++
++interface GraphToolbarProps {
++  checkout: GraphCheckout;
++  metadata?: { localBranches: string[] };
++  supported: boolean;
++  search: string;
++  onSearch: (value: string) => void;
++  fetching: boolean;
++  onRefresh: () => void;
++}
++
++function GraphToolbar({
++  checkout,
++  metadata,
++  supported,
++  search,
++  onSearch,
++  fetching,
++  onRefresh,
++}: GraphToolbarProps) {
++  const { t } = useTranslation();
++  const isCompact = useIsCompactFormFactor();
++  return (
++    <PaneContentToolbar
++      style={[
++        styles.toolbar,
++        { paddingRight: paneContentToolbarTrailingPadding(isCompact, "glyph") },
++      ]}
++      testID="repository-graph-toolbar"
++    >
++      {metadata ? (
++        <Text style={styles.checkoutHead} numberOfLines={1} testID="repository-graph-head">
++          <CheckoutHeadLabel checkout={checkout} />
++        </Text>
++      ) : null}
++      <SearchField
++        value={search}
++        onChangeText={onSearch}
++        placeholder={t("workspace.repositoryGraph.searchPlaceholder")}
++        clearAccessibilityLabel={t("workspace.repositoryGraph.clearSearch")}
++        density="toolbar"
++        testID="repository-graph-search"
++        clearTestID="repository-graph-search-clear"
++      />
++      <ToolbarControls style={styles.toolbarActions}>
++        {supported ? (
++          <CheckoutBranchMenu checkout={checkout} branches={metadata?.localBranches ?? []} />
++        ) : null}
++        <ToolbarButton
++          label={t("workspace.repositoryGraph.refresh")}
++          compact={isCompact}
++          disabled={fetching}
++          onPress={onRefresh}
++          testID="repository-graph-refresh"
++        >
++          {fetching ? (
++            <ThemedLoadingSpinner
++              size={paneContentToolbarIconSize(isCompact)}
++              uniProps={extraMutedIconColorMapping}
++            />
++          ) : (
++            <ThemedRotateCw
++              size={paneContentToolbarIconSize(isCompact)}
++              uniProps={extraMutedIconColorMapping}
++            />
++          )}
++        </ToolbarButton>
++      </ToolbarControls>
++    </PaneContentToolbar>
++  );
++}
++
++export function RepositoryGraphPane({
++  serverId,
++  workspaceId,
++  cwd,
++  enabled,
++}: {
++  serverId: string;
++  workspaceId?: string | null;
++  cwd: string;
++  enabled: boolean;
++}) {
++  const { t } = useTranslation();
++  const toast = useToast();
++  const [search, setSearch] = useState("");
++  const [selectedSha, setSelectedSha] = useState<string | null>(null);
++  const query = useRepositoryGraphHistory({ serverId, cwd, enabled });
++  const checkoutMetadata = query.data?.checkout;
++  const checkoutMutation = useRepositoryGraphCheckout(serverId, cwd);
++  const checkoutSupported = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.repositoryGraphCheckout === true,
++  );
++  const checkout = useMemo<GraphCheckout>(
++    () => ({
++      enabled: checkoutSupported && query.isConnected,
++      pending: checkoutMutation.isPending,
++      currentBranch: checkoutMetadata?.currentBranch ?? null,
++      headSha: checkoutMetadata?.headSha ?? null,
++      onCheckout: checkoutMutation.checkout,
++    }),
++    [
++      checkoutSupported,
++      query.isConnected,
++      checkoutMetadata,
++      checkoutMutation.isPending,
++      checkoutMutation.checkout,
++    ],
++  );
++  const [renameTarget, setRenameTarget] = useState<GraphRef | null>(null);
++  const [deleteTarget, setDeleteTarget] = useState<GraphRef | null>(null);
++  const [tagTarget, setTagTarget] = useState<string | null>(null);
++  const refActionsSupported = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.repositoryGraphRefActions === true,
++  );
++  const tagActionsSupported = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.repositoryGraphTagActions === true,
++  );
++  const refMutation = useRepositoryGraphRefMutation(serverId, cwd);
++  const openWorkspaceTab = useWorkspaceLayoutStore((state) => state.openTab);
++  const replaceWorkspaceTab = useWorkspaceLayoutStore((state) => state.replaceTab);
++  const persistenceKey = useMemo(
++    () => buildWorkspaceTabPersistenceKey({ serverId, workspaceId: workspaceId ?? cwd }),
++    [cwd, serverId, workspaceId],
++  );
++  const commits = query.data?.commits ?? EMPTY_COMMITS;
++  const filteredCommits = useMemo(
++    () => commits.filter((commit) => matchesRepositoryGraphSearch(commit, search)),
++    [commits, search],
++  );
++  const rows = useMemo(() => layoutRepositoryGraph(filteredCommits), [filteredCommits]);
++  const laneCount = useMemo(
++    () => rows.reduce((maximum, row) => Math.max(maximum, row.laneCount), 1),
++    [rows],
++  );
++  const handleOpenRename = useCallback((refInfo: GraphRef) => setRenameTarget(refInfo), []);
++  const handleOpenDelete = useCallback((refInfo: GraphRef) => setDeleteTarget(refInfo), []);
++  const handleOpenCreateTag = useCallback((sha: string) => setTagTarget(sha), []);
++  const handleCopyRef = useCallback(
++    (refInfo: GraphRef) => {
++      void copyToClipboard(refInfo.name)
++        .then(() =>
++          toast.show(
++            refInfo.kind === "tag"
++              ? t("workspace.repositoryGraph.actions.tagNameCopied")
++              : t("workspace.repositoryGraph.actions.branchNameCopied"),
++            { variant: "success" },
++          ),
++        )
++        .catch(() => toast.error(t("workspace.tabs.toasts.copyFailed")));
++    },
++    [t, toast],
++  );
++  const closeRename = useCallback(() => setRenameTarget(null), []);
++  const closeDelete = useCallback(() => setDeleteTarget(null), []);
++  const closeCreateTag = useCallback(() => setTagTarget(null), []);
++  const submitRename = useCallback(
++    async (newName: string) => {
++      if (!renameTarget) return;
++      await refMutation.mutateAsync({
++        action: "rename",
++        refKind: renameTarget.kind,
++        name: renameTarget.name,
++        newName,
++      });
++      toast.show(t("workspace.repositoryGraph.actions.renamed"), { variant: "success" });
++    },
++    [refMutation, renameTarget, t, toast],
++  );
++  const submitDelete = useCallback(
++    async (options: { force: boolean; deleteOnRemote: boolean }) => {
++      if (!deleteTarget) return;
++      await refMutation.mutateAsync({
++        action: "delete",
++        refKind: deleteTarget.kind,
++        name: deleteTarget.name,
++        ...options,
++      });
++      toast.show(t("workspace.repositoryGraph.actions.deleted"), { variant: "success" });
++    },
++    [deleteTarget, refMutation, t, toast],
++  );
++  const submitCreateTag = useCallback(
++    async (options: { name: string; pushToRemote: boolean }) => {
++      if (!tagTarget) return;
++      await refMutation.mutateAsync({
++        action: "create",
++        refKind: "tag",
++        name: options.name,
++        targetSha: tagTarget,
++        pushToRemote: options.pushToRemote,
++      });
++      toast.show(t("workspace.repositoryGraph.actions.created"), { variant: "success" });
++    },
++    [refMutation, t, tagTarget, toast],
++  );
++  const renderItem = useCallback(
++    ({ item }: ListRenderItemInfo<RepositoryGraphRowLayout>) => (
++      <CommitGraphItem
++        item={item}
++        laneCount={laneCount}
++        selectedSha={selectedSha}
++        setSelectedSha={setSelectedSha}
++        serverId={serverId}
++        cwd={cwd}
++        persistenceKey={persistenceKey}
++        openWorkspaceTab={openWorkspaceTab}
++        replaceWorkspaceTab={replaceWorkspaceTab}
++        actionsEnabled={refActionsSupported}
++        tagActionsEnabled={tagActionsSupported}
++        onRenameRef={handleOpenRename}
++        onDeleteRef={handleOpenDelete}
++        onCopyRef={handleCopyRef}
++        onCreateTag={handleOpenCreateTag}
++        checkout={checkout}
++      />
++    ),
++    [
++      cwd,
++      handleCopyRef,
++      handleOpenCreateTag,
++      handleOpenDelete,
++      handleOpenRename,
++      laneCount,
++      openWorkspaceTab,
++      persistenceKey,
++      refActionsSupported,
++      replaceWorkspaceTab,
++      selectedSha,
++      serverId,
++      tagActionsSupported,
++      checkout,
++    ],
++  );
++  const keyExtractor = useCallback((row: RepositoryGraphRowLayout) => row.commit.sha, []);
++  const refetch = query.refetch;
++  const refresh = useCallback(() => {
++    void refetch();
++  }, [refetch]);
++
++  if (!query.supported) {
++    return <State message={t("workspace.repositoryGraph.updateHost")} />;
++  }
++  if (!query.isConnected) {
++    return <State message={t("workspace.terminal.hostDisconnected")} />;
++  }
++
++  const hasHistoryError = Boolean(query.error);
++
++  const canDeleteOnRemote =
++    deleteTarget?.kind === "tag"
++      ? tagActionsSupported
++      : deleteTarget?.kind === "head" && Boolean(deleteTarget.upstream);
++  return (
++    <View style={styles.list}>
++      <GraphToolbar
++        checkout={checkout}
++        metadata={checkoutMetadata}
++        supported={checkoutSupported}
++        search={search}
++        onSearch={setSearch}
++        fetching={query.isFetching}
++        onRefresh={refresh}
++      />
++      <CheckoutStatus checkout={checkout} mutation={checkoutMutation} />
++      <RepositoryGraphContent
++        commits={commits}
++        rows={rows}
++        isLoading={query.isLoading}
++        hasError={hasHistoryError}
++        hasMore={query.data?.hasMore === true}
++        renderItem={renderItem}
++        keyExtractor={keyExtractor}
++      />
++      <AdaptiveRenameModal
++        visible={renameTarget !== null}
++        title={
++          renameTarget?.kind === "tag"
++            ? t("workspace.repositoryGraph.actions.renameTag")
++            : t("workspace.repositoryGraph.actions.renameBranch")
++        }
++        initialValue={renameTarget?.name ?? ""}
++        onClose={closeRename}
++        onSubmit={submitRename}
++        testID="repository-graph-ref-rename"
++      />
++      <RefDeleteModal
++        visible={deleteTarget !== null}
++        name={deleteTarget?.name ?? ""}
++        kind={deleteTarget?.kind ?? "head"}
++        canDeleteOnRemote={canDeleteOnRemote}
++        onClose={closeDelete}
++        onSubmit={submitDelete}
++      />
++      {tagTarget ? (
++        <TagCreateModal key={tagTarget} onClose={closeCreateTag} onSubmit={submitCreateTag} />
++      ) : null}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  list: { flex: 1 },
++  toolbar: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++    paddingLeft: theme.spacing[3],
++  },
++  toolbarActions: { marginLeft: "auto" },
++  checkoutHead: {
++    maxWidth: "40%",
++    flexShrink: 1,
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  checkoutStatus: {
++    flexDirection: "row",
++    alignItems: "center",
++    flexWrap: "wrap",
++    gap: theme.spacing[2],
++    paddingHorizontal: theme.spacing[3],
++    paddingVertical: theme.spacing[2],
++    borderBottomWidth: 1,
++    borderBottomColor: theme.colors.borderAccent,
++  },
++  checkoutMessage: { flex: 1, textAlign: "left" },
++  retryText: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  commitList: { flex: 1 },
++  listContent: { paddingVertical: theme.spacing[2] },
++  row: {
++    height: ROW_HEIGHT,
++    flexDirection: "row",
++    borderBottomWidth: 1,
++    borderBottomColor: theme.colors.borderAccent,
++  },
++  rowHovered: { backgroundColor: theme.colors.surface1 },
++  rowSelected: { backgroundColor: theme.colors.surface2 },
++  commitBody: { flex: 1, minWidth: 0, justifyContent: "center", paddingRight: theme.spacing[3] },
++  subjectLine: { flexDirection: "row", alignItems: "center", gap: theme.spacing[1] },
++  subject: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  metaLine: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++    marginTop: theme.spacing[1],
++  },
++  author: { maxWidth: 110, color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
++  date: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
++  sha: {
++    color: theme.colors.foregroundMuted,
++    fontFamily: theme.fontFamily.mono,
++    fontSize: theme.fontSize.sm,
++  },
++  refBadge: {
++    flexDirection: "row",
++    alignItems: "center",
++    borderRadius: theme.borderRadius.base,
++    overflow: "hidden",
++  },
++  localRef: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 2,
++    paddingLeft: theme.spacing[1],
++  },
++  refText: {
++    fontSize: theme.fontSize.sm,
++    paddingRight: theme.spacing[1],
++    paddingVertical: 1,
++  },
++  remoteRef: {
++    alignSelf: "stretch",
++    justifyContent: "center",
++    backgroundColor: theme.colors.surface3,
++    paddingHorizontal: theme.spacing[1],
++  },
++  remoteRefText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontStyle: "italic",
++  },
++  state: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[3],
++    padding: theme.spacing[4],
++  },
++  stateText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    textAlign: "center",
++  },
++  limitText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    textAlign: "center",
++    padding: theme.spacing[3],
++  },
++  details: {
++    height: 280,
++    position: "relative",
++    backgroundColor: theme.colors.surface1,
++    borderBottomWidth: 2,
++    borderBottomColor: theme.colors.borderAccent,
++  },
++  detailColumns: { flex: 1, flexDirection: { xs: "column", md: "row" } },
++  summaryPane: {
++    flex: 1,
++    borderRightWidth: { xs: 0, md: 1 },
++    borderBottomWidth: { xs: 1, md: 0 },
++    borderColor: theme.colors.borderAccent,
++  },
++  summaryContent: { padding: theme.spacing[3] },
++  detailField: { flexDirection: "row", gap: theme.spacing[2], marginBottom: 2 },
++  detailLabel: { color: theme.colors.foreground, fontSize: theme.fontSize.sm, fontWeight: "600" },
++  detailValue: { flex: 1, color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
++  detailMono: { fontFamily: theme.fontFamily.mono },
++  detailSubject: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontWeight: "600",
++    marginTop: theme.spacing[3],
++  },
++  detailBody: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    marginTop: theme.spacing[2],
++  },
++  filesPane: { flex: 1 },
++  filesContent: { paddingVertical: theme.spacing[1] },
++  fileRow: {
++    minHeight: 28,
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++    paddingHorizontal: theme.spacing[3],
++  },
++  fileRowHovered: { backgroundColor: theme.colors.surface2 },
++  filePath: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  fileStatus: {
++    width: 14,
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    fontFamily: theme.fontFamily.mono,
++    textAlign: "center",
++  },
++  emptyFiles: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    padding: theme.spacing[3],
++  },
++}));
+diff --git a/packages/app/src/fork/repository-graph/query-keys.ts b/packages/app/src/fork/repository-graph/query-keys.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b0e700c363c732b8092732d771ab9f760ae7924
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/query-keys.ts
+@@ -0,0 +1,9 @@
++export const repositoryGraphQueryKind = "repositoryGraph";
++
++export function repositoryGraphQueryKey(serverId: string, cwd: string) {
++  return [repositoryGraphQueryKind, serverId, cwd] as const;
++}
++
++export function repositoryGraphCommitDetailsQueryKey(serverId: string, cwd: string, sha: string) {
++  return ["repositoryGraphCommitDetails", serverId, cwd, sha] as const;
++}
+diff --git a/packages/app/src/fork/repository-graph/ref-delete-modal.tsx b/packages/app/src/fork/repository-graph/ref-delete-modal.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785ff0a7431c
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/ref-delete-modal.tsx
+@@ -0,0 +1,180 @@
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { Text, View, type PressableStateCallbackType } from "react-native";
++import { CheckSquare2, Square } from "lucide-react-native";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import { useTranslation } from "react-i18next";
++import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
++import { Button } from "@/components/ui/button";
++import { PressHighlight } from "@/components/ui/press-highlight";
++import type { Theme } from "@/styles/theme";
++
++interface RefDeleteModalProps {
++  visible: boolean;
++  name: string;
++  kind: "head" | "remote" | "tag";
++  canDeleteOnRemote: boolean;
++  onClose: () => void;
++  onSubmit: (options: { force: boolean; deleteOnRemote: boolean }) => Promise<void>;
++}
++
++const ThemedSquare = withUnistyles(Square);
++const ThemedCheckSquare = withUnistyles(CheckSquare2);
++const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
++const accentColorMapping = (theme: Theme) => ({ color: theme.colors.accent });
++const optionStyle = ({ pressed }: PressableStateCallbackType) => [
++  styles.option,
++  pressed && styles.optionPressed,
++];
++
++function DeleteOption({
++  checked,
++  disabled = false,
++  label,
++  onPress,
++  testID,
++}: {
++  checked: boolean;
++  disabled?: boolean;
++  label: string;
++  onPress: () => void;
++  testID: string;
++}) {
++  const Icon = checked ? ThemedCheckSquare : ThemedSquare;
++  const accessibilityState = useMemo(() => ({ checked, disabled }), [checked, disabled]);
++  return (
++    <PressHighlight
++      style={optionStyle}
++      highlightStyle={styles.optionPressed}
++      disabled={disabled}
++      onPress={onPress}
++      accessibilityRole="checkbox"
++      accessibilityState={accessibilityState}
++      testID={testID}
++    >
++      <Icon size={18} uniProps={checked ? accentColorMapping : mutedColorMapping} />
++      <Text style={[styles.optionText, disabled && styles.optionTextDisabled]}>{label}</Text>
++    </PressHighlight>
++  );
++}
++
++export function RefDeleteModal({
++  visible,
++  name,
++  kind,
++  canDeleteOnRemote,
++  onClose,
++  onSubmit,
++}: RefDeleteModalProps) {
++  const { t } = useTranslation();
++  const [force, setForce] = useState(false);
++  const [deleteOnRemote, setDeleteOnRemote] = useState(false);
++  const [isPending, setIsPending] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (!visible) return;
++    setForce(false);
++    setDeleteOnRemote(false);
++    setIsPending(false);
++    setError(null);
++  }, [visible]);
++
++  const title =
++    kind === "tag"
++      ? t("workspace.repositoryGraph.actions.deleteTag")
++      : t("workspace.repositoryGraph.actions.deleteBranch");
++  const header = useMemo<SheetHeader>(() => ({ title }), [title]);
++  const toggleForce = useCallback(() => setForce((value) => !value), []);
++  const toggleRemote = useCallback(() => setDeleteOnRemote((value) => !value), []);
++  const handleClose = useCallback(() => {
++    if (!isPending) onClose();
++  }, [isPending, onClose]);
++  const handleSubmit = useCallback(async () => {
++    if (isPending) return;
++    setIsPending(true);
++    setError(null);
++    try {
++      await onSubmit({ force, deleteOnRemote });
++      setIsPending(false);
++      onClose();
++    } catch (submitError) {
++      setIsPending(false);
++      setError(
++        submitError instanceof Error
++          ? submitError.message
++          : t("workspace.repositoryGraph.actions.deleteFailed"),
++      );
++    }
++  }, [deleteOnRemote, force, isPending, onClose, onSubmit, t]);
++  const handleSubmitVoid = useCallback(() => void handleSubmit(), [handleSubmit]);
++
++  return (
++    <AdaptiveModalSheet visible={visible} onClose={handleClose} header={header} testID="ref-delete">
++      <View style={styles.body}>
++        <Text style={styles.message}>
++          {t("workspace.repositoryGraph.actions.deleteMessage", { name })}
++        </Text>
++        {kind === "head" ? (
++          <DeleteOption
++            checked={force}
++            disabled={isPending}
++            label={t("workspace.repositoryGraph.actions.forceDelete")}
++            onPress={toggleForce}
++            testID="ref-delete-force"
++          />
++        ) : null}
++        {canDeleteOnRemote ? (
++          <DeleteOption
++            checked={deleteOnRemote}
++            disabled={isPending}
++            label={t(
++              kind === "tag"
++                ? "workspace.repositoryGraph.actions.deleteTagOnRemote"
++                : "workspace.repositoryGraph.actions.deleteOnRemote",
++            )}
++            onPress={toggleRemote}
++            testID="ref-delete-remote"
++          />
++        ) : null}
++        {error ? (
++          <Text style={styles.error} testID="ref-delete-error">
++            {error}
++          </Text>
++        ) : null}
++        <View style={styles.actions}>
++          <Button variant="secondary" size="sm" style={styles.button} onPress={handleClose}>
++            {t("common.actions.cancel")}
++          </Button>
++          <Button
++            variant="destructive"
++            size="sm"
++            style={styles.button}
++            loading={isPending}
++            disabled={isPending}
++            onPress={handleSubmitVoid}
++            testID="ref-delete-submit"
++          >
++            {t("workspace.repositoryGraph.actions.delete")}
++          </Button>
++        </View>
++      </View>
++    </AdaptiveModalSheet>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  body: { gap: theme.spacing[3], paddingBottom: theme.spacing[2] },
++  message: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  option: {
++    minHeight: 36,
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++  },
++  optionPressed: { backgroundColor: theme.colors.surface1 },
++  optionText: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  optionTextDisabled: { color: theme.colors.foregroundMuted },
++  error: { color: theme.colors.destructive, fontSize: theme.fontSize.sm },
++  actions: { flexDirection: "row", gap: theme.spacing[2] },
++  button: { flex: 1 },
++}));
+diff --git a/packages/app/src/fork/repository-graph/tag-create-modal.tsx b/packages/app/src/fork/repository-graph/tag-create-modal.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..492ff2f372994cc1a2b425448960f7276ec9258a
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/tag-create-modal.tsx
+@@ -0,0 +1,123 @@
++import { useCallback, useMemo, useState } from "react";
++import { Text, View } from "react-native";
++import { useTranslation } from "react-i18next";
++import { StyleSheet } from "react-native-unistyles";
++import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
++import { Button } from "@/components/ui/button";
++import { Field, FormTextInput } from "@/components/ui/form-field";
++import { Switch } from "@/components/ui/switch";
++import { useIsCompactFormFactor } from "@/constants/layout";
++
++interface TagCreateModalProps {
++  onClose: () => void;
++  onSubmit: (options: { name: string; pushToRemote: boolean }) => Promise<void>;
++}
++
++export function TagCreateModal({ onClose, onSubmit }: TagCreateModalProps) {
++  const { t } = useTranslation();
++  const isCompact = useIsCompactFormFactor();
++  const [name, setName] = useState("");
++  const [pushToRemote, setPushToRemote] = useState(true);
++  const [isPending, setIsPending] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const trimmedName = name.trim();
++  const header = useMemo<SheetHeader>(
++    () => ({ title: t("workspace.repositoryGraph.actions.createTag") }),
++    [t],
++  );
++  const togglePushToRemote = useCallback((value: boolean) => setPushToRemote(value), []);
++  const handleClose = useCallback(() => {
++    if (!isPending) onClose();
++  }, [isPending, onClose]);
++  const submit = useCallback(async () => {
++    if (!trimmedName || isPending) return;
++    setIsPending(true);
++    setError(null);
++    try {
++      await onSubmit({ name: trimmedName, pushToRemote });
++      onClose();
++    } catch (submitError) {
++      setError(
++        submitError instanceof Error
++          ? submitError.message
++          : t("workspace.repositoryGraph.actions.createFailed"),
++      );
++      setIsPending(false);
++    }
++  }, [isPending, onClose, onSubmit, pushToRemote, t, trimmedName]);
++  const submitVoid = useCallback(() => void submit(), [submit]);
++  const footer = useMemo(
++    () => (
++      <View style={styles.actions}>
++        <Button variant="secondary" size="md" style={styles.button} onPress={handleClose}>
++          {t("common.actions.cancel")}
++        </Button>
++        <Button
++          variant="default"
++          size="md"
++          style={styles.button}
++          loading={isPending}
++          disabled={!trimmedName || isPending}
++          onPress={submitVoid}
++          testID="repository-graph-create-tag-submit"
++        >
++          {t("workspace.repositoryGraph.actions.create")}
++        </Button>
++      </View>
++    ),
++    [handleClose, isPending, submitVoid, t, trimmedName],
++  );
++
++  return (
++    <AdaptiveModalSheet
++      visible
++      onClose={handleClose}
++      header={header}
++      footer={footer}
++      desktopMaxWidth={440}
++      testID="repository-graph-create-tag"
++    >
++      <View style={styles.body}>
++        <Field label={t("workspace.repositoryGraph.actions.tagName")} error={error}>
++          <FormTextInput
++            size={isCompact ? "md" : "sm"}
++            initialValue=""
++            onChangeText={setName}
++            placeholder={t("workspace.repositoryGraph.actions.tagNamePlaceholder")}
++            accessibilityLabel={t("workspace.repositoryGraph.actions.tagName")}
++            editable={!isPending}
++            autoCapitalize="none"
++            autoCorrect={false}
++            testID="repository-graph-create-tag-name"
++          />
++        </Field>
++        <View style={styles.option}>
++          <Text style={styles.optionLabel}>
++            {t("workspace.repositoryGraph.actions.pushTagToRemote")}
++          </Text>
++          <Switch
++            value={pushToRemote}
++            onValueChange={togglePushToRemote}
++            disabled={isPending}
++            accessibilityLabel={t("workspace.repositoryGraph.actions.pushTagToRemote")}
++            testID="repository-graph-create-tag-push"
++          />
++        </View>
++      </View>
++    </AdaptiveModalSheet>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  body: { gap: theme.spacing[3] },
++  option: {
++    minHeight: 36,
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    gap: theme.spacing[3],
++  },
++  optionLabel: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.base },
++  actions: { flexDirection: "row", gap: theme.spacing[2] },
++  button: { flex: 1 },
++}));
+diff --git a/packages/app/src/fork/repository-graph/use-checkout.ts b/packages/app/src/fork/repository-graph/use-checkout.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3357eaa7e8e28ece6a6b9f91da5c764f58af020c
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/use-checkout.ts
+@@ -0,0 +1,46 @@
++import { useCallback, useRef } from "react";
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { useHostRuntimeClient } from "@/runtime/host-runtime";
++import { invalidateCheckoutGitQueriesForClient } from "@/git/query-keys";
++
++export type GraphCheckoutTarget = Parameters<DaemonClient["checkoutRepositoryGraph"]>[0]["target"];
++
++export function useRepositoryGraphCheckout(serverId: string, cwd: string) {
++  const client = useHostRuntimeClient(serverId);
++  const queryClient = useQueryClient();
++  const locked = useRef(false);
++  const mutation = useMutation({
++    mutationFn: async (target: GraphCheckoutTarget) => {
++      if (!client) {
++        throw new Error("Host disconnected");
++      }
++      try {
++        await client.checkoutRepositoryGraph({ cwd, target });
++        await queryClient.invalidateQueries({
++          queryKey: ["fileExplorerRefresh", serverId, cwd.trim()],
++        });
++      } finally {
++        await invalidateCheckoutGitQueriesForClient(queryClient, { serverId, cwd });
++      }
++    },
++  });
++  const { mutate } = mutation;
++
++  const checkout = useCallback(
++    (target: GraphCheckoutTarget) => {
++      if (locked.current) {
++        return;
++      }
++      locked.current = true;
++      mutate(target, {
++        onSettled: () => {
++          locked.current = false;
++        },
++      });
++    },
++    [mutate],
++  );
++
++  return { ...mutation, checkout };
++}
+diff --git a/packages/app/src/fork/repository-graph/use-commit-details.ts b/packages/app/src/fork/repository-graph/use-commit-details.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c43f46df2af66a4241ae9c2f5a6700470dca8e8c
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/use-commit-details.ts
+@@ -0,0 +1,35 @@
++import type { RepositoryGraphCommitDetails } from "@getpaseo/protocol/messages";
++import { useFetchQuery } from "@/data/query";
++import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
++import { repositoryGraphCommitDetailsQueryKey } from "./query-keys";
++
++export function useRepositoryGraphCommitDetails(input: {
++  serverId: string;
++  cwd: string;
++  sha: string;
++  enabled: boolean;
++}) {
++  const client = useHostRuntimeClient(input.serverId);
++  const isConnected = useHostRuntimeIsConnected(input.serverId);
++  // FORK(repository-graph): gate details when the connected host predates this fork feature.
++  const supported = useSessionStore(
++    (state) =>
++      state.sessions[input.serverId]?.serverInfo?.features?.repositoryGraphCommitDetails === true,
++  );
++  const enabled =
++    input.enabled && supported && isConnected && Boolean(client) && Boolean(input.cwd);
++  const query = useFetchQuery<RepositoryGraphCommitDetails>({
++    queryKey: repositoryGraphCommitDetailsQueryKey(input.serverId, input.cwd, input.sha),
++    queryFn: async () => {
++      if (!client) {
++        throw new Error("Host disconnected");
++      }
++      return client.getRepositoryGraphCommitDetails(input.cwd, input.sha);
++    },
++    enabled,
++    staleTimeMs: 5 * 60_000,
++    dataShape: "value",
++  });
++  return { ...query, supported };
++}
+diff --git a/packages/app/src/fork/repository-graph/use-file-diff.ts b/packages/app/src/fork/repository-graph/use-file-diff.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c19553ad2f773930db28c72a830bd5936a908450
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/use-file-diff.ts
+@@ -0,0 +1,39 @@
++import type { ParsedDiffFile } from "@getpaseo/protocol/messages";
++import { useRetainedPanelActive } from "@/components/retained-panel";
++import { useFetchQuery } from "@/data/query";
++import { checkoutCommitFileDiffQueryKey, COMMIT_FILE_DIFF_STALE_TIME } from "@/git/query-keys";
++import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
++
++export function useRepositoryGraphFileDiff(input: {
++  serverId: string;
++  cwd: string;
++  sha: string;
++  path: string;
++}) {
++  const retainedPanelActive = useRetainedPanelActive();
++  const client = useHostRuntimeClient(input.serverId);
++  const isConnected = useHostRuntimeIsConnected(input.serverId);
++  const query = useFetchQuery<{ file: ParsedDiffFile | null }>({
++    queryKey: checkoutCommitFileDiffQueryKey(input.serverId, input.cwd, input.sha, input.path),
++    queryFn: async () => {
++      if (!client) {
++        throw new Error("Host disconnected");
++      }
++      return client.getCommitFileDiff(input.cwd, input.sha, input.path);
++    },
++    enabled:
++      retainedPanelActive &&
++      Boolean(input.cwd) &&
++      Boolean(input.sha) &&
++      Boolean(input.path) &&
++      Boolean(client) &&
++      isConnected,
++    staleTimeMs: COMMIT_FILE_DIFF_STALE_TIME,
++    dataShape: "value",
++  });
++  return {
++    files: query.data?.file ? [query.data.file] : [],
++    isLoading: query.isLoading,
++    error: query.error,
++  };
++}
+diff --git a/packages/app/src/fork/repository-graph/use-history.ts b/packages/app/src/fork/repository-graph/use-history.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7ea17a4ec1172a23ab90dcb1036540771e7e28b
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/use-history.ts
+@@ -0,0 +1,34 @@
++import { useFetchQuery } from "@/data/query";
++import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
++import { repositoryGraphQueryKey } from "./query-keys";
++
++const REPOSITORY_GRAPH_LIMIT = 200;
++
++export function useRepositoryGraphHistory(input: {
++  serverId: string;
++  cwd: string;
++  enabled: boolean;
++}) {
++  const client = useHostRuntimeClient(input.serverId);
++  const isConnected = useHostRuntimeIsConnected(input.serverId);
++  // FORK(repository-graph): gate history when the connected host predates this fork feature.
++  const supported = useSessionStore(
++    (state) => state.sessions[input.serverId]?.serverInfo?.features?.repositoryGraph === true,
++  );
++  const enabled =
++    input.enabled && supported && isConnected && Boolean(client) && Boolean(input.cwd);
++  const query = useFetchQuery({
++    queryKey: repositoryGraphQueryKey(input.serverId, input.cwd),
++    queryFn: async () => {
++      if (!client) {
++        throw new Error("Host disconnected");
++      }
++      return client.getRepositoryGraphHistory(input.cwd, REPOSITORY_GRAPH_LIMIT);
++    },
++    enabled,
++    staleTimeMs: 30_000,
++    dataShape: "list",
++  });
++  return { ...query, supported, isConnected };
++}
+diff --git a/packages/app/src/fork/repository-graph/use-ref-mutation.ts b/packages/app/src/fork/repository-graph/use-ref-mutation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7aaa4f9c65c4900fffcf73c3e8f8dbecd17fd6db
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/use-ref-mutation.ts
+@@ -0,0 +1,23 @@
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { useHostRuntimeClient } from "@/runtime/host-runtime";
++import { invalidateCheckoutGitQueriesForClient } from "@/git/query-keys";
++
++type RefMutationInput = Omit<Parameters<DaemonClient["mutateRepositoryGraphRef"]>[0], "cwd">;
++
++export function useRepositoryGraphRefMutation(serverId: string, cwd: string) {
++  const client = useHostRuntimeClient(serverId);
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: async (input: RefMutationInput) => {
++      if (!client) {
++        throw new Error("Host disconnected");
++      }
++      try {
++        await client.mutateRepositoryGraphRef({ cwd, ...input });
++      } finally {
++        await invalidateCheckoutGitQueriesForClient(queryClient, { serverId, cwd });
++      }
++    },
++  });
++}
+diff --git a/packages/app/src/fork/use-settings-state.ts b/packages/app/src/fork/use-settings-state.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9150aebab4d3702bec471a4d65e8233f25c3e7cf
+--- /dev/null
++++ b/packages/app/src/fork/use-settings-state.ts
+@@ -0,0 +1,29 @@
++import { useEffect, useState } from "react";
++import { getDesktopRuntimeInfo } from "@/desktop/updates/desktop-updates";
++
++export function useForkAppVersion(
++  isDesktopApp: boolean,
++  fallbackVersion: string | null,
++): string | null {
++  const [desktopAppVersion, setDesktopAppVersion] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (!isDesktopApp) return;
++
++    let cancelled = false;
++    void getDesktopRuntimeInfo()
++      .then((runtimeInfo) => {
++        if (!cancelled) setDesktopAppVersion(runtimeInfo.appVersion);
++        return runtimeInfo;
++      })
++      .catch((error) => {
++        console.warn("[Settings] Failed to load desktop app version", error);
++      });
++
++    return () => {
++      cancelled = true;
++    };
++  }, [isDesktopApp]);
++
++  return desktopAppVersion ?? fallbackVersion;
++}
+diff --git a/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.test.tsx b/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2bea70aea4f52c4b17cf686b08f23772b01c111
+--- /dev/null
++++ b/packages/app/src/screens/workspace/compact-workspace-header/tab-switcher.test.tsx
+@@ -0,0 +1,155 @@
++/**
++ * @vitest-environment jsdom
++ */
++import React, { type ReactNode } from "react";
++import { act } from "@testing-library/react";
++import { createRoot } from "react-dom/client";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { ComboboxOption } from "@/components/ui/combobox";
++import type { WorkspaceTabPresentation } from "@/screens/workspace/workspace-tab-presentation";
++import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
++import { MobileWorkspaceTabSwitcher } from "./tab-switcher";
++
++beforeEach(() => {
++  vi.stubGlobal("React", React);
++  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
++});
++afterEach(() => vi.unstubAllGlobals());
++
++vi.mock("react-native", () => ({
++  Keyboard: { dismiss: vi.fn() },
++  Platform: { OS: "web" },
++  Pressable: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
++  Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
++  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
++}));
++vi.mock("react-native-unistyles", () => ({ StyleSheet: { create: () => ({}) } }));
++vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
++vi.mock("lucide-react-native", () => ({ SquarePen: () => null, SquareTerminal: () => null }));
++vi.mock("@/components/ui/button", () => ({ Button: () => null }));
++vi.mock("@/components/ui/icon-button-chrome", () => ({ useIconButtonChromeStyle: () => ({}) }));
++vi.mock("@/file-panels", () => ({
++  useFilePanelOpenWithMenu: () => ({ trigger: null, pages: [] }),
++}));
++vi.mock("@/screens/workspace/use-file-tab-menu", () => ({ useFileTabMenu: () => null }));
++vi.mock("@/screens/workspace/workspace-tab-menu", () => ({
++  buildWorkspaceTabMenuEntries: () => [],
++}));
++vi.mock("@/screens/workspace/workspace-tab-trailing-accessory", () => ({
++  MobileTabTrailingAccessory: ({ presentationLabel }: { presentationLabel: string }) => (
++    <span data-testid="accessory-label">{presentationLabel}</span>
++  ),
++}));
++vi.mock("@/screens/workspace/workspace-tab-presentation", () => ({
++  WorkspaceTabPresentationResolver: ({
++    children,
++  }: {
++    children: (presentation: WorkspaceTabPresentation) => ReactNode;
++  }) => children({ label: "Resolved descriptor" } as WorkspaceTabPresentation),
++  WorkspaceTabOptionRow: ({ trailingAccessory }: { trailingAccessory: ReactNode }) => (
++    <div>{trailingAccessory}</div>
++  ),
++}));
++vi.mock("@/components/ui/combobox", () => ({
++  Combobox: ({
++    options,
++    renderOption,
++  }: {
++    options: ComboboxOption[];
++    renderOption: (input: {
++      option: ComboboxOption;
++      selected: boolean;
++      active: boolean;
++      onPress: () => void;
++    }) => ReactNode;
++  }) => (
++    <div>
++      {options.map((option) => (
++        <div key={option.id} data-testid={`option-${option.id}`}>
++          <span data-testid="option-label">{option.label}</span>
++          <span data-testid="option-description">{option.description}</span>
++          {renderOption({ option, selected: false, active: false, onPress: vi.fn() })}
++        </div>
++      ))}
++    </div>
++  ),
++}));
++
++describe("compact workspace fork tab fallbacks", () => {
++  it("keeps fork labels, descriptions and menu labels in the extracted switcher", () => {
++    const cases: {
++      target: WorkspaceTabDescriptor["target"];
++      label: string;
++      description: string;
++    }[] = [
++      {
++        target: { kind: "repository_graph" },
++        label: "workspace.tabs.explorerSidebar.repositoryGraph",
++        description: "workspace.tabs.explorerSidebar.repositoryGraph",
++      },
++      {
++        target: { kind: "branch_ci" },
++        label: "workspace.tabs.explorerSidebar.ci",
++        description: "workspace.tabs.explorerSidebar.ci",
++      },
++      {
++        target: { kind: "repository_graph_file_diff", sha: "abc123", path: "src/nested/file.ts" },
++        label: "file.ts",
++        description: "src/nested/file.ts",
++      },
++      {
++        target: { kind: "repository_graph_file_diff", sha: "def456", path: "src/nested/" },
++        label: "nested",
++        description: "src/nested/",
++      },
++      {
++        target: { kind: "plugin", pluginId: "plugin-a", panelId: "metrics", context: "workspace" },
++        label: "metrics",
++        description: "metrics",
++      },
++    ];
++    const tabs = cases.map(({ target }, index) => ({
++      key: `tab-${index}`,
++      tabId: `tab-${index}`,
++      kind: target.kind,
++      target,
++    }));
++    const container = document.createElement("div");
++    const root = createRoot(container);
++    try {
++      act(() => {
++        root.render(
++          <MobileWorkspaceTabSwitcher
++            tabs={tabs}
++            activeTabKey={tabs[0]!.key}
++            normalizedServerId="server-a"
++            normalizedWorkspaceId="workspace-a"
++            createTerminalDisabled={false}
++            onCreateDraftTab={vi.fn()}
++            onCreateTerminal={vi.fn()}
++            onSelectSwitcherTab={vi.fn()}
++            onCopyResumeCommand={vi.fn()}
++            onCopyAgentId={vi.fn()}
++            onCopyTerminalId={vi.fn()}
++            onReloadAgent={vi.fn()}
++            onRenameTab={vi.fn()}
++            onCloseTab={vi.fn()}
++            onCloseTabsAbove={vi.fn()}
++            onCloseTabsBelow={vi.fn()}
++            onCloseOtherTabs={vi.fn()}
++          />,
++        );
++      });
++      cases.forEach(({ label, description }, index) => {
++        const option = container.querySelector(`[data-testid="option-tab-${index}"]`)!;
++        expect(option.querySelector('[data-testid="option-label"]')?.textContent).toBe(label);
++        expect(option.querySelector('[data-testid="option-description"]')?.textContent).toBe(
++          description,
++        );
++        expect(option.querySelector('[data-testid="accessory-label"]')?.textContent).toBe(label);
++      });
++    } finally {
++      act(() => root.unmount());
++    }
++  });
++});
