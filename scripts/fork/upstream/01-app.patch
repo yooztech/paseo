@@ -3968,10 +3968,10 @@ index 0000000000000000000000000000000000000000..a847eb4132713f08e6d1dd392915823f
 +}
 diff --git a/packages/app/src/fork/i18n-resources.ts b/packages/app/src/fork/i18n-resources.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4ac90c52eb
+index 0000000000000000000000000000000000000000..8d99ce09a66e08a61f64c2a4dc4823514af98ffe
 --- /dev/null
 +++ b/packages/app/src/fork/i18n-resources.ts
-@@ -0,0 +1,685 @@
+@@ -0,0 +1,733 @@
 +export const forkTranslations = {
 +  en: {
 +    workspace: {
@@ -3992,10 +3992,12 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          onBranch: "HEAD · {{name}}",
 +          detached: "Detached HEAD · {{sha}}",
 +          unborn: "HEAD · No commits",
++          unbornBranch: "HEAD · {{name}} (no commits yet)",
 +          head: "HEAD",
 +          pending: "Checking out…",
 +          failed: "Checkout failed",
 +          success: "Checkout complete",
++          warning: "Checkout complete with a warning",
 +          dismiss: "Dismiss",
 +        },
 +        updateHost: "Update the host to view the repository graph",
@@ -4022,8 +4024,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4092,8 +4099,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4162,8 +4174,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4232,8 +4249,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4302,8 +4324,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4372,8 +4399,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4442,8 +4474,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4512,8 +4549,13 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "Tag name copied",
 +          deleteMessage: "Delete {{name}}?",
 +          forceDelete: "Force delete",
-+          deleteOnRemote: "Delete this branch on the remote",
-+          deleteTagOnRemote: "Delete this tag on origin",
++          deleteOnRemote: "Also delete branch {{name}} on {{remote}}",
++          deleteTagOnRemote: "Also delete tag {{name}} on {{remote}}",
++          deleteTrackingBranch: "Delete Local Tracking Ref...",
++          deleteTrackingMessage: "Delete the local remote-tracking ref {{name}}?",
++          deleteTrackingTargetUnavailable:
++            "The remote branch cannot be identified safely. Only the local tracking ref can be deleted.",
++          deleteTrackingUpdateHost: "Update the host to safely delete remote-tracking refs.",
 +          createTag: "Create Tag...",
 +          tagName: "Tag name",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4566,10 +4608,12 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          onBranch: "HEAD · {{name}}",
 +          detached: "分离 HEAD · {{sha}}",
 +          unborn: "HEAD · 暂无提交",
++          unbornBranch: "HEAD · {{name}}（暂无提交）",
 +          head: "HEAD",
 +          pending: "正在检出…",
 +          failed: "检出失败",
 +          success: "检出完成",
++          warning: "检出完成，但有警告",
 +          dismiss: "关闭",
 +        },
 +        updateHost: "请更新 Host 以查看仓库图",
@@ -4596,8 +4640,12 @@ index 0000000000000000000000000000000000000000..837f326219415bd82c7b40e7b603be4a
 +          tagNameCopied: "已复制标签名称",
 +          deleteMessage: "确定删除 {{name}} 吗？",
 +          forceDelete: "强制删除",
-+          deleteOnRemote: "同时删除远端分支",
-+          deleteTagOnRemote: "同时删除 origin 上的标签",
++          deleteOnRemote: "同时删除 {{remote}} 上的分支 {{name}}",
++          deleteTagOnRemote: "同时删除 {{remote}} 上的标签 {{name}}",
++          deleteTrackingBranch: "删除本地跟踪引用...",
++          deleteTrackingMessage: "确定删除本地远程跟踪引用 {{name}} 吗？",
++          deleteTrackingTargetUnavailable: "无法安全确定远程分支。只能删除本地跟踪引用。",
++          deleteTrackingUpdateHost: "请更新主机以安全删除远程跟踪引用。",
 +          createTag: "创建标签...",
 +          tagName: "标签名称",
 +          tagNamePlaceholder: "v1.0.0",
@@ -4845,10 +4893,10 @@ index 0000000000000000000000000000000000000000..3bee6089be989346e9bdf89f519b6fe8
 +}
 diff --git a/packages/app/src/fork/repository-graph/layout.test.ts b/packages/app/src/fork/repository-graph/layout.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..dbe5c1c5e5215a0cbeb9be66615b9af4db216efe
+index 0000000000000000000000000000000000000000..c1e5ef772e2d39a7f1003b2251fd48238911ce50
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/layout.test.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,163 @@
 +import { describe, expect, it } from "vitest";
 +import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
 +import { layoutRepositoryGraph } from "./layout";
@@ -4877,6 +4925,20 @@ index 0000000000000000000000000000000000000000..dbe5c1c5e5215a0cbeb9be66615b9af4
 +    expect(rows.map((row) => row.laneCount)).toEqual([1, 1, 1]);
 +    expect(rows.map((row) => row.color)).toEqual([0, 0, 0]);
 +    expect(rows.map((row) => row.startsLane)).toEqual([true, false, false]);
++  });
++  it("does not extend independent roots into later rows", () => {
++    const rows = layoutRepositoryGraph([commit("a", []), commit("b", [])]);
++    expect(rows.map((row) => row.column)).toEqual([0, 0]);
++    expect(rows.map((row) => row.laneCount)).toEqual([1, 1]);
++    expect(rows.map((row) => row.edges)).toEqual([[], []]);
++    expect(rows.map((row) => row.startsLane)).toEqual([true, true]);
++  });
++
++  it("continues an unknown parent through later loaded rows", () => {
++    const rows = layoutRepositoryGraph([commit("a", ["offscreen"]), commit("b", [])]);
++    expect(rows[0]?.edges.map(({ from, to }) => ({ from, to }))).toEqual([{ from: 0, to: 0 }]);
++    expect(rows[1]?.column).toBe(1);
++    expect(rows[1]?.laneCount).toBe(2);
 +  });
 +
 +  it("creates and rejoins lanes for a merge", () => {
@@ -5000,10 +5062,10 @@ index 0000000000000000000000000000000000000000..dbe5c1c5e5215a0cbeb9be66615b9af4
 +});
 diff --git a/packages/app/src/fork/repository-graph/layout.ts b/packages/app/src/fork/repository-graph/layout.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1bee246c51f0a3f5b4b05bbd1eb74645df0569b7
+index 0000000000000000000000000000000000000000..87547b8b1b5bb032471472dfd4ad11b7edde217d
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/layout.ts
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,238 @@
 +import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
 +
 +export interface RepositoryGraphEdge {
@@ -5146,6 +5208,10 @@ index 0000000000000000000000000000000000000000..1bee246c51f0a3f5b4b05bbd1eb74645
 +  branches.push(branch);
 +  addToBranch(vertex, branchIndex, lastPoint.x);
 +  registerConnection(vertex, lastPoint.x, startAt, branchIndex);
++  if (parent === null) {
++    availableColors[color] = startAt;
++    return;
++  }
 +
 +  for (row = startAt + 1; row < vertices.length; row += 1) {
 +    const current = vertices[row];
@@ -5240,19 +5306,12 @@ index 0000000000000000000000000000000000000000..1bee246c51f0a3f5b4b05bbd1eb74645
 +}
 diff --git a/packages/app/src/fork/repository-graph/pane.tsx b/packages/app/src/fork/repository-graph/pane.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9ba06348bf
+index 0000000000000000000000000000000000000000..2fa389a979dc8f238e9ad086ea98c24d54631452
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/pane.tsx
-@@ -0,0 +1,1316 @@
+@@ -0,0 +1,1290 @@
 +import { useCallback, useMemo, useState } from "react";
-+import {
-+  FlatList,
-+  ScrollView,
-+  Text,
-+  View,
-+  type ListRenderItem,
-+  type ListRenderItemInfo,
-+} from "react-native";
++import { ScrollView, Text, View, type ListRenderItemInfo } from "react-native";
 +import {
 +  ChevronRight,
 +  Copy,
@@ -5267,6 +5326,7 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +import Svg, { Circle, Path } from "react-native-svg";
 +import { useTranslation } from "react-i18next";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import { RepositoryGraphDeleteRefreshError } from "@getpaseo/client/internal/daemon-client";
 +import type {
 +  RepositoryGraphCommit,
 +  RepositoryGraphCommitDetails,
@@ -5308,10 +5368,11 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +import { useRepositoryGraphCommitDetails } from "./use-commit-details";
 +import { useRepositoryGraphHistory } from "./use-history";
 +import { useRepositoryGraphRefMutation } from "./use-ref-mutation";
-+import { RefDeleteModal } from "./ref-delete-modal";
++import { RefDeleteModal, type RefDeleteOptions } from "./ref-delete-modal";
 +import { matchesRepositoryGraphSearch } from "./filter";
 +import { TagCreateModal } from "./tag-create-modal";
 +import { useRepositoryGraphCheckout, type GraphCheckoutTarget } from "./use-checkout";
++import { RepositoryGraphContent, RepositoryGraphState as State } from "./content";
 +
 +interface GraphCheckout {
 +  enabled: boolean;
@@ -5349,7 +5410,6 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +const ThemedRotateCw = withUnistyles(RotateCw);
 +const ThemedGitBranch = withUnistyles(GitBranch);
 +const ThemedGitCommitHorizontal = withUnistyles(GitCommitHorizontal);
-+const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 +const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 +const destructiveColorMapping = (theme: Theme) => ({ color: theme.colors.palette.red[500] });
 +const interactiveRowStyle = ({ pressed }: { pressed: boolean }) => [
@@ -5497,9 +5557,13 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +            disabled={refInfo.current}
 +            onSelect={handleDelete}
 +          >
-+            {isTag
-+              ? t("workspace.repositoryGraph.actions.deleteTag")
-+              : t("workspace.repositoryGraph.actions.deleteBranch")}
++            {t(
++              {
++                tag: "workspace.repositoryGraph.actions.deleteTag",
++                remote: "workspace.repositoryGraph.actions.deleteTrackingBranch",
++                head: "workspace.repositoryGraph.actions.deleteBranch",
++              }[refInfo.kind],
++            )}
 +          </ContextMenuItem>
 +        ) : null}
 +        {actionsEnabled ? <ContextMenuSeparator /> : null}
@@ -5909,72 +5973,16 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +  );
 +}
 +
-+function State({ message, loading = false }: { message: string; loading?: boolean }) {
-+  return (
-+    <View style={styles.state}>
-+      {loading ? <ThemedLoadingSpinner size="small" uniProps={foregroundColorMapping} /> : null}
-+      <Text style={styles.stateText}>{message}</Text>
-+    </View>
-+  );
-+}
-+
-+interface RepositoryGraphContentProps {
-+  commits: RepositoryGraphCommit[];
-+  rows: RepositoryGraphRowLayout[];
-+  isLoading: boolean;
-+  hasError: boolean;
-+  hasMore: boolean;
-+  renderItem: ListRenderItem<RepositoryGraphRowLayout>;
-+  keyExtractor: (row: RepositoryGraphRowLayout) => string;
-+}
-+
-+function RepositoryGraphContent({
-+  commits,
-+  rows,
-+  isLoading,
-+  hasError,
-+  hasMore,
-+  renderItem,
-+  keyExtractor,
-+}: RepositoryGraphContentProps) {
-+  const { t } = useTranslation();
-+  if (isLoading && commits.length === 0) {
-+    return <State message={t("workspace.repositoryGraph.loading")} loading />;
-+  }
-+  if (hasError) {
-+    return <State message={t("workspace.repositoryGraph.loadError")} />;
-+  }
-+  if (commits.length === 0) {
-+    return <State message={t("workspace.repositoryGraph.empty")} />;
-+  }
-+  if (rows.length === 0) {
-+    return <State message={t("workspace.repositoryGraph.noSearchResults")} />;
-+  }
-+  return (
-+    <>
-+      <FlatList
-+        style={styles.commitList}
-+        data={rows}
-+        renderItem={renderItem}
-+        keyExtractor={keyExtractor}
-+        contentContainerStyle={styles.listContent}
-+        testID="repository-graph-list"
-+      />
-+      {hasMore ? (
-+        <Text style={styles.limitText}>
-+          {t("workspace.repositoryGraph.limit", { count: commits.length })}
-+        </Text>
-+      ) : null}
-+    </>
-+  );
-+}
 +function CheckoutHeadLabel({ checkout }: { checkout: GraphCheckout }) {
 +  const { t } = useTranslation();
++  if (!checkout.headSha) {
++    return checkout.currentBranch
++      ? t("workspace.repositoryGraph.checkout.unbornBranch", { name: checkout.currentBranch })
++      : t("workspace.repositoryGraph.checkout.unborn");
++  }
 +  if (checkout.currentBranch)
 +    return t("workspace.repositoryGraph.checkout.onBranch", { name: checkout.currentBranch });
-+  if (checkout.headSha)
-+    return t("workspace.repositoryGraph.checkout.detached", { sha: checkout.headSha.slice(0, 7) });
-+  return t("workspace.repositoryGraph.checkout.unborn");
++  return t("workspace.repositoryGraph.checkout.detached", { sha: checkout.headSha.slice(0, 7) });
 +}
 +
 +function CheckoutBranchItem({ name, checkout }: { name: string; checkout: GraphCheckout }) {
@@ -6035,6 +6043,7 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +
 +interface CheckoutStatusMutation {
 +  variables?: GraphCheckoutTarget;
++  data?: { warning?: string };
 +  error: Error | null;
 +  reset: () => void;
 +  isSuccess: boolean;
@@ -6094,13 +6103,31 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +    );
 +  }
 +  if (mutation.isSuccess) {
++    const warning = mutation.data?.warning;
 +    return (
 +      <View
 +        style={styles.checkoutStatus}
 +        accessibilityLiveRegion="polite"
-+        testID="repository-graph-checkout-result"
++        testID={warning ? "repository-graph-checkout-warning" : "repository-graph-checkout-result"}
 +      >
-+        <Text style={styles.stateText}>{t("workspace.repositoryGraph.checkout.success")}</Text>
++        {warning ? (
++          <>
++            <Text style={[styles.stateText, styles.checkoutMessage]}>
++              {t("workspace.repositoryGraph.checkout.warning")}: {warning}
++            </Text>
++            <PressHighlight
++              accessibilityRole="button"
++              accessibilityLabel={t("workspace.repositoryGraph.checkout.dismiss")}
++              onPress={reset}
++            >
++              <Text style={styles.retryText}>
++                {t("workspace.repositoryGraph.checkout.dismiss")}
++              </Text>
++            </PressHighlight>
++          </>
++        ) : (
++          <Text style={styles.stateText}>{t("workspace.repositoryGraph.checkout.success")}</Text>
++        )}
 +      </View>
 +    );
 +  }
@@ -6224,6 +6251,9 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +  const tagActionsSupported = useSessionStore(
 +    (state) => state.sessions[serverId]?.serverInfo?.features?.repositoryGraphTagActions === true,
 +  );
++  const safeDeleteSupported = useSessionStore(
++    (state) => state.sessions[serverId]?.serverInfo?.features?.repositoryGraphSafeDelete === true,
++  );
 +  const refMutation = useRepositoryGraphRefMutation(serverId, cwd);
 +  const openWorkspaceTab = useWorkspaceLayoutStore((state) => state.openTab);
 +  const replaceWorkspaceTab = useWorkspaceLayoutStore((state) => state.replaceTab);
@@ -6242,7 +6272,16 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +    [rows],
 +  );
 +  const handleOpenRename = useCallback((refInfo: GraphRef) => setRenameTarget(refInfo), []);
-+  const handleOpenDelete = useCallback((refInfo: GraphRef) => setDeleteTarget(refInfo), []);
++  const handleOpenDelete = useCallback(
++    (refInfo: GraphRef) => {
++      if (refInfo.kind === "remote" && !safeDeleteSupported) {
++        toast.error(t("workspace.repositoryGraph.actions.deleteTrackingUpdateHost"));
++        return;
++      }
++      setDeleteTarget(refInfo);
++    },
++    [safeDeleteSupported, t, toast],
++  );
 +  const handleOpenCreateTag = useCallback((sha: string) => setTagTarget(sha), []);
 +  const handleCopyRef = useCallback(
 +    (refInfo: GraphRef) => {
@@ -6276,14 +6315,22 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +    [refMutation, renameTarget, t, toast],
 +  );
 +  const submitDelete = useCallback(
-+    async (options: { force: boolean; deleteOnRemote: boolean }) => {
++    async (options: RefDeleteOptions) => {
 +      if (!deleteTarget) return;
-+      await refMutation.mutateAsync({
-+        action: "delete",
-+        refKind: deleteTarget.kind,
-+        name: deleteTarget.name,
-+        ...options,
-+      });
++      try {
++        await refMutation.mutateAsync({
++          action: "delete",
++          refKind: deleteTarget.kind,
++          name: deleteTarget.name,
++          ...options,
++        });
++      } catch (error) {
++        if (!(error instanceof RepositoryGraphDeleteRefreshError)) throw error;
++        // The mutation hook refreshed the graph. Dismiss the stale confirmation rather than
++        // leaving a destructive retry pointed at the old snapshot.
++        toast.show(error.message, { variant: "error", durationMs: 10_000 });
++        return;
++      }
 +      toast.show(t("workspace.repositoryGraph.actions.deleted"), { variant: "success" });
 +    },
 +    [deleteTarget, refMutation, t, toast],
@@ -6346,6 +6393,16 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +    void refetch();
 +  }, [refetch]);
 +
++  // COMPAT(repositoryGraphSafeDelete): v0.18.2 fork, remove the fixed legacy tag target
++  // once the supported daemon floor advertises safe deletion.
++  const remoteDeleteTarget = useMemo(() => {
++    if (safeDeleteSupported) return deleteTarget?.remoteDeleteTarget;
++    if (deleteTarget?.kind === "tag" && tagActionsSupported) {
++      return { remote: "origin", ref: `refs/tags/${deleteTarget.name}` };
++    }
++    return undefined;
++  }, [safeDeleteSupported, deleteTarget, tagActionsSupported]);
++
 +  if (!query.supported) {
 +    return <State message={t("workspace.repositoryGraph.updateHost")} />;
 +  }
@@ -6355,10 +6412,6 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +
 +  const hasHistoryError = Boolean(query.error);
 +
-+  const canDeleteOnRemote =
-+    deleteTarget?.kind === "tag"
-+      ? tagActionsSupported
-+      : deleteTarget?.kind === "head" && Boolean(deleteTarget.upstream);
 +  return (
 +    <View style={styles.list}>
 +      <GraphToolbar
@@ -6392,14 +6445,16 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +        onSubmit={submitRename}
 +        testID="repository-graph-ref-rename"
 +      />
-+      <RefDeleteModal
-+        visible={deleteTarget !== null}
-+        name={deleteTarget?.name ?? ""}
-+        kind={deleteTarget?.kind ?? "head"}
-+        canDeleteOnRemote={canDeleteOnRemote}
-+        onClose={closeDelete}
-+        onSubmit={submitDelete}
-+      />
++      {deleteTarget ? (
++        <RefDeleteModal
++          key={`${deleteTarget.kind}:${deleteTarget.name}`}
++          name={deleteTarget.name}
++          kind={deleteTarget.kind}
++          remoteDeleteTarget={remoteDeleteTarget}
++          onClose={closeDelete}
++          onSubmit={submitDelete}
++        />
++      ) : null}
 +      {tagTarget ? (
 +        <TagCreateModal key={tagTarget} onClose={closeCreateTag} onSubmit={submitCreateTag} />
 +      ) : null}
@@ -6434,8 +6489,6 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +  },
 +  checkoutMessage: { flex: 1, textAlign: "left" },
 +  retryText: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
-+  commitList: { flex: 1 },
-+  listContent: { paddingVertical: theme.spacing[2] },
 +  row: {
 +    height: ROW_HEIGHT,
 +    flexDirection: "row",
@@ -6488,23 +6541,10 @@ index 0000000000000000000000000000000000000000..4a670b6196f19b83c33c754d72c27d9b
 +    fontSize: theme.fontSize.sm,
 +    fontStyle: "italic",
 +  },
-+  state: {
-+    flex: 1,
-+    alignItems: "center",
-+    justifyContent: "center",
-+    gap: theme.spacing[3],
-+    padding: theme.spacing[4],
-+  },
 +  stateText: {
 +    color: theme.colors.foregroundMuted,
 +    fontSize: theme.fontSize.sm,
 +    textAlign: "center",
-+  },
-+  limitText: {
-+    color: theme.colors.foregroundMuted,
-+    fontSize: theme.fontSize.sm,
-+    textAlign: "center",
-+    padding: theme.spacing[3],
 +  },
 +  details: {
 +    height: 280,
@@ -6577,31 +6617,37 @@ index 0000000000000000000000000000000000000000..1b0e700c363c732b8092732d771ab9f7
 +}
 diff --git a/packages/app/src/fork/repository-graph/ref-delete-modal.tsx b/packages/app/src/fork/repository-graph/ref-delete-modal.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785ff0a7431c
+index 0000000000000000000000000000000000000000..c8101a19568b3fcd5d5f0adb76c41168ae4e4a12
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/ref-delete-modal.tsx
-@@ -0,0 +1,180 @@
-+import { useCallback, useEffect, useMemo, useState } from "react";
+@@ -0,0 +1,202 @@
++import { useCallback, useMemo, useState } from "react";
 +import { Text, View, type PressableStateCallbackType } from "react-native";
-+import { CheckSquare2, Square } from "lucide-react-native";
++import { CheckSquare, Square } from "lucide-react-native";
 +import { StyleSheet, withUnistyles } from "react-native-unistyles";
 +import { useTranslation } from "react-i18next";
++import type { RepositoryGraphRemoteDeleteTarget } from "@getpaseo/protocol/messages";
 +import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
 +import { Button } from "@/components/ui/button";
 +import { PressHighlight } from "@/components/ui/press-highlight";
 +import type { Theme } from "@/styles/theme";
 +
++export interface RefDeleteOptions {
++  force: boolean;
++  deleteOnRemote: boolean;
++  remoteDeleteTarget?: RepositoryGraphRemoteDeleteTarget | null;
++}
++
 +interface RefDeleteModalProps {
-+  visible: boolean;
 +  name: string;
 +  kind: "head" | "remote" | "tag";
-+  canDeleteOnRemote: boolean;
++  remoteDeleteTarget?: RepositoryGraphRemoteDeleteTarget;
 +  onClose: () => void;
-+  onSubmit: (options: { force: boolean; deleteOnRemote: boolean }) => Promise<void>;
++  onSubmit: (options: RefDeleteOptions) => Promise<void>;
 +}
 +
 +const ThemedSquare = withUnistyles(Square);
-+const ThemedCheckSquare = withUnistyles(CheckSquare2);
++const ThemedCheckSquare = withUnistyles(CheckSquare);
 +const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 +const accentColorMapping = (theme: Theme) => ({ color: theme.colors.accent });
 +const optionStyle = ({ pressed }: PressableStateCallbackType) => [
@@ -6623,15 +6669,15 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +  testID: string;
 +}) {
 +  const Icon = checked ? ThemedCheckSquare : ThemedSquare;
-+  const accessibilityState = useMemo(() => ({ checked, disabled }), [checked, disabled]);
 +  return (
 +    <PressHighlight
 +      style={optionStyle}
 +      highlightStyle={styles.optionPressed}
 +      disabled={disabled}
 +      onPress={onPress}
-+      accessibilityRole="checkbox"
-+      accessibilityState={accessibilityState}
++      role="checkbox"
++      aria-checked={checked}
++      aria-disabled={disabled}
 +      testID={testID}
 +    >
 +      <Icon size={18} uniProps={checked ? accentColorMapping : mutedColorMapping} />
@@ -6641,34 +6687,32 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +}
 +
 +export function RefDeleteModal({
-+  visible,
 +  name,
 +  kind,
-+  canDeleteOnRemote,
++  remoteDeleteTarget,
 +  onClose,
 +  onSubmit,
 +}: RefDeleteModalProps) {
 +  const { t } = useTranslation();
 +  const [force, setForce] = useState(false);
-+  const [deleteOnRemote, setDeleteOnRemote] = useState(false);
++  const [confirmedTarget, setConfirmedTarget] = useState<RepositoryGraphRemoteDeleteTarget>();
 +  const [isPending, setIsPending] = useState(false);
 +  const [error, setError] = useState<string | null>(null);
 +
-+  useEffect(() => {
-+    if (!visible) return;
-+    setForce(false);
-+    setDeleteOnRemote(false);
-+    setIsPending(false);
-+    setError(null);
-+  }, [visible]);
-+
-+  const title =
-+    kind === "tag"
-+      ? t("workspace.repositoryGraph.actions.deleteTag")
-+      : t("workspace.repositoryGraph.actions.deleteBranch");
++  const title = t(
++    {
++      tag: "workspace.repositoryGraph.actions.deleteTag",
++      remote: "workspace.repositoryGraph.actions.deleteTrackingBranch",
++      head: "workspace.repositoryGraph.actions.deleteBranch",
++    }[kind],
++  );
 +  const header = useMemo<SheetHeader>(() => ({ title }), [title]);
 +  const toggleForce = useCallback(() => setForce((value) => !value), []);
-+  const toggleRemote = useCallback(() => setDeleteOnRemote((value) => !value), []);
++  const displayedRemote = confirmedTarget ?? remoteDeleteTarget;
++  const toggleRemote = useCallback(
++    () => setConfirmedTarget((selected) => (selected ? undefined : remoteDeleteTarget)),
++    [remoteDeleteTarget],
++  );
 +  const handleClose = useCallback(() => {
 +    if (!isPending) onClose();
 +  }, [isPending, onClose]);
@@ -6677,7 +6721,11 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +    setIsPending(true);
 +    setError(null);
 +    try {
-+      await onSubmit({ force, deleteOnRemote });
++      await onSubmit({
++        force,
++        deleteOnRemote: Boolean(confirmedTarget),
++        remoteDeleteTarget: confirmedTarget ?? (kind === "remote" ? null : undefined),
++      });
 +      setIsPending(false);
 +      onClose();
 +    } catch (submitError) {
@@ -6688,14 +6736,19 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +          : t("workspace.repositoryGraph.actions.deleteFailed"),
 +      );
 +    }
-+  }, [deleteOnRemote, force, isPending, onClose, onSubmit, t]);
++  }, [confirmedTarget, force, isPending, kind, onClose, onSubmit, t]);
 +  const handleSubmitVoid = useCallback(() => void handleSubmit(), [handleSubmit]);
 +
 +  return (
-+    <AdaptiveModalSheet visible={visible} onClose={handleClose} header={header} testID="ref-delete">
++    <AdaptiveModalSheet visible onClose={handleClose} header={header} testID="ref-delete">
 +      <View style={styles.body}>
 +        <Text style={styles.message}>
-+          {t("workspace.repositoryGraph.actions.deleteMessage", { name })}
++          {t(
++            kind === "remote"
++              ? "workspace.repositoryGraph.actions.deleteTrackingMessage"
++              : "workspace.repositoryGraph.actions.deleteMessage",
++            { name },
++          )}
 +        </Text>
 +        {kind === "head" ? (
 +          <DeleteOption
@@ -6706,18 +6759,27 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +            testID="ref-delete-force"
 +          />
 +        ) : null}
-+        {canDeleteOnRemote ? (
++        {displayedRemote ? (
 +          <DeleteOption
-+            checked={deleteOnRemote}
++            checked={Boolean(confirmedTarget)}
 +            disabled={isPending}
 +            label={t(
 +              kind === "tag"
 +                ? "workspace.repositoryGraph.actions.deleteTagOnRemote"
 +                : "workspace.repositoryGraph.actions.deleteOnRemote",
++              {
++                name: displayedRemote.ref.replace(/^refs\/(?:heads|tags)\//, ""),
++                remote: displayedRemote.remote,
++              },
 +            )}
 +            onPress={toggleRemote}
 +            testID="ref-delete-remote"
 +          />
++        ) : null}
++        {!displayedRemote && kind === "remote" ? (
++          <Text style={styles.message}>
++            {t("workspace.repositoryGraph.actions.deleteTrackingTargetUnavailable")}
++          </Text>
 +        ) : null}
 +        {error ? (
 +          <Text style={styles.error} testID="ref-delete-error">
@@ -6755,7 +6817,7 @@ index 0000000000000000000000000000000000000000..bddcec4e656f9e6d85378cbbb567785f
 +    gap: theme.spacing[2],
 +  },
 +  optionPressed: { backgroundColor: theme.colors.surface1 },
-+  optionText: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
++  optionText: { flexShrink: 1, color: theme.colors.foreground, fontSize: theme.fontSize.sm },
 +  optionTextDisabled: { color: theme.colors.foregroundMuted },
 +  error: { color: theme.colors.destructive, fontSize: theme.fontSize.sm },
 +  actions: { flexDirection: "row", gap: theme.spacing[2] },
@@ -6892,10 +6954,10 @@ index 0000000000000000000000000000000000000000..492ff2f372994cc1a2b425448960f727
 +}));
 diff --git a/packages/app/src/fork/repository-graph/use-checkout.ts b/packages/app/src/fork/repository-graph/use-checkout.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3357eaa7e8e28ece6a6b9f91da5c764f58af020c
+index 0000000000000000000000000000000000000000..3a16733e3969825f7d253b7236da1755e5e69768
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/use-checkout.ts
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,47 @@
 +import { useCallback, useRef } from "react";
 +import { useMutation, useQueryClient } from "@tanstack/react-query";
 +import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -6914,10 +6976,11 @@ index 0000000000000000000000000000000000000000..3357eaa7e8e28ece6a6b9f91da5c764f
 +        throw new Error("Host disconnected");
 +      }
 +      try {
-+        await client.checkoutRepositoryGraph({ cwd, target });
++        const result = await client.checkoutRepositoryGraph({ cwd, target });
 +        await queryClient.invalidateQueries({
 +          queryKey: ["fileExplorerRefresh", serverId, cwd.trim()],
 +        });
++        return result;
 +      } finally {
 +        await invalidateCheckoutGitQueriesForClient(queryClient, { serverId, cwd });
 +      }
@@ -7291,5 +7354,316 @@ index 0000000000000000000000000000000000000000..f2bea70aea4f52c4b17cf686b08f2377
 +    } finally {
 +      act(() => root.unmount());
 +    }
++  });
++});
+diff --git a/packages/app/e2e/browser/repository-graph-checkout.spec.ts b/packages/app/e2e/browser/repository-graph-checkout.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ccfcaf49788e8b1796ae7fb9ce0de7da6f9d0f4
+--- /dev/null
++++ b/packages/app/e2e/browser/repository-graph-checkout.spec.ts
+@@ -0,0 +1,63 @@
++import { execFileSync } from "node:child_process";
++import { mkdir, writeFile } from "node:fs/promises";
++import path from "node:path";
++import { expect, test } from "../support/fixtures";
++import {
++  expectExplorerEntryHidden,
++  expectExplorerEntryVisible,
++  openFileExplorer,
++} from "../support/helpers/file-explorer";
++import { gotoWorkspace } from "../support/helpers/launcher";
++import { seedWorkspace } from "../support/helpers/seed-client";
++import { ensureExplorerSidebar } from "../support/helpers/workspace-tabs";
++
++test("reports a failing post-checkout hook as a warning and refreshes the graph and files", async ({
++  page,
++}) => {
++  const workspace = await seedWorkspace({ repoPrefix: "graph-checkout-warning-" });
++  const cwd = workspace.repoPath;
++  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
++  const targetFile = "checkout-target.txt";
++
++  try {
++    git("switch", "-c", "hook-target");
++    await writeFile(path.join(cwd, targetFile), "Switch to see this file\n");
++    git("add", targetFile);
++    git("commit", "-m", "Add checkout target file");
++    git("switch", "main");
++
++    const hooks = path.join(cwd, ".git", "graph-test-hooks");
++    await mkdir(hooks);
++    git("config", "core.hooksPath", hooks);
++    await writeFile(
++      path.join(hooks, "post-checkout"),
++      "#!/bin/sh\nprintf '%s\\n' 'Hook reported a problem' >&2\nexit 7\n",
++      { mode: 0o755 },
++    );
++
++    await gotoWorkspace(page, workspace.workspaceId);
++    await openFileExplorer(page);
++    await expectExplorerEntryHidden(page, targetFile);
++    const explorer = await ensureExplorerSidebar(page);
++    const graphTab = explorer.getByTestId("workspace-tab-repository_graph");
++    await graphTab.click({ position: { x: 12, y: 13 } });
++    await expect(graphTab).toHaveAttribute("aria-selected", "true");
++    const head = explorer.getByTestId("repository-graph-head");
++    await expect(head).toHaveText("HEAD · main");
++    await explorer.getByTestId("repository-graph-checkout-branches").click();
++    await page.getByRole("menuitem", { name: "hook-target", exact: true }).click();
++
++    const warning = explorer.getByTestId("repository-graph-checkout-warning");
++    await expect(warning).toContainText("Checkout complete with a warning");
++    await expect(warning).toContainText("Hook reported a problem");
++    await expect(explorer.getByTestId("repository-graph-checkout-error")).toHaveCount(0);
++    await expect(warning.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
++    await expect(head).toHaveText("HEAD · hook-target");
++    expect(git("symbolic-ref", "--short", "HEAD")).toBe("hook-target");
++
++    await openFileExplorer(page);
++    await expectExplorerEntryVisible(page, targetFile);
++  } finally {
++    await workspace.cleanup();
++  }
++});
+diff --git a/packages/app/src/fork/repository-graph/content.browser.test.tsx b/packages/app/src/fork/repository-graph/content.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..273a7a7c3fbe837848cff80cfde6d14e1d91460f
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/content.browser.test.tsx
+@@ -0,0 +1,63 @@
++import React from "react";
++import { cleanup, render } from "@testing-library/react";
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++import { createInstance } from "i18next";
++import { I18nextProvider } from "react-i18next";
++import { afterEach, describe, expect, it } from "vitest";
++import { forkTranslations } from "../i18n-resources";
++import { RepositoryGraphContent } from "./content";
++import type { RepositoryGraphRowLayout } from "./layout";
++
++const i18n = createInstance();
++void i18n.init({
++  lng: "en",
++  resources: { en: { translation: forkTranslations.en } },
++  initAsync: false,
++  interpolation: { escapeValue: false },
++});
++afterEach(cleanup);
++
++const commits: RepositoryGraphCommit[] = [
++  {
++    sha: "abc",
++    shortSha: "abc",
++    parents: [],
++    subject: "A commit",
++    authorName: "Test",
++    authorDate: "2026-01-01T00:00:00Z",
++    refs: [],
++  },
++];
++const renderItem = () => null;
++const keyExtractor = (row: RepositoryGraphRowLayout) => row.commit.sha;
++
++describe("RepositoryGraphContent", () => {
++  function renderEmpty(hasMore: boolean) {
++    return render(
++      <I18nextProvider i18n={i18n}>
++        <RepositoryGraphContent
++          commits={commits}
++          rows={[]}
++          isLoading={false}
++          hasError={false}
++          hasMore={hasMore}
++          renderItem={renderItem}
++          keyExtractor={keyExtractor}
++        />
++      </I18nextProvider>,
++    );
++  }
++
++  it("shows the loaded history limit when more commits exist", () => {
++    const view = renderEmpty(true);
++    expect(view.getByText("No matching commits")).toBeTruthy();
++    expect(view.getByText("Showing the latest 1 commits")).toBeTruthy();
++    expect(view.queryByTestId("repository-graph-list")).toBeNull();
++  });
++
++  it("does not show a limit when all history was searched", () => {
++    const view = renderEmpty(false);
++    expect(view.getByText("No matching commits")).toBeTruthy();
++    expect(view.queryByText("Showing the latest 1 commits")).toBeNull();
++  });
++});
+diff --git a/packages/app/src/fork/repository-graph/content.tsx b/packages/app/src/fork/repository-graph/content.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bde2941104222adeb37501f3a1e765a7081d7d9
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/content.tsx
+@@ -0,0 +1,100 @@
++import { FlatList, Text, View, type ListRenderItem } from "react-native";
++import { useTranslation } from "react-i18next";
++import { StyleSheet, withUnistyles } from "react-native-unistyles";
++import type { RepositoryGraphCommit } from "@getpaseo/protocol/messages";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import type { Theme } from "@/styles/theme";
++import type { RepositoryGraphRowLayout } from "./layout";
++
++const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
++const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
++
++export function RepositoryGraphState({
++  message,
++  loading = false,
++}: {
++  message: string;
++  loading?: boolean;
++}) {
++  return (
++    <View style={styles.state}>
++      {loading ? <ThemedLoadingSpinner size="small" uniProps={foregroundColorMapping} /> : null}
++      <Text style={styles.stateText}>{message}</Text>
++    </View>
++  );
++}
++
++interface RepositoryGraphContentProps {
++  commits: RepositoryGraphCommit[];
++  rows: RepositoryGraphRowLayout[];
++  isLoading: boolean;
++  hasError: boolean;
++  hasMore: boolean;
++  renderItem: ListRenderItem<RepositoryGraphRowLayout>;
++  keyExtractor: (row: RepositoryGraphRowLayout) => string;
++}
++
++export function RepositoryGraphContent({
++  commits,
++  rows,
++  isLoading,
++  hasError,
++  hasMore,
++  renderItem,
++  keyExtractor,
++}: RepositoryGraphContentProps) {
++  const { t } = useTranslation();
++  if (isLoading && commits.length === 0) {
++    return <RepositoryGraphState message={t("workspace.repositoryGraph.loading")} loading />;
++  }
++  if (hasError) {
++    return <RepositoryGraphState message={t("workspace.repositoryGraph.loadError")} />;
++  }
++  if (commits.length === 0) {
++    return <RepositoryGraphState message={t("workspace.repositoryGraph.empty")} />;
++  }
++  return (
++    <>
++      {rows.length === 0 ? (
++        <RepositoryGraphState message={t("workspace.repositoryGraph.noSearchResults")} />
++      ) : (
++        <FlatList
++          style={styles.commitList}
++          data={rows}
++          renderItem={renderItem}
++          keyExtractor={keyExtractor}
++          contentContainerStyle={styles.listContent}
++          testID="repository-graph-list"
++        />
++      )}
++      {hasMore ? (
++        <Text style={styles.limitText}>
++          {t("workspace.repositoryGraph.limit", { count: commits.length })}
++        </Text>
++      ) : null}
++    </>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  commitList: { flex: 1 },
++  listContent: { paddingVertical: theme.spacing[2] },
++  state: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[3],
++    padding: theme.spacing[4],
++  },
++  stateText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    textAlign: "center",
++  },
++  limitText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    textAlign: "center",
++    padding: theme.spacing[3],
++  },
++}));
+diff --git a/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx b/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..2677d08aeb60e16efd76231d8f44f39235a33448
+--- /dev/null
++++ b/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx
+@@ -0,0 +1,61 @@
++import React, { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { I18nextProvider } from "react-i18next";
++import { page } from "vitest/browser";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { i18n } from "@/i18n/i18next";
++import { RefDeleteModal } from "./ref-delete-modal";
++
++let root: Root | undefined;
++let container: HTMLDivElement | undefined;
++
++beforeEach(async () => {
++  await i18n.changeLanguage("en");
++  container = document.createElement("div");
++  document.body.appendChild(container);
++  root = createRoot(container);
++});
++
++afterEach(() => {
++  act(() => root?.unmount());
++  container?.remove();
++});
++
++const remoteDeleteTarget = { remote: "team", ref: "refs/heads/release/v2" };
++const onClose = () => {};
++
++it.each([
++  ["head", false],
++  ["head", true],
++  ["remote", false],
++  ["remote", true],
++] as const)("confirms %s deletion with deliberate remote opt-in: %s", async (kind, optIn) => {
++  const onSubmit = vi.fn(async () => {});
++  act(() =>
++    root?.render(
++      <I18nextProvider i18n={i18n}>
++        <RefDeleteModal
++          name={kind === "head" ? "local-release" : "cache/v2"}
++          kind={kind}
++          remoteDeleteTarget={remoteDeleteTarget}
++          onClose={onClose}
++          onSubmit={onSubmit}
++        />
++      </I18nextProvider>,
++    ),
++  );
++  const remote = page.getByTestId("ref-delete-remote");
++  await expect.element(remote).toHaveAttribute("aria-checked", "false");
++  await expect.element(page.getByText("Also delete branch release/v2 on team")).toBeVisible();
++  if (optIn) {
++    await remote.click();
++    await expect.element(remote).toHaveAttribute("aria-checked", "true");
++  }
++  await page.getByTestId("ref-delete-submit").click();
++  expect(onSubmit).toHaveBeenCalledTimes(1);
++  expect(onSubmit).toHaveBeenCalledWith({
++    force: false,
++    deleteOnRemote: optIn,
++    remoteDeleteTarget: optIn ? remoteDeleteTarget : { head: undefined, remote: null }[kind],
 +  });
 +});

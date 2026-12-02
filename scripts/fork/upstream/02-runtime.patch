@@ -1,5 +1,5 @@
 diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
-index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5bf30b844 100644
+index efa5fe842c39c861e58686e5985a58178ed54774..74f8657d92f90e6968cc3770b0f215224b9a166f 100644
 --- a/packages/client/src/daemon-client-core.ts
 +++ b/packages/client/src/daemon-client-core.ts
 @@ -27,6 +27,10 @@ import {
@@ -13,17 +13,18 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
  import type { CreationSnapshot } from "@getpaseo/protocol/messages";
  import type { JsonValue } from "@getpaseo/protocol/agent-types";
  import type { z } from "zod";
-@@ -69,6 +73,9 @@ import type {
+@@ -69,6 +73,10 @@ import type {
    CheckoutStatusResponse,
    CheckoutCommit,
    CheckoutWorktree,
 +  RepositoryGraphCommit,
 +  RepositoryGraphCommitDetails,
 +  RepositoryGraphCheckout,
++  RepositoryGraphRemoteDeleteTarget,
    ParsedDiffFile,
    CheckoutCommitResponse,
    CheckoutMergeResponse,
-@@ -82,6 +89,7 @@ import type {
+@@ -82,6 +90,7 @@ import type {
    CheckoutForgeSetAutoMergeResponse,
    CheckoutGithubSetAutoMergeResponse,
    CheckoutForgeGetCheckDetailsResponse,
@@ -31,7 +32,7 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
    CheckoutGithubGetCheckDetailsResponse,
    CheckoutPrStatusResponse,
    PullRequestTimelineResponse,
-@@ -611,6 +619,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
+@@ -611,6 +620,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
  type CheckoutForgeSetAutoMergePayload = CheckoutForgeSetAutoMergeResponse["payload"];
  type CheckoutGithubSetAutoMergePayload = CheckoutGithubSetAutoMergeResponse["payload"];
  type CheckoutForgeGetCheckDetailsPayload = CheckoutForgeGetCheckDetailsResponse["payload"];
@@ -39,7 +40,7 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
  type CheckoutGithubGetCheckDetailsPayload = CheckoutGithubGetCheckDetailsResponse["payload"];
  type CheckoutPrStatusPayload = CheckoutPrStatusResponse["payload"];
  type PullRequestTimelinePayload = PullRequestTimelineResponse["payload"];
-@@ -1023,6 +1032,18 @@ export interface RenameBranchInput {
+@@ -1023,6 +1033,21 @@ export interface RenameBranchInput {
    branch: string;
    requestId?: string;
  }
@@ -52,13 +53,16 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
 +  targetSha?: string;
 +  force?: boolean;
 +  deleteOnRemote?: boolean;
++  remoteDeleteTarget?: RepositoryGraphRemoteDeleteTarget | null;
 +  pushToRemote?: boolean;
 +  requestId?: string;
 +}
++
++export class RepositoryGraphDeleteRefreshError extends Error {}
  export interface RenameTerminalInput {
    terminalId: string;
    title: string;
-@@ -5155,6 +5176,7 @@ export class DaemonClientCore {
+@@ -5155,6 +5180,7 @@ export class DaemonClientCore {
          addAll: input.addAll,
        },
        responseType: "checkout_commit_response",
@@ -66,7 +70,7 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
      });
    }
  
-@@ -5245,6 +5267,93 @@ export class DaemonClientCore {
+@@ -5245,6 +5271,122 @@ export class DaemonClientCore {
      return { baseRef: payload.baseRef, commits: payload.commits };
    }
  
@@ -125,6 +129,17 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
 +  }
 +
 +  async mutateRepositoryGraphRef(input: RepositoryGraphRefMutationInput): Promise<void> {
++    // COMPAT(repositoryGraphSafeDelete): v0.18.2 fork, remove the old-host gate once the
++    // supported daemon floor advertises safe deletion.
++    const safeDelete =
++      this.getLastServerInfoMessage()?.features?.repositoryGraphSafeDelete === true;
++    if (
++      input.action === "delete" &&
++      !safeDelete &&
++      (input.refKind === "remote" || (input.refKind === "head" && input.deleteOnRemote))
++    ) {
++      throw new Error("Update the host to safely delete remote branches or tracking references");
++    }
 +    const payload =
 +      await this.sendNamespacedCorrelatedSessionRequest<"checkout.repository_graph.mutate_ref.response">(
 +        {
@@ -139,28 +154,46 @@ index efa5fe842c39c861e58686e5985a58178ed54774..090cfcccf1b2ff4d0257e9cf01a7f2b5
 +            targetSha: input.targetSha,
 +            force: input.force,
 +            deleteOnRemote: input.deleteOnRemote,
++            remoteDeleteTarget: safeDelete ? input.remoteDeleteTarget : undefined,
 +            pushToRemote: input.pushToRemote,
 +          },
 +          timeout: 60000,
 +        },
-+      );
++      ).catch((error: unknown) => {
++        if (input.action !== "delete") throw error;
++        throw new RepositoryGraphDeleteRefreshError(
++          "The host did not confirm the deletion. Refresh the graph and check the refs before trying again.",
++          { cause: error },
++        );
++      });
 +    if (payload.error) {
++      if (payload.refreshRequired) {
++        throw new RepositoryGraphDeleteRefreshError(payload.error.message);
++      }
 +      throw new Error(payload.error.message);
 +    }
 +  }
 +
-+  async checkoutRepositoryGraph(input: RepositoryGraphCheckoutInput): Promise<void> {
-+    return checkoutRepositoryGraph(input, (params) =>
-+      this.sendNamespacedCorrelatedSessionRequest<"checkout.repository_graph.checkout.response">(
-+        params,
-+      ),
++  async checkoutRepositoryGraph(
++    input: RepositoryGraphCheckoutInput,
++  ): Promise<{ warning?: string }> {
++    // COMPAT(repositoryGraphCheckoutWarning): added after v0.18.2; remove when both app and host floors support warnings.
++    const includeWarning =
++      this.getLastServerInfoMessage()?.features?.repositoryGraphCheckoutWarning === true;
++    return checkoutRepositoryGraph(
++      input,
++      (params) =>
++        this.sendNamespacedCorrelatedSessionRequest<"checkout.repository_graph.checkout.response">(
++          params,
++        ),
++      includeWarning,
 +    );
 +  }
 +
    /** Every git worktree of the repository `cwd` is in, whoever created it. */
    async listCheckoutWorktrees(cwd: string, requestId?: string): Promise<CheckoutWorktree[]> {
      const payload =
-@@ -5380,6 +5489,26 @@ export class DaemonClientCore {
+@@ -5380,6 +5522,26 @@ export class DaemonClientCore {
      );
    }
  
@@ -217,10 +250,10 @@ index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..00000000000000000000000000000000
 -  });
 -});
 diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
-index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff3c392b81 100644
+index 248bf10e509d289bb28be657fef58ea2f82bbf2e..183976f68260542ac57eb50047827ae241b99e63 100644
 --- a/packages/protocol/src/messages.ts
 +++ b/packages/protocol/src/messages.ts
-@@ -140,6 +140,37 @@ import {
+@@ -140,6 +140,39 @@ import {
    BrowserAutomationExecuteResponseSchema,
  } from "./browser-automation/rpc-schemas.js";
  import { BrowserAutomationHostCapabilitySchema } from "./browser-automation/capabilities.js";
@@ -238,12 +271,14 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
 +  CheckoutRepositoryGraphMutateRefResponseSchema,
 +  type RepositoryGraphCommit,
 +  type RepositoryGraphCommitDetails,
++  type RepositoryGraphRemoteDeleteTarget,
 +} from "./fork/repository-graph/messages.js";
 +export type {
 +  RepositoryGraphCommit,
 +  RepositoryGraphCommitDetails,
 +  RepositoryGraphCheckout,
 +  RepositoryGraphCheckoutTarget,
++  RepositoryGraphRemoteDeleteTarget,
 +};
 +export {
 +  CheckoutRepositoryGraphCheckoutRequestSchema,
@@ -258,7 +293,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
  import {
    PaseoConfigRawSchema,
    PaseoLifecycleCommandRawSchema,
-@@ -218,11 +249,19 @@ const MutableStructuredGenerationProviderSchema = z
+@@ -218,11 +251,19 @@ const MutableStructuredGenerationProviderSchema = z
    })
    .passthrough();
  
@@ -278,7 +313,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    })
    .passthrough();
  
-@@ -231,6 +270,7 @@ const MutableMetadataGenerationConfigPatchSchema = z
+@@ -231,6 +272,7 @@ const MutableMetadataGenerationConfigPatchSchema = z
      providers: z.array(MutableStructuredGenerationProviderSchema).optional(),
      // COMPAT(metadataGenerationInstructions): added in v0.18.0, keep optional while older daemons omit it.
      instructions: z.string().optional(),
@@ -286,7 +321,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    })
    .passthrough();
  
-@@ -2762,6 +2802,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
+@@ -2762,6 +2804,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
    CheckoutCheckDetailsRequestPayloadSchema.extend({
      type: z.literal("checkout.github.get_check_details.request"),
    });
@@ -300,7 +335,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
  
  export const CheckoutPrStatusRequestSchema = z.object({
    type: z.literal("checkout_pr_status_request"),
-@@ -3802,9 +3849,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+@@ -3802,9 +3851,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeRequestSchema,
    CheckoutCommitsListRequestSchema,
    CheckoutWorktreesListRequestSchema,
@@ -315,7 +350,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    CheckoutPrStatusRequestSchema,
    PullRequestTimelineRequestSchema,
    CheckoutSwitchBranchRequestSchema,
-@@ -4123,6 +4175,8 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4123,6 +4177,8 @@ export const ServerInfoStatusPayloadSchema = z
          // gate and githubCheckDetails fallback after 2027-01-17 once the
          // supported daemon floor is >= v0.2.0.
          forgeCheckDetails: z.boolean().optional(),
@@ -324,7 +359,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and github_search fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
-@@ -4261,6 +4315,13 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4261,6 +4317,15 @@ export const ServerInfoStatusPayloadSchema = z
          commitsList: z.boolean().optional(),
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: z.boolean().optional(),
@@ -333,12 +368,14 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
 +        repositoryGraphCommitDetails: z.boolean().optional(),
 +        repositoryGraphRefActions: z.boolean().optional(),
 +        repositoryGraphCheckout: z.boolean().optional(),
++        repositoryGraphCheckoutWarning: z.boolean().optional(),
 +        // COMPAT(repositoryGraphTagActions): added in v0.7.3, remove after 2027-03-04.
 +        repositoryGraphTagActions: z.boolean().optional(),
++        repositoryGraphSafeDelete: z.boolean().optional(),
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: z.boolean().optional(),
          // COMPAT(hopliteProvider): added after v0.11.2, remove after 2027-04-15 once host floor includes the bundled adapter.
-@@ -4565,8 +4626,10 @@ const WorkspaceGitRuntimePayloadSchema = z
+@@ -4565,8 +4630,10 @@ const WorkspaceGitRuntimePayloadSchema = z
        })
        .nullable()
        .optional(),
@@ -349,7 +386,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    })
    .optional()
    .nullable();
-@@ -5989,8 +6052,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
+@@ -5989,8 +6056,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.null(),
    baseRef: z.null(),
    aheadBehind: z.null(),
@@ -360,7 +397,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    hasRemote: z.boolean(),
    remoteUrl: z.null(),
  });
-@@ -6004,8 +6069,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6004,8 +6073,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string().nullable(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -371,7 +408,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6019,8 +6086,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6019,8 +6090,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -382,7 +419,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6467,6 +6536,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
+@@ -6467,6 +6540,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
      requestId: z.string(),
    }),
  });
@@ -401,7 +438,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
  
  export const CheckoutPrStatusResponseSchema = z.object({
    type: z.literal("checkout_pr_status_response"),
-@@ -8053,9 +8134,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+@@ -8053,9 +8138,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeResponseSchema,
    CheckoutCommitsListResponseSchema,
    CheckoutWorktreesListResponseSchema,
@@ -416,7 +453,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
    CheckoutPrStatusResponseSchema,
    PullRequestTimelineResponseSchema,
    CheckoutSwitchBranchResponseSchema,
-@@ -8472,6 +8558,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
+@@ -8472,6 +8562,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
  export type CheckoutWorktree = z.infer<typeof CheckoutWorktreeSchema>;
  export type CheckoutWorktreesListRequest = z.infer<typeof CheckoutWorktreesListRequestSchema>;
  export type CheckoutWorktreesListResponse = z.infer<typeof CheckoutWorktreesListResponseSchema>;
@@ -447,7 +484,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
  export type CheckoutCommitFileDiffRequest = z.infer<typeof CheckoutCommitFileDiffRequestSchema>;
  export type CheckoutCommitFileDiffResponse = z.infer<typeof CheckoutCommitFileDiffResponseSchema>;
  export type ParsedDiffFile = z.infer<typeof ParsedDiffFileSchema>;
-@@ -8498,6 +8608,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
+@@ -8498,6 +8612,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
  export type CheckoutGithubGetCheckDetailsRequest = z.infer<
    typeof CheckoutGithubGetCheckDetailsRequestSchema
  >;
@@ -457,7 +494,7 @@ index 248bf10e509d289bb28be657fef58ea2f82bbf2e..a22bb004bc80edac3eb5837039026dff
  export type CheckoutCheckDetails = z.infer<typeof CheckoutCheckDetailsSchema>;
  export type CheckoutGithubCheckDetails = z.infer<typeof CheckoutGithubCheckDetailsSchema>;
  export type CheckoutPipeline = z.infer<typeof CheckoutPipelineSchema>;
-@@ -8509,6 +8622,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
+@@ -8509,6 +8626,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
  export type CheckoutGithubGetCheckDetailsResponse = z.infer<
    typeof CheckoutGithubGetCheckDetailsResponseSchema
  >;
@@ -2781,7 +2818,7 @@ index a11fa2cfd254a33ddf65f0df6a221ff432027c8c..e874f8890472a07932e20d867b9812cf
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index 1e9e46ad3f2824b20843132cc2fb19eca72e24f0..900a30c6d8a03d38dd492701293a0ddc07ae57be 100644
+index 1e9e46ad3f2824b20843132cc2fb19eca72e24f0..8fa3d9cfd0a295306d361c02500329f4ce900545 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
 @@ -26,6 +26,7 @@ import { CreationService } from "./creation/index.js";
@@ -2844,7 +2881,7 @@ index 1e9e46ad3f2824b20843132cc2fb19eca72e24f0..900a30c6d8a03d38dd492701293a0ddc
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2316,6 +2330,12 @@ export class VoiceAssistantWebSocketServer {
+@@ -2316,6 +2330,14 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
@@ -2853,7 +2890,9 @@ index 1e9e46ad3f2824b20843132cc2fb19eca72e24f0..900a30c6d8a03d38dd492701293a0ddc
 +        repositoryGraphCommitDetails: true,
 +        repositoryGraphRefActions: true,
 +        repositoryGraphTagActions: true,
++        repositoryGraphSafeDelete: true,
 +        repositoryGraphCheckout: true,
++        repositoryGraphCheckoutWarning: true,
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: true,
          hopliteProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hoplite"),
@@ -5509,10 +5548,10 @@ index c711e0207bb12c2472fffc856ff1807fa383cdd2..75630b405d97c077325de6313a32eb9a
      await runGitCommand(["merge", bestBaseRef], { cwd, timeout: 120_000 });
 diff --git a/packages/client/src/fork/repository-graph.test.ts b/packages/client/src/fork/repository-graph.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5cded74654
+index 0000000000000000000000000000000000000000..8711c8545404c9b95f4277b42674817a0ab01d55
 --- /dev/null
 +++ b/packages/client/src/fork/repository-graph.test.ts
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,125 @@
 +import { expect, test, vi } from "vitest";
 +import { DaemonClient, type DaemonTransport } from "../daemon-client.js";
 +import { checkoutRepositoryGraph } from "./repository-graph.js";
@@ -5529,6 +5568,18 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +      }),
 +    ),
 +  ).rejects.toBeInstanceOf(Error);
++});
++
++test("accepts successful checkout responses from hosts without warnings", async () => {
++  await expect(
++    checkoutRepositoryGraph(
++      { cwd: "/tmp/project", target: { kind: "branch", name: "main" } },
++      async ({ message }) => {
++        expect(message).not.toHaveProperty("includeWarning");
++        return { cwd: "/tmp/project", requestId: "legacy", success: true, error: null };
++      },
++    ),
++  ).resolves.toEqual({});
 +});
 +
 +test("routes out-of-order checkout responses to the correct concurrent request", async () => {
@@ -5571,7 +5622,7 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +            serverId: "srv_graph_test",
 +            hostname: null,
 +            version: null,
-+            features: { ownedSubscriptions: true },
++            features: { ownedSubscriptions: true, repositoryGraphCheckoutWarning: true },
 +          },
 +        },
 +      }),
@@ -5590,6 +5641,8 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +    });
 +    const results = Promise.allSettled([detached, attached]);
 +    const [detachRequest, attachRequest] = sent.map((data) => JSON.parse(data).message);
++    expect(detachRequest.includeWarning).toBe(true);
++    expect(attachRequest.includeWarning).toBe(true);
 +    for (const [request, success] of [
 +      [attachRequest, false],
 +      [detachRequest, true],
@@ -5602,6 +5655,7 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +            payload: {
 +              cwd: "/tmp/project",
 +              success,
++              ...(success ? { warning: "post-checkout hook failed" } : {}),
 +              error: success
 +                ? null
 +                : { code: "UNKNOWN", message: "Branch is checked out elsewhere" },
@@ -5613,7 +5667,7 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +      );
 +    }
 +    expect(await results).toEqual([
-+      { status: "fulfilled", value: undefined },
++      { status: "fulfilled", value: { warning: "post-checkout hook failed" } },
 +      {
 +        status: "rejected",
 +        reason: new Error("Branch is checked out elsewhere"),
@@ -5625,10 +5679,10 @@ index 0000000000000000000000000000000000000000..b5478465b955091bf18656af3b5eed5c
 +});
 diff --git a/packages/client/src/fork/repository-graph.ts b/packages/client/src/fork/repository-graph.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e5f7b7810537ffdac4df6de68667ee78c161a0d
+index 0000000000000000000000000000000000000000..b3e5ff3e05b62a08c16f37578d6a3f78040691f8
 --- /dev/null
 +++ b/packages/client/src/fork/repository-graph.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,47 @@
 +import type {
 +  RepositoryGraphCheckoutTarget,
 +  SessionInboundMessage,
@@ -5657,12 +5711,14 @@ index 0000000000000000000000000000000000000000..6e5f7b7810537ffdac4df6de68667ee7
 +export async function checkoutRepositoryGraph(
 +  input: RepositoryGraphCheckoutInput,
 +  sendRequest: SendCheckoutRequest,
-+): Promise<void> {
++  includeWarning = false,
++): Promise<{ warning?: string }> {
 +  const payload = await sendRequest({
 +    message: {
 +      type: "checkout.repository_graph.checkout.request",
 +      cwd: input.cwd,
 +      target: input.target,
++      ...(includeWarning ? { includeWarning: true } : {}),
 +    },
 +    timeout: 60000,
 +  });
@@ -5672,6 +5728,7 @@ index 0000000000000000000000000000000000000000..6e5f7b7810537ffdac4df6de68667ee7
 +  if (!payload.success) {
 +    throw new Error("Repository graph checkout failed");
 +  }
++  return payload.warning === undefined ? {} : { warning: payload.warning };
 +}
 diff --git a/packages/protocol/src/fork/forges/self-hosted.test.ts b/packages/protocol/src/fork/forges/self-hosted.test.ts
 new file mode 100644
@@ -5734,10 +5791,10 @@ index 0000000000000000000000000000000000000000..1c5750c06a72bba847650bfb77835a3e
 +}
 diff --git a/packages/protocol/src/fork/repository-graph/messages.test.ts b/packages/protocol/src/fork/repository-graph/messages.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..afacab838b8ebc698fc53876e15ab857f14ec672
+index 0000000000000000000000000000000000000000..afeb8fabdb9a2b63e8da3f7bdf582ebe561e3307
 --- /dev/null
 +++ b/packages/protocol/src/fork/repository-graph/messages.test.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,211 @@
 +import { describe, expect, test } from "vitest";
 +import {
 +  CheckoutRepositoryGraphGetHistoryRequestSchema,
@@ -5750,6 +5807,29 @@ index 0000000000000000000000000000000000000000..afacab838b8ebc698fc53876e15ab857
 +  SessionInboundMessageSchema,
 +  SessionOutboundMessageSchema,
 +} from "../../messages.js";
++
++test("accepts legacy and warning-aware checkout messages", () => {
++  const request = {
++    type: "checkout.repository_graph.checkout.request",
++    cwd: "/repo",
++    target: { kind: "branch", name: "main" },
++    requestId: "checkout",
++  };
++  const response = {
++    type: "checkout.repository_graph.checkout.response",
++    payload: { cwd: "/repo", success: true, error: null, requestId: "checkout" },
++  };
++  const warningRequest = { ...request, includeWarning: true };
++  const warningResponse = {
++    ...response,
++    payload: { ...response.payload, warning: "post-checkout hook failed" },
++  };
++
++  expect(SessionInboundMessageSchema.parse(request)).toEqual(request);
++  expect(SessionInboundMessageSchema.parse(warningRequest)).toEqual(warningRequest);
++  expect(SessionOutboundMessageSchema.parse(response)).toEqual(response);
++  expect(SessionOutboundMessageSchema.parse(warningResponse)).toEqual(warningResponse);
++});
 +
 +describe("checkout.repository_graph.get_history schemas", () => {
 +  const request = {
@@ -5815,6 +5895,16 @@ index 0000000000000000000000000000000000000000..afacab838b8ebc698fc53876e15ab857
 +      }).features,
 +    ).toEqual({ repositoryGraphTagActions: true });
 +  });
++
++  test("keeps safe ref deletion capability optional", () => {
++    expect(
++      ServerInfoStatusPayloadSchema.parse({
++        status: "server_info",
++        serverId: "srv_test",
++        features: { repositoryGraphSafeDelete: true },
++      }).features,
++    ).toEqual({ repositoryGraphSafeDelete: true });
++  });
 +});
 +
 +test("accepts repository graph ref mutation messages", () => {
@@ -5845,6 +5935,25 @@ index 0000000000000000000000000000000000000000..afacab838b8ebc698fc53876e15ab857
 +  expect(SessionInboundMessageSchema.parse(request)).toEqual(request);
 +  expect(CheckoutRepositoryGraphMutateRefResponseSchema.parse(response)).toEqual(response);
 +  expect(SessionOutboundMessageSchema.parse(response)).toEqual(response);
++  const confirmed = { ...request, remoteDeleteTarget: { remote: "team", ref: "refs/heads/demo" } };
++  expect(SessionInboundMessageSchema.parse(confirmed)).toEqual(confirmed);
++  const trackingOnly = {
++    ...request,
++    refKind: "remote",
++    deleteOnRemote: false,
++    remoteDeleteTarget: null,
++  };
++  expect(SessionInboundMessageSchema.parse(trackingOnly)).toEqual(trackingOnly);
++  const partial = {
++    ...response,
++    payload: {
++      ...response.payload,
++      success: false,
++      error: { code: "UNKNOWN", message: "Remote deleted; local branch still exists" },
++      refreshRequired: true,
++    },
++  };
++  expect(SessionOutboundMessageSchema.parse(partial)).toEqual(partial);
 +});
 +
 +test("accepts repository graph tag creation messages", () => {
@@ -5899,10 +6008,10 @@ index 0000000000000000000000000000000000000000..afacab838b8ebc698fc53876e15ab857
 +});
 diff --git a/packages/protocol/src/fork/repository-graph/messages.ts b/packages/protocol/src/fork/repository-graph/messages.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a2719a77538
+index 0000000000000000000000000000000000000000..7c9436b3ad111c09d22b419d83babbb914b740db
 --- /dev/null
 +++ b/packages/protocol/src/fork/repository-graph/messages.ts
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,155 @@
 +import { z } from "zod";
 +
 +const CheckoutErrorSchema = z.object({
@@ -5915,6 +6024,11 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +  additions: z.number(),
 +  deletions: z.number(),
 +  status: z.enum(["added", "modified", "deleted", "renamed"]).optional(),
++});
++
++const RepositoryGraphRemoteDeleteTargetSchema = z.object({
++  remote: z.string(),
++  ref: z.string(),
 +});
 +
 +const RepositoryGraphCommitSchema = z.object({
@@ -5930,6 +6044,7 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +      kind: z.enum(["head", "remote", "tag"]),
 +      current: z.boolean(),
 +      upstream: z.string().nullable().optional(),
++      remoteDeleteTarget: RepositoryGraphRemoteDeleteTargetSchema.optional(),
 +    }),
 +  ),
 +});
@@ -5963,6 +6078,7 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +  type: z.literal("checkout.repository_graph.checkout.request"),
 +  cwd: z.string(),
 +  target: RepositoryGraphCheckoutTargetSchema,
++  includeWarning: z.boolean().optional(),
 +  requestId: z.string(),
 +});
 +
@@ -5972,6 +6088,7 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +    cwd: z.string(),
 +    success: z.boolean(),
 +    error: CheckoutErrorSchema.nullable(),
++    warning: z.string().optional(),
 +    requestId: z.string(),
 +  }),
 +});
@@ -6000,6 +6117,8 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +  targetSha: z.string().optional(),
 +  force: z.boolean().optional(),
 +  deleteOnRemote: z.boolean().optional(),
++  // Explicit null distinguishes a confirmed local-only tracking delete from a legacy request.
++  remoteDeleteTarget: RepositoryGraphRemoteDeleteTargetSchema.nullable().optional(),
 +  pushToRemote: z.boolean().optional(),
 +  requestId: z.string(),
 +});
@@ -6036,6 +6155,7 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +    name: z.string(),
 +    success: z.boolean(),
 +    error: CheckoutErrorSchema.nullable(),
++    refreshRequired: z.boolean().optional(),
 +    requestId: z.string(),
 +  }),
 +});
@@ -6044,6 +6164,9 @@ index 0000000000000000000000000000000000000000..a452a89c698eb7bd5fdaef7499fd0a27
 +export type RepositoryGraphCommitDetails = z.infer<typeof RepositoryGraphCommitDetailsSchema>;
 +export type RepositoryGraphCheckout = z.infer<typeof RepositoryGraphCheckoutSchema>;
 +export type RepositoryGraphCheckoutTarget = z.infer<typeof RepositoryGraphCheckoutTargetSchema>;
++export type RepositoryGraphRemoteDeleteTarget = z.infer<
++  typeof RepositoryGraphRemoteDeleteTargetSchema
++>;
 diff --git a/packages/server/src/server/fork/daemon-version.test.ts b/packages/server/src/server/fork/daemon-version.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4df3b3166c18dc8132bfaa8efa869c5654cb5f4a
@@ -6452,10 +6575,10 @@ index 0000000000000000000000000000000000000000..fb93ecfb4d9b98c449bd86e620a81f73
 +}
 diff --git a/packages/server/src/server/fork/repository-graph/git.test.ts b/packages/server/src/server/fork/repository-graph/git.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1fa045d5a6
+index 0000000000000000000000000000000000000000..a4acd36bfaa45ab802f4fe2810b50a70de6083b5
 --- /dev/null
 +++ b/packages/server/src/server/fork/repository-graph/git.test.ts
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,1022 @@
 +import { execFileSync } from "child_process";
 +import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 +import { tmpdir } from "os";
@@ -6520,7 +6643,7 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +  return git(["rev-parse", "HEAD"], repoDir);
 +}
 +
-+function initRepo(): string {
++function initRepo({ empty = false } = {}): string {
 +  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "repository-graph-test-")));
 +  tempDirs.push(root);
 +  const repoDir = join(root, "repo");
@@ -6529,8 +6652,21 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +  git(["config", "core.autocrlf", "false"], repoDir);
 +  git(["config", "user.email", "test@test.com"], repoDir);
 +  git(["config", "user.name", "Test User"], repoDir);
-+  commitFile(repoDir, "README.md", "base\n", "Initial commit");
++  if (!empty) commitFile(repoDir, "README.md", "base\n", "Initial commit");
 +  return repoDir;
++}
++
++const POST_CHECKOUT_WARNING = "post-checkout hook test warning";
++
++function installFailingPostCheckoutHook(cwd: string): void {
++  const hooks = join(cwd, ".git", "graph-test-hooks");
++  mkdirSync(hooks);
++  git(["config", "core.hooksPath", hooks], cwd);
++  writeFileSync(
++    join(hooks, "post-checkout"),
++    `#!/bin/sh\nprintf '%s\\n' '${POST_CHECKOUT_WARNING}' >&2\nexit 7\n`,
++    { mode: 0o755 },
++  );
 +}
 +
 +describe("checkoutRepositoryGraph", () => {
@@ -6555,6 +6691,34 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +    expect(git(["symbolic-ref", "--short", "HEAD"], cwd)).toBe(branch);
 +    expect(git(["rev-parse", "HEAD"], cwd)).toBe(tipSha);
 +    expect(readFileSync(join(cwd, "README.md"), "utf8")).toBe("tip\n");
++  });
++
++  it("recognizes detach and attach at the same commit, but not an unchanged HEAD", async () => {
++    const cwd = initRepo();
++    const sha = git(["rev-parse", "HEAD"], cwd);
++    installFailingPostCheckoutHook(cwd);
++    const commit = { kind: "commit", sha } as const;
++    const branch = { kind: "branch", name: "main" } as const;
++
++    await expect(checkoutRepositoryGraph({ cwd, target: commit })).resolves.toContain(
++      POST_CHECKOUT_WARNING,
++    );
++    expect((await getRepositoryGraphHistory({ cwd })).checkout).toMatchObject({
++      headSha: sha,
++      currentBranch: null,
++    });
++    await expect(checkoutRepositoryGraph({ cwd, target: commit })).rejects.toThrow(
++      POST_CHECKOUT_WARNING,
++    );
++
++    await expect(checkoutRepositoryGraph({ cwd, target: branch })).resolves.toContain(
++      POST_CHECKOUT_WARNING,
++    );
++    expect(git(["symbolic-ref", "--short", "HEAD"], cwd)).toBe("main");
++    expect(git(["rev-parse", "HEAD"], cwd)).toBe(sha);
++    await expect(checkoutRepositoryGraph({ cwd, target: branch })).rejects.toThrow(
++      POST_CHECKOUT_WARNING,
++    );
 +  });
 +
 +  it("preserves HEAD and dirty files when checkout would overwrite changes", async () => {
@@ -6600,6 +6764,51 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +});
 +
 +describe("RepositoryGraphForkSessionHandler.handleCheckout", () => {
++  it.each([true, false])(
++    "refreshes a completed checkout despite a failing hook (warning opt-in: %s)",
++    async (includeWarning) => {
++      const cwd = initRepo();
++      const baseSha = git(["rev-parse", "HEAD"], cwd);
++      git(["branch", "older", baseSha], cwd);
++      commitFile(cwd, "README.md", "tip\n", "Tip");
++      installFailingPostCheckoutHook(cwd);
++      const responses: SessionOutboundMessage[] = [];
++      const refreshed: string[] = [];
++      const handler = new RepositoryGraphForkSessionHandler(
++        (message) => responses.push(message),
++        async (path) => {
++          expect(git(["rev-parse", "HEAD"], path)).toBe(baseSha);
++          expect(readFileSync(join(path, "README.md"), "utf8")).toBe("base\n");
++          refreshed.push(path);
++        },
++        () => {},
++      );
++
++      await handler.handleCheckout({
++        type: "checkout.repository_graph.checkout.request",
++        cwd,
++        target: { kind: "branch", name: "older" },
++        ...(includeWarning ? { includeWarning: true } : {}),
++        requestId: "checkout-warning",
++      });
++
++      expect(git(["symbolic-ref", "--short", "HEAD"], cwd)).toBe("older");
++      expect(refreshed).toEqual([cwd]);
++      expect(responses).toEqual([
++        {
++          type: "checkout.repository_graph.checkout.response",
++          payload: {
++            cwd,
++            success: true,
++            error: null,
++            ...(includeWarning ? { warning: expect.stringContaining(POST_CHECKOUT_WARNING) } : {}),
++            requestId: "checkout-warning",
++          },
++        },
++      ]);
++    },
++  );
++
 +  it("correlates detach and reattach responses and refreshes successful mutations", async () => {
 +    const cwd = initRepo();
 +    const sha = git(["rev-parse", "HEAD"], cwd);
@@ -6728,6 +6937,39 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +});
 +
 +describe("getRepositoryGraphHistory", () => {
++  it("returns an empty graph with the unborn branch in a new repository", async () => {
++    const cwd = initRepo({ empty: true });
++
++    await expect(getRepositoryGraphHistory({ cwd })).resolves.toEqual({
++      commits: [],
++      hasMore: false,
++      checkout: { headSha: null, currentBranch: "main", localBranches: [] },
++    });
++  });
++
++  it("keeps other refs visible when the current branch is unborn", async () => {
++    const cwd = initRepo();
++    const sha = git(["rev-parse", "HEAD"], cwd);
++    git(["tag", "v1", sha], cwd);
++    git(["switch", "--orphan", "next"], cwd);
++
++    const result = await getRepositoryGraphHistory({ cwd });
++
++    expect(result.checkout).toEqual({
++      headSha: null,
++      currentBranch: "next",
++      localBranches: ["main"],
++    });
++    expect(result.hasMore).toBe(false);
++    expect(result.commits.map((commit) => commit.sha)).toEqual([sha]);
++    expect(result.commits[0]?.refs).toEqual(
++      expect.arrayContaining([
++        { name: "main", kind: "head", current: false },
++        { name: "v1", kind: "tag", current: false },
++      ]),
++    );
++  });
++
 +  it("returns topo-ordered commits and associates branches and tags", async () => {
 +    const repoDir = initRepo();
 +    git(["checkout", "-b", "feature"], repoDir);
@@ -6910,34 +7152,231 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +    expect(() => git(["rev-parse", "--verify", "refs/tags/v1"], repoDir)).toThrow();
 +  });
 +
-+  it("deletes a local branch and its configured upstream", async () => {
++  it("deletes the configured upstream, not the local name, tracking name or matching tag", async () => {
 +    const repoDir = initRepo();
-+    const remoteDir = join(tempDirs[0] ?? "", "remote.git");
++    const remoteDir = join(repoDir, "../remote.git");
 +    git(["init", "--bare", remoteDir], repoDir);
-+    git(["remote", "add", "origin", remoteDir], repoDir);
-+    git(["checkout", "-b", "feature/remote"], repoDir);
-+    git(["push", "-u", "origin", "feature/remote"], repoDir);
++    git(["remote", "add", "team", remoteDir], repoDir);
++    git(["config", "remote.team.fetch", "+refs/heads/release/*:refs/remotes/cache/*"], repoDir);
++    git(["checkout", "-b", "local-release"], repoDir);
++    const release = commitFile(repoDir, "release.txt", "release\n", "Release");
++    git(["tag", "release/v2"], repoDir);
++    git(
++      [
++        "push",
++        "team",
++        "HEAD:refs/heads/release/v2",
++        "HEAD:refs/heads/local-release",
++        "refs/tags/release/v2",
++      ],
++      repoDir,
++    );
++    git(["fetch", "team"], repoDir);
++    git(["config", "branch.local-release.remote", "team"], repoDir);
++    git(["config", "branch.local-release.merge", "refs/heads/release/v2"], repoDir);
 +    git(["checkout", "main"], repoDir);
-+    const history = await getRepositoryGraphHistory({ cwd: repoDir, limit: 20 });
-+    expect(history.commits[0]?.refs).toContainEqual({
-+      name: "feature/remote",
++    const target = { remote: "team", ref: "refs/heads/release/v2" };
++    const history = await getRepositoryGraphHistory({ cwd: repoDir });
++    expect(history.commits.find((commit) => commit.sha === release)?.refs).toContainEqual({
++      name: "local-release",
 +      kind: "head",
 +      current: false,
-+      upstream: "origin/feature/remote",
++      upstream: "cache/v2",
++      remoteDeleteTarget: target,
++    });
++
++    git(["config", "branch.local-release.merge", "refs/heads/local-release"], repoDir);
++    const request = {
++      cwd: repoDir,
++      action: "delete",
++      refKind: "head",
++      name: "local-release",
++      deleteOnRemote: true,
++      remoteDeleteTarget: target,
++    } as const;
++    await expect(mutateRepositoryGraphRef(request)).rejects.toThrow("target changed");
++    expect(git(["rev-parse", "refs/heads/release/v2"], remoteDir)).toBe(release);
++    expect(git(["rev-parse", "refs/heads/local-release"], repoDir)).toBe(release);
++
++    git(["config", "branch.local-release.merge", target.ref], repoDir);
++    await mutateRepositoryGraphRef(request);
++    expect(() => git(["show-ref", "--verify", "refs/heads/local-release"], repoDir)).toThrow();
++    expect(() => git(["show-ref", "--verify", target.ref], remoteDir)).toThrow();
++    expect(git(["rev-parse", "refs/heads/local-release"], remoteDir)).toBe(release);
++    expect(git(["rev-parse", "refs/tags/release/v2"], remoteDir)).toBe(release);
++  });
++
++  it("defaults to local deletion for branches and remote-tracking refs", async () => {
++    const repoDir = initRepo();
++    const remoteDir = join(repoDir, "../remote.git");
++    git(["init", "--bare", remoteDir], repoDir);
++    git(["remote", "add", "origin", remoteDir], repoDir);
++    git(["branch", "topic"], repoDir);
++    git(["push", "origin", "refs/heads/topic"], repoDir);
++    const history = await getRepositoryGraphHistory({ cwd: repoDir });
++    expect(history.commits[0]?.refs).toContainEqual({
++      name: "topic",
++      kind: "head",
++      current: false,
++      remoteDeleteTarget: { remote: "origin", ref: "refs/heads/topic" },
 +    });
 +
 +    await mutateRepositoryGraphRef({
 +      cwd: repoDir,
 +      action: "delete",
 +      refKind: "head",
-+      name: "feature/remote",
++      name: "topic",
++    });
++    expect(() => git(["show-ref", "--verify", "refs/heads/topic"], repoDir)).toThrow();
++    expect(git(["show-ref", "--verify", "refs/heads/topic"], remoteDir)).not.toBe("");
++
++    const replies: SessionOutboundMessage[] = [];
++    const handler = new RepositoryGraphForkSessionHandler(
++      (message) => replies.push(message),
++      async () => {},
++      () => {},
++    );
++    const request = {
++      type: "checkout.repository_graph.mutate_ref.request",
++      requestId: "delete-tracking",
++      cwd: repoDir,
++      action: "delete",
++      refKind: "remote",
++      name: "origin/topic",
++      deleteOnRemote: false,
++    } as const;
++    await handler.handleMutateRef(request);
++    expect(replies[0]).toMatchObject({ payload: { success: false } });
++    expect(git(["show-ref", "--verify", "refs/remotes/origin/topic"], repoDir)).not.toBe("");
++    await handler.handleMutateRef({ ...request, remoteDeleteTarget: null });
++    expect(replies[1]).toMatchObject({ payload: { success: true } });
++    expect(() => git(["show-ref", "--verify", "refs/remotes/origin/topic"], repoDir)).toThrow();
++    expect(git(["show-ref", "--verify", "refs/heads/topic"], remoteDir)).not.toBe("");
++  });
++
++  it("offers remote tracking deletion only when the fetch refspec maps it uniquely", async () => {
++    const repoDir = initRepo();
++    const remoteDir = join(repoDir, "../remote.git");
++    git(["init", "--bare", remoteDir], repoDir);
++    git(["remote", "add", "team", remoteDir], repoDir);
++    git(["config", "remote.team.fetch", "+refs/heads/releases/*:refs/remotes/cache/*"], repoDir);
++    git(["push", "team", "HEAD:refs/heads/releases/old", "HEAD:refs/heads/old"], repoDir);
++    git(["fetch", "team"], repoDir);
++    const request = {
++      cwd: repoDir,
++      action: "delete",
++      refKind: "remote",
++      name: "cache/old",
 +      deleteOnRemote: true,
++      remoteDeleteTarget: { remote: "team", ref: "refs/heads/releases/old" },
++    } as const;
++    const readTrackingRef = async () =>
++      (await getRepositoryGraphHistory({ cwd: repoDir })).commits[0]?.refs.find(
++        (ref) => ref.kind === "remote" && ref.name === request.name,
++      );
++    expect(await readTrackingRef()).toMatchObject({
++      remoteDeleteTarget: request.remoteDeleteTarget,
 +    });
 +
-+    expect(git(["branch", "--format=%(refname:short)"], repoDir).split("\n")).not.toContain(
-+      "feature/remote",
++    git(
++      ["config", "--add", "remote.team.fetch", "+refs/heads/old:refs/remotes/cache/old"],
++      repoDir,
 +    );
-+    expect(git(["ls-remote", "--heads", "origin", "feature/remote"], repoDir)).toBe("");
++    expect(await readTrackingRef()).not.toHaveProperty("remoteDeleteTarget");
++    await expect(mutateRepositoryGraphRef(request)).rejects.toThrow("target changed");
++    expect(git(["show-ref", "--verify", request.remoteDeleteTarget.ref], remoteDir)).not.toBe("");
++
++    git(["config", "--add", "remote.team.fetch", "^refs/heads/old"], repoDir);
++    expect(await readTrackingRef()).toMatchObject({
++      remoteDeleteTarget: request.remoteDeleteTarget,
++    });
++    await mutateRepositoryGraphRef(request);
++    expect(() => git(["show-ref", "--verify", "refs/remotes/cache/old"], repoDir)).toThrow();
++    expect(() =>
++      git(["show-ref", "--verify", request.remoteDeleteTarget.ref], remoteDir),
++    ).toThrow();
++    expect(git(["show-ref", "--verify", "refs/heads/old"], remoteDir)).not.toBe("");
++  });
++
++  it("leaves the local branch alone when the remote rejects deletion", async () => {
++    const repoDir = initRepo();
++    const remoteDir = join(repoDir, "../remote.git");
++    git(["init", "--bare", remoteDir], repoDir);
++    git(["config", "receive.denyDeletes", "true"], remoteDir);
++    git(["remote", "add", "origin", remoteDir], repoDir);
++    git(["branch", "topic"], repoDir);
++    git(["push", "-u", "origin", "refs/heads/topic"], repoDir);
++
++    await expect(
++      mutateRepositoryGraphRef({
++        cwd: repoDir,
++        action: "delete",
++        refKind: "head",
++        name: "topic",
++        deleteOnRemote: true,
++        remoteDeleteTarget: { remote: "origin", ref: "refs/heads/topic" },
++      }),
++    ).rejects.toThrow(
++      /Could not delete refs\/heads\/topic on origin.*Local deletion was not attempted/,
++    );
++    expect(git(["show-ref", "--verify", "refs/heads/topic"], repoDir)).not.toBe("");
++    expect(git(["config", "branch.topic.merge"], repoDir)).toBe("refs/heads/topic");
++    expect(git(["show-ref", "--verify", "refs/heads/topic"], remoteDir)).not.toBe("");
++  });
++
++  it.each(["checked out", "rebasing"] as const)(
++    "does not delete the remote when the branch is %s in a linked worktree",
++    async (state) => {
++      const repoDir = initRepo();
++      const remoteDir = join(repoDir, "../remote.git");
++      const linked = join(repoDir, "../linked");
++      git(["init", "--bare", remoteDir], repoDir);
++      git(["remote", "add", "origin", remoteDir], repoDir);
++      git(["worktree", "add", "-b", "topic", linked], repoDir);
++      const topic = commitFile(linked, "README.md", "topic\n", "Topic change");
++      git(["push", "-u", "origin", "refs/heads/topic"], linked);
++      if (state === "rebasing") {
++        commitFile(repoDir, "README.md", "main\n", "Conflicting main change");
++        expect(() => git(["rebase", "main"], linked)).toThrow();
++        expect(git(["rev-parse", "HEAD"], linked)).toBe(git(["rev-parse", "HEAD"], repoDir));
++      }
++      const input = {
++        cwd: repoDir,
++        action: "delete",
++        refKind: "head",
++        name: "topic",
++        force: true,
++        deleteOnRemote: true,
++        remoteDeleteTarget: { remote: "origin", ref: "refs/heads/topic" },
++      } as const;
++      await expect(mutateRepositoryGraphRef(input)).rejects.toThrow("Cannot delete branch topic");
++      expect(git(["rev-parse", "refs/heads/topic"], repoDir)).toBe(topic);
++      expect(git(["rev-parse", "refs/heads/topic"], remoteDir)).toBe(topic);
++    },
++  );
++
++  it("does not push when the branch is merged to HEAD but not to its configured upstream", async () => {
++    const repoDir = initRepo();
++    const remoteDir = join(repoDir, "../remote.git");
++    git(["init", "--bare", remoteDir], repoDir);
++    git(["remote", "add", "origin", remoteDir], repoDir);
++    const upstream = git(["rev-parse", "HEAD"], repoDir);
++    git(["push", "origin", "HEAD:refs/heads/upstream"], repoDir);
++    const topic = commitFile(repoDir, "topic.txt", "topic\n", "Topic change");
++    git(["branch", "--track", "topic", "origin/upstream"], repoDir);
++    git(["update-ref", "refs/heads/topic", topic], repoDir);
++    await expect(
++      mutateRepositoryGraphRef({
++        cwd: repoDir,
++        action: "delete",
++        refKind: "head",
++        name: "topic",
++        deleteOnRemote: true,
++        remoteDeleteTarget: { remote: "origin", ref: "refs/heads/upstream" },
++      }),
++    ).rejects.toThrow("not fully merged");
++    expect(git(["rev-parse", "refs/heads/topic"], repoDir)).toBe(topic);
++    expect(git(["rev-parse", "refs/heads/upstream"], remoteDir)).toBe(upstream);
 +  });
 +
 +  it("creates a tag on a commit without pushing when remote push is disabled", async () => {
@@ -6987,6 +7426,91 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +});
 +
 +describe("RepositoryGraphForkSessionHandler.handleMutateRef", () => {
++  it("refreshes and reports the actual remaining local ref when the remote deletion succeeded", async () => {
++    const repoDir = initRepo();
++    const remoteDir = join(repoDir, "../remote.git");
++    git(["init", "--bare", remoteDir], repoDir);
++    git(["remote", "add", "origin", remoteDir], repoDir);
++    git(["branch", "topic"], repoDir);
++    git(["push", "origin", "refs/heads/topic"], repoDir);
++    const lock = join(repoDir, ".git", "refs", "heads", "topic.lock").replaceAll("'", "'\\''");
++    writeFileSync(join(remoteDir, "hooks", "pre-receive"), `#!/bin/sh\n: > '${lock}'\n`, {
++      mode: 0o755,
++    });
++    const replies: SessionOutboundMessage[] = [];
++    let refreshCount = 0;
++    const handler = new RepositoryGraphForkSessionHandler(
++      (message) => replies.push(message),
++      async () => {
++        refreshCount++;
++      },
++      () => {},
++    );
++    await handler.handleMutateRef({
++      type: "checkout.repository_graph.mutate_ref.request",
++      cwd: repoDir,
++      action: "delete",
++      refKind: "head",
++      name: "topic",
++      deleteOnRemote: true,
++      remoteDeleteTarget: { remote: "origin", ref: "refs/heads/topic" },
++      requestId: "partial-delete",
++    });
++
++    expect(refreshCount).toBe(1);
++    expect(replies).toHaveLength(1);
++    expect(replies[0]).toMatchObject({
++      payload: {
++        success: false,
++        refreshRequired: true,
++        error: {
++          message: expect.stringContaining(
++            "Deleted refs/heads/topic on origin. Local ref refs/heads/topic still exists",
++          ),
++        },
++      },
++    });
++    expect(() => git(["show-ref", "--verify", "refs/heads/topic"], remoteDir)).toThrow();
++    expect(git(["show-ref", "--verify", "refs/heads/topic"], repoDir)).not.toBe("");
++  });
++
++  it.each(["head", "tag"] as const)(
++    "renames and deletes a Git-valid %s through the RPC",
++    async (refKind) => {
++      const cwd = initRepo();
++      const name = "工作分支";
++      const newName = "feature/c++";
++      const prefix = refKind === "tag" ? "refs/tags/" : "refs/heads/";
++      git([refKind === "tag" ? "tag" : "branch", name], cwd);
++      const responses: SessionOutboundMessage[] = [];
++      const handler = new RepositoryGraphForkSessionHandler(
++        (message) => responses.push(message),
++        async () => {},
++        () => {},
++      );
++      const input = { type: "checkout.repository_graph.mutate_ref.request", refKind, cwd } as const;
++      await handler.handleMutateRef({
++        ...input,
++        action: "rename",
++        name,
++        newName,
++        requestId: "rename",
++      });
++      expect(responses.at(-1)).toMatchObject({ payload: { success: true } });
++      expect(git(["rev-parse", `${prefix}${newName}`], cwd)).toBe(git(["rev-parse", "HEAD"], cwd));
++      await handler.handleMutateRef({
++        ...input,
++        action: "delete",
++        name: newName,
++        requestId: "delete",
++      });
++      expect(responses.at(-1)).toMatchObject({ payload: { success: true } });
++      expect(git(["for-each-ref", "--format=%(refname)", prefix], cwd).split("\n")).not.toContain(
++        `${prefix}${newName}`,
++      );
++    },
++  );
++
 +  it("reports a successful ref change once even when refresh fails", async () => {
 +    const repoDir = initRepo();
 +    git(["branch", "feature"], repoDir);
@@ -7079,15 +7603,18 @@ index 0000000000000000000000000000000000000000..506463040fad95f88523bbfe1daf0f1f
 +});
 diff --git a/packages/server/src/server/fork/repository-graph/git.ts b/packages/server/src/server/fork/repository-graph/git.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262542dea4b
+index 0000000000000000000000000000000000000000..7b67ea9846fda861716e6411506541baf77937d1
 --- /dev/null
 +++ b/packages/server/src/server/fork/repository-graph/git.ts
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,743 @@
++import { readdir, readFile, stat } from "node:fs/promises";
++import { join } from "node:path";
 +import type {
 +  RepositoryGraphCommit,
 +  RepositoryGraphCommitDetails,
 +  RepositoryGraphCheckout,
 +  RepositoryGraphCheckoutTarget,
++  RepositoryGraphRemoteDeleteTarget,
 +} from "@getpaseo/protocol/messages";
 +import { repositoryGraphGitPrimitives } from "../../../utils/checkout-git.js";
 +import { runGitCommand } from "../../../utils/run-git-command.js";
@@ -7104,13 +7631,156 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +  kind: "head" | "remote" | "tag";
 +  current: boolean;
 +  upstream?: string | null;
++  remoteDeleteTarget?: RepositoryGraphRemoteDeleteTarget;
 +}
 +
-+function parseRefs(stdout: string): Map<string, RepositoryGraphRef[]> {
++const HEADS = "refs/heads/";
++const REMOTES = "refs/remotes/";
++const TAGS = "refs/tags/";
++const REF_PREFIX = { head: HEADS, remote: REMOTES, tag: TAGS } as const;
++
++interface RemoteConfig {
++  urls: number;
++  pushUrls: number;
++  fetch: Array<{ source: string; destination: string }>;
++  exclude: string[];
++}
++
++interface UpstreamConfig {
++  remotes: string[];
++  merges: string[];
++}
++
++async function readDeleteConfig(cwd: string) {
++  const result = await runGitCommand(
++    [
++      "config",
++      "--null",
++      "--get-regexp",
++      "^(branch\\..*\\.(remote|merge)|remote\\..*\\.(url|pushurl|fetch))$",
++    ],
++    { cwd, envOverlay: READ_ONLY_GIT_ENV, acceptExitCodes: [0, 1] },
++  );
++  if (result.truncated) {
++    throw new Error("Repository graph exceeded the git configuration output limit");
++  }
++  const remotes = new Map<string, RemoteConfig>();
++  const upstreams = new Map<string, UpstreamConfig>();
++  for (const row of result.stdout.split(FIELD_SEPARATOR)) {
++    const separator = row.indexOf("\n");
++    if (separator < 0) continue;
++    const key = row.slice(0, separator);
++    const value = row.slice(separator + 1);
++    const remoteKey = /^remote\.(.*)\.(url|pushurl|fetch)$/.exec(key);
++    if (remoteKey) {
++      const [, name, field] = remoteKey;
++      const config = remotes.get(name) ?? { urls: 0, pushUrls: 0, fetch: [], exclude: [] };
++      if (field === "url") config.urls++;
++      else if (field === "pushurl") config.pushUrls++;
++      else if (value.startsWith("^")) config.exclude.push(value.slice(1));
++      else {
++        const [source, destination] = (value.startsWith("+") ? value.slice(1) : value).split(":");
++        if (source && destination) config.fetch.push({ source, destination });
++      }
++      remotes.set(name, config);
++      continue;
++    }
++    const branchKey = /^branch\.(.*)\.(remote|merge)$/.exec(key);
++    if (!branchKey) continue;
++    const [, name, field] = branchKey;
++    const config = upstreams.get(name) ?? { remotes: [], merges: [] };
++    (field === "remote" ? config.remotes : config.merges).push(value);
++    upstreams.set(name, config);
++  }
++  return { remotes, upstreams };
++}
++
++type DeleteConfig = Awaited<ReturnType<typeof readDeleteConfig>>;
++
++function matchRefspec(pattern: string, ref: string): string | null {
++  const star = pattern.indexOf("*");
++  if (star < 0) return pattern === ref ? "" : null;
++  const suffix = pattern.slice(star + 1);
++  return ref.length >= star + suffix.length &&
++    ref.startsWith(pattern.slice(0, star)) &&
++    ref.endsWith(suffix)
++    ? ref.slice(star, ref.length - suffix.length)
++    : null;
++}
++
++function expandRefspec(pattern: string, match: string): string {
++  return pattern.replace("*", () => match);
++}
++
++function* fetchSources(config: RemoteConfig, trackingRef: string) {
++  for (const { source, destination } of config.fetch) {
++    const match = matchRefspec(destination, trackingRef);
++    if (match === null) continue;
++    const ref = expandRefspec(source, match);
++    if (!config.exclude.some((pattern) => matchRefspec(pattern, ref) !== null)) yield ref;
++  }
++}
++
++function* fetchDestinations(config: RemoteConfig, remoteRef: string) {
++  // Conservatively include excluded matches too: push may still update a matching destination.
++  for (const { source, destination } of config.fetch) {
++    const match = matchRefspec(source, remoteRef);
++    if (match !== null) yield expandRefspec(destination, match);
++  }
++}
++
++function resolveRemoteDeleteTarget(
++  kind: RepositoryGraphRef["kind"],
++  name: string,
++  config: DeleteConfig,
++): RepositoryGraphRemoteDeleteTarget | undefined {
++  if (kind === "tag") return { remote: "origin", ref: `${TAGS}${name}` };
++  if (kind === "head") {
++    const upstream = config.upstreams.get(name);
++    if (!upstream?.merges.length) return { remote: "origin", ref: `${HEADS}${name}` };
++    if (upstream.remotes.length !== 1 || upstream.merges.length !== 1) return;
++    const [remote] = upstream.remotes;
++    const [ref] = upstream.merges;
++    return ref.startsWith(HEADS) ? { remote, ref } : undefined;
++  }
++
++  let target: RepositoryGraphRemoteDeleteTarget | undefined;
++  const trackingRef = `${REMOTES}${name}`;
++  for (const [remote, remoteConfig] of config.remotes) {
++    for (const ref of fetchSources(remoteConfig, trackingRef)) {
++      if (target) {
++        if (target.remote !== remote || target.ref !== ref) return;
++      } else {
++        target = { remote, ref };
++      }
++    }
++  }
++  return target?.ref.startsWith(HEADS) ? target : undefined;
++}
++
++function getRemoteDeleteTarget(
++  kind: RepositoryGraphRef["kind"],
++  name: string,
++  config: DeleteConfig,
++) {
++  const target = resolveRemoteDeleteTarget(kind, name, config);
++  if (!target) return;
++  const { remote, ref } = target;
++  const remoteConfig = config.remotes.get(remote);
++  if (!remoteConfig || remote === "." || (remoteConfig.pushUrls || remoteConfig.urls) !== 1) return;
++  // Git may also remove its local fetch destination after a successful push. Do not allow it
++  // to implicitly delete a local head, tag or other non-tracking ref through a custom mapping.
++  for (const destination of fetchDestinations(remoteConfig, ref)) {
++    if (!destination.startsWith(REMOTES)) return;
++  }
++  return target;
++}
++
++function parseRefs(stdout: string, deleteConfig: DeleteConfig): Map<string, RepositoryGraphRef[]> {
 +  const refsBySha = new Map<string, RepositoryGraphRef[]>();
 +  for (const line of stdout.split("\n")) {
-+    const [objectSha = "", peeledSha = "", fullName = "", head = "", upstream = ""] =
-+      line.split("\x00");
++    const [objectSha = "", peeledSha = "", fullName = "", head = "", upstream = "", symref = ""] =
++      line.split(FIELD_SEPARATOR);
 +    const sha = peeledSha || objectSha;
 +    let ref: RepositoryGraphRef | null = null;
 +    if (fullName.startsWith("refs/heads/")) {
@@ -7127,6 +7797,10 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +    }
 +    if (!sha || !ref) {
 +      continue;
++    }
++    if (!symref) {
++      const target = getRemoteDeleteTarget(ref.kind, ref.name, deleteConfig);
++      if (target) ref.remoteDeleteTarget = target;
 +    }
 +    refsBySha.set(sha, [...(refsBySha.get(sha) ?? []), ref]);
 +  }
@@ -7160,6 +7834,25 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +  return commits;
 +}
 +
++async function readHead(cwd: string): Promise<{ headSha: string | null; headRef: string | null }> {
++  const [commit, symbolicRef] = await Promise.all([
++    runGitCommand(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
++      cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++      acceptExitCodes: [0, 1],
++    }),
++    runGitCommand(["symbolic-ref", "--quiet", "HEAD"], {
++      cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++      acceptExitCodes: [0, 1],
++    }),
++  ]);
++  if (commit.truncated || symbolicRef.truncated) {
++    throw new Error("Repository graph exceeded the git output limit");
++  }
++  return { headSha: commit.stdout.trim() || null, headRef: symbolicRef.stdout.trim() || null };
++}
++
 +export async function getRepositoryGraphHistory({
 +  cwd,
 +  limit = DEFAULT_LIMIT,
@@ -7172,39 +7865,34 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +  checkout: RepositoryGraphCheckout;
 +}> {
 +  const boundedLimit = Math.max(1, Math.min(500, Math.trunc(limit)));
-+  const [headResult, branchResult, refsResult] = await Promise.all([
-+    runGitCommand(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
-+      cwd,
-+      envOverlay: READ_ONLY_GIT_ENV,
-+      acceptExitCodes: [0, 1],
-+    }),
-+    runGitCommand(["symbolic-ref", "--quiet", "HEAD"], {
-+      cwd,
-+      envOverlay: READ_ONLY_GIT_ENV,
-+      acceptExitCodes: [0, 1],
-+    }),
++  const [{ headSha, headRef }, refsResult, deleteConfig] = await Promise.all([
++    readHead(cwd),
 +    runGitCommand(
 +      [
 +        "for-each-ref",
-+        "--format=%(objectname)%00%(*objectname)%00%(refname)%00%(HEAD)%00%(upstream:short)",
++        "--format=%(objectname)%00%(*objectname)%00%(refname)%00%(HEAD)%00%(upstream:short)%00%(symref)",
 +        "refs/heads",
 +        "refs/remotes",
 +        "refs/tags",
 +      ],
 +      { cwd, envOverlay: READ_ONLY_GIT_ENV },
 +    ),
++    readDeleteConfig(cwd),
 +  ]);
-+  if (refsResult.truncated || headResult.truncated || branchResult.truncated) {
++  if (refsResult.truncated) {
 +    throw new Error("Repository graph exceeded the git output limit");
 +  }
 +  const checkout: RepositoryGraphCheckout = {
-+    headSha: headResult.stdout.trim() || null,
-+    currentBranch: branchResult.stdout.trim().replace(/^refs\/heads\//, "") || null,
++    headSha,
++    currentBranch: headRef?.replace(/^refs\/heads\//, "") ?? null,
 +    localBranches: refsResult.stdout.split("\n").flatMap((line) => {
 +      const name = line.split(FIELD_SEPARATOR)[2];
 +      return name?.startsWith("refs/heads/") ? [name.slice("refs/heads/".length)] : [];
 +    }),
 +  };
++  if (!headSha && !refsResult.stdout) {
++    return { commits: [], hasMore: false, checkout };
++  }
 +  const logResult = await runGitCommand(
 +    [
 +      "log",
@@ -7214,7 +7902,7 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +      "--branches",
 +      "--tags",
 +      "--remotes",
-+      "HEAD",
++      ...(headSha ? [headSha] : []),
 +      "--",
 +    ],
 +    { cwd, envOverlay: READ_ONLY_GIT_ENV },
@@ -7222,7 +7910,7 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +  if (logResult.truncated) {
 +    throw new Error("Repository graph exceeded the git output limit");
 +  }
-+  const commits = parseCommits(logResult.stdout, parseRefs(refsResult.stdout));
++  const commits = parseCommits(logResult.stdout, parseRefs(refsResult.stdout, deleteConfig));
 +  return {
 +    commits: commits.slice(0, boundedLimit),
 +    hasMore: commits.length > boundedLimit,
@@ -7236,42 +7924,329 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +}: {
 +  cwd: string;
 +  target: RepositoryGraphCheckoutTarget;
-+}): Promise<void> {
++}): Promise<string | undefined> {
++  let args: string[];
++  let detachedSha: string | null = null;
++  let branchRef: string | null = null;
 +  if (target.kind === "commit") {
 +    const resolved = await runGitCommand(
 +      ["rev-parse", "--verify", "--end-of-options", `${target.sha}^{commit}`],
 +      { cwd, envOverlay: READ_ONLY_GIT_ENV },
 +    );
-+    await runGitCommand(["switch", "--detach", resolved.stdout.trim()], { cwd });
-+    return;
++    detachedSha = resolved.stdout.trim();
++    args = ["switch", "--detach", detachedSha];
++  } else {
++    await runGitCommand(["check-ref-format", "--branch", target.name], { cwd });
++    branchRef = `refs/heads/${target.name}`;
++    await runGitCommand(["show-ref", "--verify", "--", branchRef], {
++      cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++    });
++    args = ["switch", "--no-guess", "--", target.name];
 +  }
-+  await runGitCommand(["check-ref-format", "--branch", target.name], { cwd });
-+  await runGitCommand(["show-ref", "--verify", "--", `refs/heads/${target.name}`], {
-+    cwd,
-+    envOverlay: READ_ONLY_GIT_ENV,
-+  });
-+  await runGitCommand(["switch", "--no-guess", "--", target.name], { cwd });
++
++  const before = await readHead(cwd);
++  try {
++    const result = await runGitCommand(args, { cwd });
++    if (result.truncated) throw new Error("Checkout exceeded the git output limit");
++  } catch (error) {
++    // Git propagates post-checkout hook failures after updating the worktree and HEAD.
++    // Check both the commit and the symbolic ref: attaching/detaching may keep the same SHA.
++    const after = await readHead(cwd).catch(() => null);
++    if (
++      after?.headSha &&
++      after.headRef === branchRef &&
++      (branchRef !== null || after.headSha === detachedSha) &&
++      (before.headSha !== after.headSha || before.headRef !== after.headRef)
++    ) {
++      return error instanceof Error ? error.message : String(error);
++    }
++    throw error;
++  }
 +}
 +
-+function parseRemoteBranch(name: string): { remote: string; branch: string } {
-+  const separator = name.indexOf("/");
-+  if (separator <= 0 || separator === name.length - 1) {
-+    throw new Error(`Invalid remote branch: ${name}`);
-+  }
-+  return { remote: name.slice(0, separator), branch: name.slice(separator + 1) };
++export class RepositoryGraphDeleteRefreshRequired extends Error {}
++
++function errorText(error: unknown): string {
++  return error instanceof Error ? error.message : String(error);
 +}
 +
-+async function getBranchUpstream(cwd: string, name: string): Promise<string | null> {
-+  const { stdout } = await runGitCommand(
-+    ["for-each-ref", "--format=%(upstream:short)", `refs/heads/${name}`],
++async function getExactLocalRef(cwd: string, ref: string) {
++  const result = await runGitCommand(
++    ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(upstream)%00%(symref)", ref],
 +    { cwd, envOverlay: READ_ONLY_GIT_ENV },
 +  );
-+  return stdout.trim() || null;
++  if (result.truncated) throw new Error("Repository graph exceeded the git output limit");
++  // for-each-ref also returns descendant names when the exact ref is gone.
++  const row = result.stdout.split("\n").find((line) => line.startsWith(`${ref}${FIELD_SEPARATOR}`));
++  if (!row) return null;
++  const [, oid, upstream, symref] = row.split(FIELD_SEPARATOR);
++  return { oid, upstream, symref };
 +}
 +
-+async function deleteRemoteBranch(cwd: string, name: string): Promise<void> {
-+  const { remote, branch } = parseRemoteBranch(name);
-+  await runGitCommand(["push", remote, "--delete", "--", branch], { cwd });
++function missingPath(error: unknown): boolean {
++  const { code } = error as NodeJS.ErrnoException;
++  return code === "ENOENT" || code === "ENOTDIR";
++}
++
++function stateFile(path: string): Promise<string | null> {
++  return readFile(path, "utf8").catch((error: unknown) => {
++    if (missingPath(error)) return null;
++    throw error;
++  });
++}
++
++function statePathExists(path: string): Promise<boolean> {
++  return stat(path).then(
++    () => true,
++    (error: unknown) => {
++      if (missingPath(error)) return false;
++      throw error;
++    },
++  );
++}
++
++async function stateNamesBranch(path: string, name: string): Promise<boolean> {
++  const branch = (await stateFile(path))?.replace(/\n+$/, "");
++  return branch === name || branch === `${HEADS}${name}`;
++}
++
++async function worktreeUsesBranch(gitDir: string, name: string): Promise<boolean> {
++  const ref = `${HEADS}${name}`;
++  const applyingRebase = await statePathExists(join(gitDir, "rebase-apply"));
++  if (applyingRebase) {
++    if (!(await statePathExists(join(gitDir, "rebase-apply", "applying")))) {
++      if (await stateNamesBranch(join(gitDir, "rebase-apply", "head-name"), name)) return true;
++    }
++  } else {
++    if (await stateNamesBranch(join(gitDir, "rebase-merge", "head-name"), name)) return true;
++  }
++  if (await statePathExists(join(gitDir, "BISECT_LOG"))) {
++    if (await stateNamesBranch(join(gitDir, "BISECT_START"), name)) return true;
++  }
++  const updates = await stateFile(join(gitDir, "rebase-merge", "update-refs"));
++  // Git stores one ref line followed by its before and after object IDs.
++  return updates?.split("\n").some((line, index) => index % 3 === 0 && line === ref) ?? false;
++}
++
++async function readBranchWorktrees(cwd: string, name: string): Promise<boolean> {
++  const ref = `${HEADS}${name}`;
++  const result = await runGitCommand(["worktree", "list", "--porcelain", "-z"], {
++    cwd,
++    envOverlay: READ_ONLY_GIT_ENV,
++    acceptExitCodes: [0, 129],
++  });
++  if (result.truncated) throw new Error("Repository graph exceeded the git worktree output limit");
++  if (result.exitCode === 129) {
++    // Before Git 2.36, porcelain worktree paths could contain unescaped newlines. Use
++    // the exact ref's worktree path instead, and conservatively check the main admin dir.
++    const legacy = await runGitCommand(
++      ["for-each-ref", "--format=%(refname)%00%(worktreepath)%00", ref],
++      { cwd, envOverlay: READ_ONLY_GIT_ENV },
++    );
++    if (legacy.truncated)
++      throw new Error("Repository graph exceeded the git worktree output limit");
++    for (const record of legacy.stdout.split(`${FIELD_SEPARATOR}\n`)) {
++      const [fullName, path] = record.split(FIELD_SEPARATOR);
++      if (fullName === ref && path) {
++        throw new Error(`Cannot delete branch ${name}; it is checked out at ${path}`);
++      }
++    }
++    return false;
++  }
++  const records = result.stdout.split(`${FIELD_SEPARATOR}${FIELD_SEPARATOR}`);
++  for (const record of records) {
++    const fields = record.split(FIELD_SEPARATOR);
++    if (!fields.includes("bare") && fields.includes(`branch ${ref}`)) {
++      throw new Error(
++        `Cannot delete branch ${name}; it is checked out at ${fields[0].slice("worktree ".length)}`,
++      );
++    }
++  }
++  return records[0]?.split(FIELD_SEPARATOR).includes("bare") ?? false;
++}
++
++async function assertBranchNotInUse(cwd: string, name: string): Promise<void> {
++  const [mainIsBare, common] = await Promise.all([
++    readBranchWorktrees(cwd, name),
++    runGitCommand(["rev-parse", "--path-format=absolute", "--git-common-dir"], {
++      cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++    }),
++  ]);
++  if (common.truncated) throw new Error("Repository graph exceeded the git worktree output limit");
++  const commonDir = common.stdout.replace(/\r?\n$/, "");
++  if (!commonDir) throw new Error("Git did not report a common directory");
++  const linked = join(commonDir, "worktrees");
++  // Check worktree administration directories, even when the working directory is missing.
++  // A detached HEAD can still reserve a branch during a rebase, bisect or rebase --update-refs.
++  const adminDirs = await readdir(linked).catch((error: unknown) => {
++    if (missingPath(error)) return [];
++    throw error;
++  });
++  const used = `Cannot delete branch ${name}; it is in use by a worktree operation`;
++  if (!mainIsBare && (await worktreeUsesBranch(commonDir, name))) throw new Error(used);
++  for (const id of adminDirs) {
++    const gitDir = join(linked, id);
++    if ((await stateFile(join(gitDir, "gitdir"))) && (await worktreeUsesBranch(gitDir, name))) {
++      throw new Error(used);
++    }
++  }
++}
++
++async function resolveCommit(cwd: string, ref: string): Promise<string | undefined> {
++  const result = await runGitCommand(
++    ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
++    { cwd, envOverlay: READ_ONLY_GIT_ENV, acceptExitCodes: [0, 1] },
++  );
++  if (result.truncated) throw new Error("Repository graph exceeded the git output limit");
++  return result.exitCode === 0 ? result.stdout.trim() : undefined;
++}
++
++async function verifySafeBranchDelete(
++  cwd: string,
++  name: string,
++  local: NonNullable<Awaited<ReturnType<typeof getExactLocalRef>>>,
++  force: boolean | undefined,
++): Promise<void> {
++  await assertBranchNotInUse(cwd, name);
++  if (force) return;
++  const upstream = local.upstream ? await resolveCommit(cwd, local.upstream) : undefined;
++  const reference = upstream ?? (await resolveCommit(cwd, "HEAD"));
++  if (reference) {
++    const result = await runGitCommand(["merge-base", "--is-ancestor", local.oid, reference], {
++      cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++      acceptExitCodes: [0, 1],
++    });
++    if (result.exitCode === 0) return;
++  }
++  throw new Error(`Branch ${name} is not fully merged. Use force delete to remove it.`);
++}
++
++async function deleteOnRemote(
++  cwd: string,
++  target: RepositoryGraphRemoteDeleteTarget,
++): Promise<void> {
++  const label = `${target.ref} on ${target.remote}`;
++  const unknown = (detail: string) =>
++    new RepositoryGraphDeleteRefreshRequired(
++      `Could not confirm deletion of ${label}. The local deletion step was not run.${detail ? ` ${detail}` : ""}`,
++    );
++  const result = await runGitCommand(
++    ["push", "--porcelain", "--delete", "--", target.remote, target.ref],
++    { cwd, envOverlay: { LC_ALL: "C" }, acceptExitCodes: [0, 1, 128] },
++  ).catch((error: unknown) => {
++    throw unknown(errorText(error));
++  });
++  for (const line of result.stdout.split("\n")) {
++    const [status, ref, details] = line.split("\t", 3);
++    if (ref !== `:${target.ref}`) continue;
++    if (status === "-") return;
++    if (status === "!" && /^\[(?:rejected|remote rejected)\]/.test(details ?? "")) {
++      throw new Error(`Could not delete ${label}: ${details}. Local deletion was not attempted.`);
++    }
++  }
++  throw unknown(result.stderr.trim());
++}
++
++function removeLocalRef(
++  input: RepositoryGraphRefMutation,
++  force = input.force,
++  trackingOid?: string,
++) {
++  const { cwd, name, refKind } = input;
++  if (refKind === "head") {
++    return runGitCommand(["branch", force ? "-D" : "-d", "--", name], { cwd });
++  }
++  if (refKind === "tag") return runGitCommand(["tag", "-d", "--", name], { cwd });
++  return runGitCommand(
++    [
++      "update-ref",
++      "--no-deref",
++      "-d",
++      `${REF_PREFIX[refKind]}${name}`,
++      ...(trackingOid ? [trackingOid] : []),
++    ],
++    { cwd },
++  );
++}
++
++function confirmRemoteDeleteTarget(input: RepositoryGraphRefMutation, config: DeleteConfig) {
++  const { refKind, name, remoteDeleteTarget: confirmed } = input;
++  const target = getRemoteDeleteTarget(refKind, name, config);
++  // COMPAT(repositoryGraphSafeDelete): v0.18.2 fork, remove legacy tag opt-in once the app floor
++  // sends confirmations. The old tag dialog already confirmed the fixed origin + refs/tags target.
++  if (
++    !target ||
++    (confirmed
++      ? target.remote !== confirmed.remote || target.ref !== confirmed.ref
++      : confirmed !== undefined || refKind !== "tag")
++  ) {
++    throw new RepositoryGraphDeleteRefreshRequired(
++      "The remote deletion target changed or could not be confirmed. Reopen the action and review the target.",
++    );
++  }
++  return target;
++}
++
++async function assertSafeFetchDestinations(
++  cwd: string,
++  config: DeleteConfig,
++  target: RepositoryGraphRemoteDeleteTarget,
++  localRef: string,
++): Promise<void> {
++  const remoteConfig = config.remotes.get(target.remote);
++  if (!remoteConfig) return;
++  // A symbolic fetch destination could otherwise make push modify its referent on disk.
++  for (const destination of fetchDestinations(remoteConfig, target.ref)) {
++    if (destination === localRef) continue; // The caller already checked this ref.
++    const ref = await getExactLocalRef(cwd, destination);
++    if (ref?.symref) {
++      throw new RepositoryGraphDeleteRefreshRequired(
++        `The remote maps to symbolic ref ${destination}; no refs were deleted.`,
++      );
++    }
++  }
++}
++
++async function deleteRepositoryGraphRef(input: RepositoryGraphRefMutation): Promise<void> {
++  if (!input.deleteOnRemote) {
++    await removeLocalRef(input);
++    return;
++  }
++
++  const { cwd, name, refKind, force } = input;
++  const localRef = `${REF_PREFIX[refKind]}${name}`;
++  const config = await readDeleteConfig(cwd);
++  const target = confirmRemoteDeleteTarget(input, config);
++  const local = await getExactLocalRef(cwd, localRef);
++  if (!local || local.symref) {
++    throw new RepositoryGraphDeleteRefreshRequired(
++      `The local ref ${localRef} is no longer available for deletion.`,
++    );
++  }
++  await assertSafeFetchDestinations(cwd, config, target, localRef);
++  if (refKind === "head") await verifySafeBranchDelete(cwd, name, local, force);
++  await deleteOnRemote(cwd, target);
++  try {
++    const remaining = await getExactLocalRef(cwd, localRef);
++    // Git's push normally removes its own tracking ref, but custom mappings may not.
++    if (!remaining && refKind === "remote") return;
++    if (!remaining || remaining.oid !== local.oid || remaining.symref) {
++      throw new Error("The local reference changed during deletion.");
++    }
++    // The confirmed push may have removed the upstream used for the merge check above.
++    // Keep Git's branch deletion (including its worktree guard and config cleanup).
++    await removeLocalRef(input, true, local.oid);
++  } catch (error) {
++    const localStatus = await getExactLocalRef(cwd, localRef)
++      .then((ref) => (ref ? "still exists" : "no longer exists"))
++      .catch(() => "could not be checked");
++    throw new RepositoryGraphDeleteRefreshRequired(
++      `Deleted ${target.ref} on ${target.remote}. Local ref ${localRef} ${localStatus}: ${errorText(error)}`,
++    );
++  }
 +}
 +
 +export interface RepositoryGraphRefMutation {
@@ -7283,10 +8258,18 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +  targetSha?: string;
 +  force?: boolean;
 +  deleteOnRemote?: boolean;
++  remoteDeleteTarget?: RepositoryGraphRemoteDeleteTarget | null;
 +  pushToRemote?: boolean;
 +}
 +
 +export async function mutateRepositoryGraphRef(input: RepositoryGraphRefMutation): Promise<void> {
++  const checkName = (name: string) =>
++    runGitCommand(["check-ref-format", `${REF_PREFIX[input.refKind]}${name}`], {
++      cwd: input.cwd,
++      envOverlay: READ_ONLY_GIT_ENV,
++    });
++  await checkName(input.name);
++  if (input.action === "rename" && input.newName !== undefined) await checkName(input.newName);
 +  if (input.action === "create") {
 +    if (input.refKind !== "tag" || !input.targetSha) {
 +      throw new Error("Creating a tag requires a target commit");
@@ -7328,30 +8311,7 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +    throw new Error("Remote branches cannot be renamed");
 +  }
 +
-+  if (input.refKind === "remote") {
-+    await deleteRemoteBranch(input.cwd, input.name);
-+    return;
-+  }
-+  if (input.refKind === "tag") {
-+    if (input.deleteOnRemote) {
-+      await runGitCommand(["push", "origin", "--delete", "--", `refs/tags/${input.name}`], {
-+        cwd: input.cwd,
-+      });
-+    }
-+    await runGitCommand(["tag", "-d", "--", input.name], { cwd: input.cwd });
-+    return;
-+  }
-+
-+  const upstream = input.deleteOnRemote ? await getBranchUpstream(input.cwd, input.name) : null;
-+  if (input.deleteOnRemote && !upstream) {
-+    throw new Error(`Branch ${input.name} does not have an upstream branch`);
-+  }
-+  await runGitCommand(["branch", input.force ? "-D" : "-d", "--", input.name], {
-+    cwd: input.cwd,
-+  });
-+  if (upstream) {
-+    await deleteRemoteBranch(input.cwd, upstream);
-+  }
++  await deleteRepositoryGraphRef(input);
 +}
 +
 +const DETAILS_FORMAT = ["%H", "%P", "%an", "%ae", "%aI", "%cn", "%ce", "%cI", "%s", "%b"].join(
@@ -7392,10 +8352,10 @@ index 0000000000000000000000000000000000000000..89ef19bf37cbbe1e28f88d7cf1827262
 +}
 diff --git a/packages/server/src/server/fork/repository-graph/session-handler.ts b/packages/server/src/server/fork/repository-graph/session-handler.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac207a79700
+index 0000000000000000000000000000000000000000..f19791312bada70b59e5ac893f55c2d0241d91cd
 --- /dev/null
 +++ b/packages/server/src/server/fork/repository-graph/session-handler.ts
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,170 @@
 +import type {
 +  CheckoutRepositoryGraphCheckoutRequest,
 +  CheckoutRepositoryGraphGetCommitDetailsRequest,
@@ -7411,6 +8371,7 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +  getRepositoryGraphCommitDetails,
 +  getRepositoryGraphHistory,
 +  mutateRepositoryGraphRef,
++  RepositoryGraphDeleteRefreshRequired,
 +} from "./git.js";
 +
 +export class RepositoryGraphForkSessionHandler {
@@ -7454,12 +8415,13 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +  }
 +
 +  async handleCheckout(msg: CheckoutRepositoryGraphCheckoutRequest): Promise<void> {
-+    const { cwd, target, requestId } = msg;
++    const { cwd, target, includeWarning, requestId } = msg;
++    let warning: string | undefined;
 +    try {
 +      if (target.kind === "commit") {
 +        assertSafeGitRef(target.sha, "commit");
 +      }
-+      await checkoutRepositoryGraph({ cwd: expandTilde(cwd), target });
++      warning = await checkoutRepositoryGraph({ cwd: expandTilde(cwd), target });
 +    } catch (error) {
 +      this.emit({
 +        type: "checkout.repository_graph.checkout.response",
@@ -7478,7 +8440,13 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +    }
 +    this.emit({
 +      type: "checkout.repository_graph.checkout.response",
-+      payload: { cwd, success: true, error: null, requestId },
++      payload: {
++        cwd,
++        success: true,
++        error: null,
++        ...(includeWarning && warning !== undefined ? { warning } : {}),
++        requestId,
++      },
 +    });
 +  }
 +
@@ -7492,16 +8460,21 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +      targetSha,
 +      force,
 +      deleteOnRemote,
++      remoteDeleteTarget,
 +      pushToRemote,
 +      requestId,
 +    } = msg;
 +    try {
-+      assertSafeGitRef(name, refKind === "tag" ? "tag" : "branch");
-+      if (newName) {
-+        assertSafeGitRef(newName, refKind === "tag" ? "tag" : "branch");
-+      }
 +      if (targetSha) {
 +        assertSafeGitRef(targetSha, "commit");
++      }
++      if (
++        action === "delete" &&
++        refKind === "remote" &&
++        !deleteOnRemote &&
++        remoteDeleteTarget !== null
++      ) {
++        throw new Error("Update the app to safely delete a local remote-tracking ref.");
 +      }
 +      await mutateRepositoryGraphRef({
 +        cwd: expandTilde(cwd),
@@ -7512,9 +8485,12 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +        targetSha,
 +        force,
 +        deleteOnRemote,
++        remoteDeleteTarget,
 +        pushToRemote,
 +      });
 +    } catch (error) {
++      const refreshRequired = error instanceof RepositoryGraphDeleteRefreshRequired;
++      if (refreshRequired) await this.refreshRefs(cwd);
 +      this.emit({
 +        type: "checkout.repository_graph.mutate_ref.response",
 +        payload: {
@@ -7524,12 +8500,21 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +          name,
 +          success: false,
 +          error: toCheckoutError(error),
++          ...(refreshRequired ? { refreshRequired } : {}),
 +          requestId,
 +        },
 +      });
 +      return;
 +    }
 +
++    await this.refreshRefs(cwd);
++    this.emit({
++      type: "checkout.repository_graph.mutate_ref.response",
++      payload: { cwd, action, refKind, name, success: true, error: null, requestId },
++    });
++  }
++
++  private async refreshRefs(cwd: string): Promise<void> {
 +    try {
 +      await this.onMutation(cwd);
 +    } catch (error) {
@@ -7539,10 +8524,5 @@ index 0000000000000000000000000000000000000000..86cb8b4432c997b8fe199da1f0ba0ac2
 +        // Logging failures must not change the result of an already-applied Git mutation.
 +      }
 +    }
-+
-+    this.emit({
-+      type: "checkout.repository_graph.mutate_ref.response",
-+      payload: { cwd, action, refKind, name, success: true, error: null, requestId },
-+    });
 +  }
 +}
