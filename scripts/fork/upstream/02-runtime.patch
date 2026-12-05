@@ -6633,10 +6633,10 @@ index 0000000000000000000000000000000000000000..06b944ee71eb216ea56f4f218ee22540
 +});
 diff --git a/packages/server/src/server/service-proxy.ts b/packages/server/src/server/service-proxy.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..df646944a9763b3f67233e7e4f0ec850e0ee08ef
+index 0000000000000000000000000000000000000000..dc034db09521474f9b7f91e6449650ec040cc4ea
 --- /dev/null
 +++ b/packages/server/src/server/service-proxy.ts
-@@ -0,0 +1,817 @@
+@@ -0,0 +1,835 @@
 +import http, { createServer as createHTTPServer, type Server as HttpServer } from "node:http";
 +import type { ListenTarget } from "./listeners.js";
 +import { isLoopbackRemoteAddress } from "./loopback-agent-endpoint.js";
@@ -6780,6 +6780,12 @@ index 0000000000000000000000000000000000000000..df646944a9763b3f67233e7e4f0ec850
 +  return `${buildServiceProxyLabel(service)}.${base.hostname}`;
 +}
 +
++function formatPublicServiceProxyUrl(publicBaseUrl: string, publicHostname: string): string {
++  const base = new URL(publicBaseUrl);
++  const port = base.port ? `:${base.port}` : "";
++  return `${base.protocol}//${publicHostname}${port}`;
++}
++
 +export function projectRegisteredServiceProxyUrls(options: {
 +  route: Pick<ServiceProxyRouteEntry, "hostname" | "publicHostname" | "publicBaseUrl">;
 +  daemonPort: number | null | undefined;
@@ -6788,12 +6794,10 @@ index 0000000000000000000000000000000000000000..df646944a9763b3f67233e7e4f0ec850
 +    options.daemonPort === null || options.daemonPort === undefined
 +      ? null
 +      : `http://${options.route.hostname}:${options.daemonPort}`;
-+  let publicProxyUrl: string | null = null;
-+  if (options.route.publicHostname && options.route.publicBaseUrl) {
-+    const base = new URL(options.route.publicBaseUrl);
-+    const port = base.port ? `:${base.port}` : "";
-+    publicProxyUrl = `${base.protocol}//${options.route.publicHostname}${port}`;
-+  }
++  const publicProxyUrl =
++    options.route.publicHostname && options.route.publicBaseUrl
++      ? formatPublicServiceProxyUrl(options.route.publicBaseUrl, options.route.publicHostname)
++      : null;
 +  return {
 +    localProxyUrl,
 +    publicProxyUrl,
@@ -7254,6 +7258,9 @@ index 0000000000000000000000000000000000000000..df646944a9763b3f67233e7e4f0ec850
 +}
 +
 +export interface ServiceProxySubsystem {
++  projectWorkspaceServicePublicUrl(
++    service: Pick<WorkspaceServiceIdentity, "projectSlug" | "branchName" | "scriptName">,
++  ): string | null;
 +  registerWorkspaceService(input: RegisterWorkspaceServiceInput): ServiceProxyRouteEntry;
 +  removeWorkspaceService(params: { workspaceId: string; scriptName: string }): void;
 +  removeWorkspace(workspaceId: string): void;
@@ -7289,6 +7296,17 @@ index 0000000000000000000000000000000000000000..df646944a9763b3f67233e7e4f0ec850
 +    private readonly publicBaseUrl: string | null,
 +  ) {
 +    this.routes = new ServiceProxyRouteRegistry(publicBaseUrl);
++  }
++
++  projectWorkspaceServicePublicUrl(
++    service: Pick<WorkspaceServiceIdentity, "projectSlug" | "branchName" | "scriptName">,
++  ): string | null {
++    if (!this.publicBaseUrl) return null;
++    const publicHostname = buildPublicServiceHostname({
++      ...service,
++      publicBaseUrl: this.publicBaseUrl,
++    });
++    return formatPublicServiceProxyUrl(this.publicBaseUrl, publicHostname);
 +  }
 +
 +  registerWorkspaceService(input: RegisterWorkspaceServiceInput): ServiceProxyRouteEntry {
@@ -9193,8 +9211,36 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
      }
    }
  
+diff --git a/packages/server/src/server/workspace-service-env.ts b/packages/server/src/server/workspace-service-env.ts
+index 7c1828982ae624c8fcc6078187baa423897ce62c..4d98db8f501786b340b5264cbe0c0cb7250a7cd3 100644
+--- a/packages/server/src/server/workspace-service-env.ts
++++ b/packages/server/src/server/workspace-service-env.ts
+@@ -1,6 +1,7 @@
+ export interface WorkspaceServicePeer {
+   scriptName: string;
+   port: number;
++  publicProxyUrl?: string | null;
+ }
+ 
+ export interface BuildWorkspaceServiceEnvOptions {
+@@ -34,13 +35,13 @@ export function buildWorkspaceServiceEnv(
+   const env: Record<string, string> = {
+     HOST: resolveServiceBindHost(options.daemonListenHost),
+     PASEO_PORT: String(selfPeer.port),
+-    PASEO_URL: buildLocalServiceUrl(selfPeer.port),
++    PASEO_URL: selfPeer.publicProxyUrl ?? buildLocalServiceUrl(selfPeer.port),
+   };
+ 
+   for (const peer of options.peers) {
+     const envName = normalizeServiceEnvName(peer.scriptName);
+     env[`PASEO_SERVICE_${envName}_PORT`] = String(peer.port);
+-    env[`PASEO_SERVICE_${envName}_URL`] = buildLocalServiceUrl(peer.port);
++    env[`PASEO_SERVICE_${envName}_URL`] = peer.publicProxyUrl ?? buildLocalServiceUrl(peer.port);
+   }
+ 
+   return env;
 diff --git a/packages/server/src/server/worktree-bootstrap.test.ts b/packages/server/src/server/worktree-bootstrap.test.ts
-index 213303ab9d42900de9879e0d0e6b157fb3fadb51..e4366445f22635babb018c53263cbae1e6e852ab 100644
+index 213303ab9d42900de9879e0d0e6b157fb3fadb51..3940cfc8ff5b18b62e1706a5b6f43c2dbd9378d0 100644
 --- a/packages/server/src/server/worktree-bootstrap.test.ts
 +++ b/packages/server/src/server/worktree-bootstrap.test.ts
 @@ -14,6 +14,8 @@ import { ensureWorkspaceServicePortPlan } from "./workspace-service-port-registr
@@ -9235,7 +9281,7 @@ index 213303ab9d42900de9879e0d0e6b157fb3fadb51..e4366445f22635babb018c53263cbae1
      });
  
      expect(firstResult.port).toEqual(expect.any(Number));
-@@ -845,6 +855,10 @@ describe("runWorktreeAutoTerminals", () => {
+@@ -845,6 +855,22 @@ describe("runWorktreeAutoTerminals", () => {
      if (workerPort === null) {
        throw new Error("Expected worker service spawn to return a port");
      }
@@ -9243,10 +9289,22 @@ index 213303ab9d42900de9879e0d0e6b157fb3fadb51..e4366445f22635babb018c53263cbae1
 +      publicHostname: "api--feature-respawn-service--repo.services.example.test",
 +      port: firstPort,
 +    });
++    const apiUrl = "https://api--feature-respawn-service--repo.services.example.test:28443";
++    const workerUrl = "https://worker--feature-respawn-service--repo.services.example.test:28443";
++    expect(createTerminalCalls[0]?.env).toMatchObject({
++      PASEO_URL: apiUrl,
++      PASEO_SERVICE_API_URL: apiUrl,
++      PASEO_SERVICE_WORKER_URL: workerUrl,
++    });
++    expect(createTerminalCalls[1]?.env).toMatchObject({
++      PASEO_URL: workerUrl,
++      PASEO_SERVICE_WORKER_URL: workerUrl,
++      PASEO_SERVICE_API_URL: apiUrl,
++    });
  
      const exposureId = buildServiceTunnelExposureId(repoDir, "api");
      await tunnelManager.expose({
-@@ -869,6 +883,8 @@ describe("runWorktreeAutoTerminals", () => {
+@@ -869,6 +895,8 @@ describe("runWorktreeAutoTerminals", () => {
      });
      expect(closedExposures).toEqual([exposureId]);
      expect(tunnelManager.getExposure(exposureId)).toBeNull();
@@ -9255,7 +9313,7 @@ index 213303ab9d42900de9879e0d0e6b157fb3fadb51..e4366445f22635babb018c53263cbae1
  
      // Open a lingering tunnel before respawn to verify respawn also closes it before binding a new port.
      await tunnelManager.expose({
-@@ -895,6 +911,8 @@ describe("runWorktreeAutoTerminals", () => {
+@@ -895,6 +923,8 @@ describe("runWorktreeAutoTerminals", () => {
        runtimeStore,
        terminalManager,
        tunnelManager,
@@ -9264,16 +9322,19 @@ index 213303ab9d42900de9879e0d0e6b157fb3fadb51..e4366445f22635babb018c53263cbae1
      });
  
      expect(closedExposures).toEqual([exposureId, exposureId]);
-@@ -905,6 +923,7 @@ describe("runWorktreeAutoTerminals", () => {
+@@ -905,8 +935,9 @@ describe("runWorktreeAutoTerminals", () => {
        throw new Error("Expected second service spawn to return a port");
      }
      expect(secondPort).not.toBe(firstPort);
 +    expect(serviceProxy.getWorkspaceService(repoDir, "api")?.port).toBe(secondPort);
      expect(createTerminalCalls[2]?.env?.PASEO_PORT).toBe(String(secondPort));
-     expect(createTerminalCalls[2]?.env?.PASEO_URL).toBe(`http://localhost:${secondPort}`);
+-    expect(createTerminalCalls[2]?.env?.PASEO_URL).toBe(`http://localhost:${secondPort}`);
++    expect(createTerminalCalls[2]?.env?.PASEO_URL).toBe(apiUrl);
      expect(createTerminalCalls[2]?.env?.PASEO_SERVICE_WORKER_PORT).toBe(String(workerPort));
+     expect(runtimeStore.get({ workspaceId: repoDir, scriptName: "api" })).toMatchObject({
+       lifecycle: "running",
 diff --git a/packages/server/src/server/worktree-bootstrap.ts b/packages/server/src/server/worktree-bootstrap.ts
-index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5baad301fab 100644
+index a116793718f37f1c943953cec83f3a02637ab808..a0251092441e521f830c030c70cc63dbbfe5ed3c 100644
 --- a/packages/server/src/server/worktree-bootstrap.ts
 +++ b/packages/server/src/server/worktree-bootstrap.ts
 @@ -15,6 +15,8 @@ import {
@@ -9285,38 +9346,83 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
  import { closeServiceTunnel, type TunnelManager } from "./tunnels/index.js";
  import type { ToolCallDetail } from "./agent/agent-sdk-types.js";
  import {
-@@ -360,6 +362,9 @@ export interface SpawnWorkspaceScriptOptions {
+@@ -360,6 +362,12 @@ export interface SpawnWorkspaceScriptOptions {
    workspaceId: string;
    branchName: string | null;
    scriptName: string;
 +  projectSlug?: string;
-+  serviceProxy?: Pick<ServiceProxySubsystem, "registerWorkspaceService" | "removeWorkspaceService">;
++  serviceProxy?: Pick<
++    ServiceProxySubsystem,
++    "projectWorkspaceServicePublicUrl" | "registerWorkspaceService" | "removeWorkspaceService"
++  >;
 +  assertAutomationAllowed?: () => Promise<void>;
    daemonListenHost?: string | null;
    runtimeStore: WorkspaceScriptRuntimeStore;
    terminalManager: TerminalManager;
-@@ -494,6 +499,53 @@ async function acquireWorkspaceScriptTerminal(params: {
+@@ -382,6 +390,8 @@ async function setupServiceScript(params: {
+   branchName: string | null;
+   workspaceId: string;
+   daemonListenHost: string | null | undefined;
++  projectSlug: string | null;
++  serviceProxy: SpawnWorkspaceScriptOptions["serviceProxy"];
+   existingRuntimeEntry: ReturnType<WorkspaceScriptRuntimeStore["get"]>;
+   servicePortAllocation: PaseoServicePortAllocation | undefined;
+ }): Promise<ServiceScriptSetupResult> {
+@@ -393,6 +403,8 @@ async function setupServiceScript(params: {
+     branchName,
+     workspaceId,
+     daemonListenHost,
++    projectSlug,
++    serviceProxy,
+     existingRuntimeEntry,
+     servicePortAllocation,
+   } = params;
+@@ -445,6 +457,14 @@ async function setupServiceScript(params: {
+     peers.push({
+       scriptName: peerScriptName,
+       port: peerScriptName === scriptName ? port : peerPort,
++      publicProxyUrl:
++        projectSlug === null
++          ? null
++          : serviceProxy?.projectWorkspaceServicePublicUrl({
++              projectSlug,
++              branchName,
++              scriptName: peerScriptName,
++            }) ?? null,
+     });
+   }
+ 
+@@ -494,6 +514,62 @@ async function acquireWorkspaceScriptTerminal(params: {
    return { terminal, reusableTerminal };
  }
  
++function resolveWorkspaceServiceProjectSlug(
++  options: SpawnWorkspaceScriptOptions,
++  serviceScript: boolean,
++): string | null {
++  if (!serviceScript || !options.serviceProxy) return null;
++  return options.projectSlug ?? deriveProjectSlug(options.repoRoot);
++}
++
 +function registerWorkspaceScriptRoute(
 +  options: SpawnWorkspaceScriptOptions,
 +  terminal: TerminalSession,
 +  port: number | null,
++  projectSlug: string | null,
 +): boolean {
-+  const { workspaceId, scriptName, serviceProxy, projectSlug, repoRoot, branchName } = options;
++  const { workspaceId, scriptName, serviceProxy, branchName } = options;
 +  if (options.runtimeStore.isRunning({ workspaceId, scriptName })) {
 +    throw new Error(`Script '${scriptName}' is already running`);
 +  }
 +  if (terminal.getExitInfo()) {
 +    throw new Error(`Terminal for script '${scriptName}' exited before launch`);
 +  }
-+  if (port === null || !serviceProxy) return false;
++  if (port === null || !serviceProxy || projectSlug === null) return false;
 +
 +  serviceProxy.registerWorkspaceService({
 +    workspaceId,
 +    scriptName,
-+    projectSlug: projectSlug ?? deriveProjectSlug(repoRoot),
++    projectSlug,
 +    branchName,
 +    port,
 +  });
@@ -9349,7 +9455,7 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
  export async function spawnWorkspaceScript(
    options: SpawnWorkspaceScriptOptions,
  ): Promise<WorktreeScriptResult> {
-@@ -502,6 +554,8 @@ export async function spawnWorkspaceScript(
+@@ -502,6 +578,8 @@ export async function spawnWorkspaceScript(
      workspaceId,
      branchName,
      scriptName,
@@ -9358,7 +9464,7 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
      daemonListenHost,
      runtimeStore,
      terminalManager,
-@@ -523,18 +577,20 @@ export async function spawnWorkspaceScript(
+@@ -523,18 +601,21 @@ export async function spawnWorkspaceScript(
    const serviceScript = isServiceScript(config);
    const scriptType = serviceScript ? "service" : "script";
    let port: number | null = null;
@@ -9376,13 +9482,23 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
      }
  
      const existingRuntimeEntry = runtimeStore.get({ workspaceId, scriptName });
++    const projectSlug = resolveWorkspaceServiceProjectSlug(options, serviceScript);
      let env: Record<string, string> | undefined;
      if (serviceScript) {
 -      await closeServiceTunnel(tunnelManager, workspaceId, scriptName);
        const serviceSetup = await setupServiceScript({
          repoRoot,
          scriptConfigs,
-@@ -560,6 +616,15 @@ export async function spawnWorkspaceScript(
+@@ -543,6 +624,8 @@ export async function spawnWorkspaceScript(
+         branchName,
+         workspaceId,
+         daemonListenHost,
++        projectSlug,
++        serviceProxy,
+         existingRuntimeEntry,
+         servicePortAllocation: configResult.config?.worktree?.servicePorts ?? globalServicePorts,
+       });
+@@ -560,6 +643,15 @@ export async function spawnWorkspaceScript(
        command: config.command,
        env,
      });
@@ -9394,11 +9510,11 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
 +      await closeServiceTunnel(tunnelManager, workspaceId, scriptName);
 +    }
 +    if (assertAutomationAllowed) await assertAutomationAllowed();
-+    routeRegistered = registerWorkspaceScriptRoute(options, terminal, port);
++    routeRegistered = registerWorkspaceScriptRoute(options, terminal, port, projectSlug);
  
      runtimeStore.set({
        workspaceId,
-@@ -570,7 +635,7 @@ export async function spawnWorkspaceScript(
+@@ -570,7 +662,7 @@ export async function spawnWorkspaceScript(
        exitCode: null,
        port,
      });
@@ -9407,7 +9523,7 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
  
      const stopRuntimeIfCurrent = (input: { exitCode: number | null; closeTunnel: boolean }) => {
        const current = runtimeStore.get({ workspaceId, scriptName });
-@@ -579,6 +644,7 @@ export async function spawnWorkspaceScript(
+@@ -579,6 +671,7 @@ export async function spawnWorkspaceScript(
        }
  
        disposeLifecycleListeners?.();
@@ -9415,7 +9531,7 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
        disposeLifecycleListeners = null;
  
        if (input.closeTunnel && serviceScript) {
-@@ -622,9 +688,6 @@ export async function spawnWorkspaceScript(
+@@ -622,9 +715,6 @@ export async function spawnWorkspaceScript(
        unsubscribeCommandFinished?.();
      };
  
@@ -9425,7 +9541,7 @@ index a116793718f37f1c943953cec83f3a02637ab808..23e67ad3e9533a6e73be8204adc2e5ba
      terminal.send({ type: "input", data: `${config.command}\r` });
  
      logger?.info(
-@@ -644,13 +707,12 @@ export async function spawnWorkspaceScript(
+@@ -644,13 +734,12 @@ export async function spawnWorkspaceScript(
        terminalId: terminal.id,
      };
    } catch (error) {
