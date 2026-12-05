@@ -9334,7 +9334,7 @@ index 213303ab9d42900de9879e0d0e6b157fb3fadb51..3940cfc8ff5b18b62e1706a5b6f43c2d
      expect(runtimeStore.get({ workspaceId: repoDir, scriptName: "api" })).toMatchObject({
        lifecycle: "running",
 diff --git a/packages/server/src/server/worktree-bootstrap.ts b/packages/server/src/server/worktree-bootstrap.ts
-index a116793718f37f1c943953cec83f3a02637ab808..a0251092441e521f830c030c70cc63dbbfe5ed3c 100644
+index a116793718f37f1c943953cec83f3a02637ab808..d38b17d906c62d23c75ac29d0f70cda7f1ce5fff 100644
 --- a/packages/server/src/server/worktree-bootstrap.ts
 +++ b/packages/server/src/server/worktree-bootstrap.ts
 @@ -15,6 +15,8 @@ import {
@@ -9384,11 +9384,11 @@ index a116793718f37f1c943953cec83f3a02637ab808..a0251092441e521f830c030c70cc63db
 +      publicProxyUrl:
 +        projectSlug === null
 +          ? null
-+          : serviceProxy?.projectWorkspaceServicePublicUrl({
++          : (serviceProxy?.projectWorkspaceServicePublicUrl({
 +              projectSlug,
 +              branchName,
 +              scriptName: peerScriptName,
-+            }) ?? null,
++            }) ?? null),
      });
    }
  

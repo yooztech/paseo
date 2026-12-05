@@ -2,6 +2,12 @@
 
 Read `CLAUDE.md` before working in this repository. Its upstream engineering guidance applies except where this file overrides it. Upstream Markdown describes upstream Paseo, not fork-specific behavior; check the fork's code, tests, and history for fork facts.
 
+## Required format check for every patch change
+
+For any change to `scripts/fork/upstream/*.patch` or `scripts/fork/upstream/series.json`, including fixes and upgrades, use an isolated verifier outside the maintenance checkout. After the last edit, run `node scripts/fork/upstream.mjs check` there, export the effective source tree, and run `npm run format:check` from that tree. This is the same full format check as `quality → Check formatting` in `.github/workflows/ci.yml`. Checking the patch text, checking selected files, passing a commit hook, lint, typecheck, or tests does not replace it.
+
+Do not report the change as ready or commit, push, or release it if either check was skipped, failed, or ran before the last relevant edit. Report both results explicitly. For pushed changes, report remote CI only for the exact commit being delivered; if it has not run or finished, say so. These checks do not grant authorization to commit, push, rerun CI, or release.
+
 ## Upstream upgrade workflow
 
 **A target version is the complete request.** If the user says to upgrade to `X.Y.Z`, use the exact official tag `vX.Y.Z` and execute this workflow. Do not ask the user to repeat the workflow, choose an implementation, or provide an intermediate approval. If a step cannot be completed within these rules, report the exact blocker; do not widen scope to get around it. An upgrade request does not authorize staging, committing, pushing, dispatching remote CI, or publishing.
