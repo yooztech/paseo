@@ -472,10 +472,132 @@ index f0eb9e69ef95a304d894075f6f1e46a0016312d8..c758bdcf3b5620d8d5ac234ade4ad8b8
    page,
    context,
 diff --git a/packages/website/public/schemas/paseo.config.v1.json b/packages/website/public/schemas/paseo.config.v1.json
-index f13ba2f6aafab87a73508d751c3d2446c88d983e..3ba3573c0983d961753630c15fc4ec7cf074da78 100644
+index f13ba2f6aafab87a73508d751c3d2446c88d983e..7489686518b8d9f8358158eb9ff29f8c773b89a2 100644
 --- a/packages/website/public/schemas/paseo.config.v1.json
 +++ b/packages/website/public/schemas/paseo.config.v1.json
-@@ -603,6 +603,19 @@
+@@ -163,7 +163,11 @@
+                 "type": "string"
+               }
+             },
+-            "required": ["id", "name", "command"],
++            "required": [
++              "id",
++              "name",
++              "command"
++            ],
+             "additionalProperties": {}
+           }
+         },
+@@ -217,7 +221,11 @@
+                 "type": "string"
+               }
+             },
+-            "required": ["id", "name", "provider"],
++            "required": [
++              "id",
++              "name",
++              "provider"
++            ],
+             "additionalProperties": {}
+           }
+         },
+@@ -259,19 +267,19 @@
+           "additionalProperties": false
+         },
+         "serviceProxy": {
+-          "description": "Deprecated and ignored. Removed in favor of tunnel providers such as Cloudflare Tunnel and Tailscale Funnel.",
++          "description": "Fixed virtual-host proxy for workspace services, independent of tunnel providers.",
+           "type": "object",
+           "properties": {
+             "enabled": {
+-              "description": "Deprecated and ignored. Removed in favor of tunnel providers.",
++              "description": "Set false to disable public aliases and the standalone listener; local proxying stays enabled.",
+               "type": "boolean"
+             },
+             "listen": {
+-              "description": "Deprecated and ignored. Removed in favor of tunnel providers.",
++              "description": "Optional service-only listener address. Omit to use the daemon listener.",
+               "type": "string"
+             },
+             "publicBaseUrl": {
+-              "description": "Deprecated and ignored. Removed in favor of tunnel providers.",
++              "description": "Optional public base URL for fixed service host aliases, including any non-default port.",
+               "type": "string",
+               "format": "uri"
+             }
+@@ -329,7 +337,9 @@
+             "minLength": 1
+           }
+         },
+-        "required": ["authorization"]
++        "required": [
++          "authorization"
++        ]
+       }
+     },
+     "pluginsEnabled": {
+@@ -358,7 +368,10 @@
+                 "type": "boolean"
+               }
+             },
+-            "required": ["source", "path"],
++            "required": [
++              "source",
++              "path"
++            ],
+             "additionalProperties": false
+           }
+         ]
+@@ -476,11 +489,17 @@
+                             "type": "boolean"
+                           }
+                         },
+-                        "required": ["id", "label"]
++                        "required": [
++                          "id",
++                          "label"
++                        ]
+                       }
+                     }
+                   },
+-                  "required": ["id", "label"]
++                  "required": [
++                    "id",
++                    "label"
++                  ]
+                 }
+               },
+               "additionalModels": {
+@@ -520,11 +539,17 @@
+                             "type": "boolean"
+                           }
+                         },
+-                        "required": ["id", "label"]
++                        "required": [
++                          "id",
++                          "label"
++                        ]
+                       }
+                     }
+                   },
+-                  "required": ["id", "label"]
++                  "required": [
++                    "id",
++                    "label"
++                  ]
+                 }
+               },
+               "shownModels": {
+@@ -597,12 +622,30 @@
+                     "minLength": 1
+                   }
+                 },
+-                "required": ["provider"],
++                "required": [
++                  "provider"
++                ],
+                 "additionalProperties": false
+               }
              },
              "instructions": {
                "type": "string"
@@ -485,7 +607,10 @@ index f13ba2f6aafab87a73508d751c3d2446c88d983e..3ba3573c0983d961753630c15fc4ec7c
 +              "properties": {
 +                "onFailure": {
 +                  "type": "string",
-+                  "enum": ["placeholder", "fail"]
++                  "enum": [
++                    "placeholder",
++                    "fail"
++                  ]
 +                },
 +                "instructions": {
 +                  "type": "string"
@@ -495,6 +620,158 @@ index f13ba2f6aafab87a73508d751c3d2446c88d983e..3ba3573c0983d961753630c15fc4ec7c
              }
            },
            "additionalProperties": false
+@@ -620,7 +663,9 @@
+                       "const": "all"
+                     }
+                   },
+-                  "required": ["mode"],
++                  "required": [
++                    "mode"
++                  ],
+                   "additionalProperties": false
+                 },
+                 {
+@@ -637,7 +682,10 @@
+                       }
+                     }
+                   },
+-                  "required": ["mode", "skills"],
++                  "required": [
++                    "mode",
++                    "skills"
++                  ],
+                   "additionalProperties": false
+                 }
+               ]
+@@ -675,7 +723,9 @@
+                       "minLength": 1
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 },
+                 {
+@@ -705,7 +755,9 @@
+                       "type": "number"
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 }
+               ]
+@@ -750,7 +802,9 @@
+                       "minLength": 1
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 },
+                 {
+@@ -780,7 +834,9 @@
+                       "type": "number"
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 }
+               ]
+@@ -816,7 +872,9 @@
+                       "type": "number"
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 },
+                 {
+@@ -843,7 +901,9 @@
+                       "minLength": 1
+                     }
+                   },
+-                  "required": ["provider"],
++                  "required": [
++                    "provider"
++                  ],
+                   "additionalProperties": false
+                 }
+               ]
+@@ -872,22 +932,42 @@
+       "properties": {
+         "level": {
+           "type": "string",
+-          "enum": ["trace", "debug", "info", "warn", "error", "fatal"]
++          "enum": [
++            "trace",
++            "debug",
++            "info",
++            "warn",
++            "error",
++            "fatal"
++          ]
+         },
+         "format": {
+           "type": "string",
+-          "enum": ["pretty", "json"]
++          "enum": [
++            "pretty",
++            "json"
++          ]
+         },
+         "console": {
+           "type": "object",
+           "properties": {
+             "level": {
+               "type": "string",
+-              "enum": ["trace", "debug", "info", "warn", "error", "fatal"]
++              "enum": [
++                "trace",
++                "debug",
++                "info",
++                "warn",
++                "error",
++                "fatal"
++              ]
+             },
+             "format": {
+               "type": "string",
+-              "enum": ["pretty", "json"]
++              "enum": [
++                "pretty",
++                "json"
++              ]
+             }
+           },
+           "additionalProperties": false
+@@ -897,7 +977,14 @@
+           "properties": {
+             "level": {
+               "type": "string",
+-              "enum": ["trace", "debug", "info", "warn", "error", "fatal"]
++              "enum": [
++                "trace",
++                "debug",
++                "info",
++                "warn",
++                "error",
++                "fatal"
++              ]
+             },
+             "path": {
+               "type": "string",
 diff --git a/packages/website/src/components/code-block.tsx b/packages/website/src/components/code-block.tsx
 index 64e168a5ac38dd39087b3bc4afd9f9a283b7bbaf..96b503f082911cf717288756417a47f5a633eb75 100644
 --- a/packages/website/src/components/code-block.tsx

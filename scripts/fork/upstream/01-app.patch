@@ -7180,6 +7180,450 @@ index d8451336e7ead4dd41bcd96c989038e0b10008da..ee3e737a4bb81e1576d5114588955b79
                  launchPurpose="supporting"
                  isFocused={isWorkspaceFocused}
                  ownsKeyboardShortcuts={false}
+diff --git a/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts b/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
+index 5b295a82594c026540a120f118c138cc0c5f8dde..337f3e4c014f292a5f8835cc957f23966af6817e 100644
+--- a/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
++++ b/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
+@@ -9,7 +9,8 @@ import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-stor
+ import { useHostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import { useToast } from "@/contexts/toast-api-context";
+ import {
+-  resolveWorkspaceScriptLink,
++  resolveWorkspaceScriptLinks,
++  type WorkspaceScriptLinks,
+   type WorkspaceScriptLinkTarget,
+ } from "@/utils/workspace-script-links";
+ 
+@@ -24,7 +25,7 @@ export interface WorkspaceScriptActions {
+   /** Stops the script, then starts it again once the daemon reports it stopped. */
+   restart: (scriptName: string) => void;
+   copyUrl: (target: WorkspaceScriptLinkTarget) => void;
+-  resolveLocalLink: (script: WorkspaceScript) => WorkspaceScriptLinkTarget | null;
++  resolveLinks: (script: WorkspaceScript) => WorkspaceScriptLinks | null;
+   isStartPending: boolean;
+   isStopPending: boolean;
+   supportsTunnels: boolean;
+@@ -58,7 +59,7 @@ export interface UseWorkspaceScriptActionsInput {
+ const TUNNEL_PROVIDERS_STALE_MS = 15_000;
+ 
+ /**
+- * Run, stop, restart, local URL, and on-demand tunnel handling for a workspace's scripts,
++ * Run, stop, restart, service links, and on-demand tunnel handling for a workspace's scripts,
+  * shared by every surface that lists them.
+  *
+  * A restart outlives the press that asked for it — the second half waits for the daemon to
+@@ -305,9 +306,8 @@ export function useWorkspaceScriptActions({
+     [toast],
+   );
+ 
+-  const resolveLocalLink = useCallback(
+-    (script: WorkspaceScript): WorkspaceScriptLinkTarget | null =>
+-      resolveWorkspaceScriptLink({ script, activeConnection }),
++  const resolveLinks = useCallback(
++    (script: WorkspaceScript) => resolveWorkspaceScriptLinks({ script, activeConnection }),
+     [activeConnection],
+   );
+ 
+@@ -365,7 +365,7 @@ export function useWorkspaceScriptActions({
+       stop: stopScript,
+       restart,
+       copyUrl,
+-      resolveLocalLink,
++      resolveLinks,
+       isStartPending: startScriptMutation.isPending,
+       isStopPending: stopScriptMutation.isPending,
+       supportsTunnels,
+@@ -386,7 +386,7 @@ export function useWorkspaceScriptActions({
+       stopScript,
+       restart,
+       copyUrl,
+-      resolveLocalLink,
++      resolveLinks,
+       startScriptMutation.isPending,
+       stopScriptMutation.isPending,
+       supportsTunnels,
+diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.browser.test.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.browser.test.tsx
+index 55dfe00c8f8073c1314b942ccc9f7891ed0ff105..1b93100ae53e47ccaed8f7cc3a00a534f97c3433 100644
+--- a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.browser.test.tsx
++++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.browser.test.tsx
+@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { page } from "vitest/browser";
+ import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
+ import type { TunnelProviderInfo } from "@getpaseo/protocol/tunnels";
++import { resolveWorkspaceScriptLinks } from "@/utils/workspace-script-links";
+ import type { WorkspaceScriptActions } from "./use-workspace-script-actions";
+ import { WorkspaceScriptsButton } from "./workspace-scripts-button";
+ 
+@@ -51,14 +52,15 @@ const PROVIDERS: TunnelProviderInfo[] = [
+ function noop() {}
+ 
+ function service(tunnel: WorkspaceScriptPayload["tunnel"]): WorkspaceScriptPayload {
++  const readyTunnelUrl = tunnel?.state === "ready" ? tunnel.url : null;
+   return {
+     scriptName: "web",
+     type: "service",
+     hostname: "web",
+     port: PORT,
+     localProxyUrl: null,
+-    publicProxyUrl: null,
+-    proxyUrl: null,
++    publicProxyUrl: readyTunnelUrl,
++    proxyUrl: readyTunnelUrl,
+     tunnel,
+     lifecycle: "running",
+     health: "healthy",
+@@ -72,7 +74,7 @@ const ACTIONS: WorkspaceScriptActions = {
+   stop: noop,
+   restart: noop,
+   copyUrl: noop,
+-  resolveLocalLink: () => ({ url: `http://localhost:${PORT}`, label: LOCAL_LABEL }),
++  resolveLinks: (script) => resolveWorkspaceScriptLinks({ script, activeConnection: null }),
+   isStartPending: false,
+   isStopPending: false,
+   supportsTunnels: true,
+diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
+index ac1d041027bc8a32341959101d5e09dfa4f30490..100e8a05b618ee546c97fe2adf0a2d3466488870 100644
+--- a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
++++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
+@@ -3,7 +3,7 @@
+  */
+ import { i18n as testI18n } from "@/i18n/i18next";
+ import React, { type ReactElement } from "react";
+-import { act, fireEvent, waitFor } from "@testing-library/react";
++import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+ import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
+ import type { TunnelProviderInfo } from "@getpaseo/protocol/tunnels";
+@@ -122,7 +122,9 @@ vi.mock("@/constants/platform", () => ({
+ }));
+ 
+ vi.mock("@/runtime/host-runtime", () => ({
+-  useHostRuntimeSnapshot: () => ({ activeConnection: null }),
++  useHostRuntimeSnapshot: () => ({
++    activeConnection: { type: "directSocket", endpoint: "/tmp/paseo.sock", display: "socket" },
++  }),
+ }));
+ 
+ vi.mock("@/stores/session-store", () => ({
+@@ -610,6 +612,77 @@ describe("WorkspaceScriptsButton", () => {
+     expect(copiedToastMock).toHaveBeenCalledWith("localhost:57483");
+   });
+ 
++  it.each([true, false])(
++    "keeps a ready tunnel separate from the default service URL (fixed proxy configured: %s)",
++    (fixedProxyConfigured) => {
++      sessionStateMock.supportsTunnels = true;
++      const fixedUrl = "https://dev--proj--repo.paseo.iceveil.com:28443";
++      const localUrl = "http://dev--proj--repo.localhost:6767";
++      const tunnelUrl = "https://bright-sky.trycloudflare.com";
++      const defaultUrl = fixedProxyConfigured ? fixedUrl : "http://localhost:57483";
++      const defaultLabel = fixedProxyConfigured
++        ? "dev--proj--repo.paseo.iceveil.com:28443"
++        : "localhost:57483";
++
++      current = renderScripts(
++        [
++          script({
++            scriptName: "dev",
++            type: "service",
++            lifecycle: "running",
++            port: 57483,
++            localProxyUrl: fixedProxyConfigured ? localUrl : null,
++            publicProxyUrl: fixedProxyConfigured ? fixedUrl : tunnelUrl,
++            proxyUrl: fixedProxyConfigured ? fixedUrl : tunnelUrl,
++            tunnel: {
++              exposureId: "service:workspace-1:dev",
++              providerId: "cloudflare-tunnel",
++              state: "ready",
++              url: tunnelUrl,
++              stability: "ephemeral",
++              detail: null,
++              error: null,
++            },
++          }),
++        ],
++        { includeSheetPages: true },
++      );
++
++      const row = within(requireRow("dev"));
++      expect(row.getByText(defaultLabel, { exact: true })).toBeTruthy();
++      expect(row.getAllByText("bright-sky.trycloudflare.com", { exact: true })).toHaveLength(1);
++      fireEvent.click(row.getByTestId("workspace-scripts-open-dev"));
++      fireEvent.click(row.getByTestId("workspace-scripts-copy-dev"));
++      fireEvent.click(row.getByTestId("workspace-scripts-tunnel-open-dev"));
++      fireEvent.click(row.getByTestId("workspace-scripts-tunnel-copy-dev"));
++      if (fixedProxyConfigured) {
++        fireEvent.click(row.getByTestId("workspace-scripts-local-open-dev"));
++        fireEvent.click(row.getByTestId("workspace-scripts-local-copy-dev"));
++      }
++
++      const sheet = within(screen.getByTestId("sheet-page-workspace-scripts/dev"));
++      expect(sheet.getByTestId("workspace-script-dev-copy").textContent).toContain(defaultLabel);
++      expect(sheet.getByTestId("workspace-script-dev-tunnel-open").textContent).toContain(
++        "bright-sky.trycloudflare.com",
++      );
++      fireEvent.click(sheet.getByTestId("workspace-script-dev-open"));
++      fireEvent.click(sheet.getByTestId("workspace-script-dev-copy"));
++      fireEvent.click(sheet.getByTestId("workspace-script-dev-tunnel-open"));
++      fireEvent.click(sheet.getByTestId("workspace-script-dev-tunnel-copy"));
++      if (fixedProxyConfigured) {
++        fireEvent.click(sheet.getByTestId("workspace-script-dev-open-local"));
++        fireEvent.click(sheet.getByTestId("workspace-script-dev-copy-local"));
++      }
++
++      const urls = fixedProxyConfigured
++        ? [defaultUrl, tunnelUrl, localUrl]
++        : [defaultUrl, tunnelUrl];
++      const urlCalls = [...urls, ...urls].map((url) => [url]);
++      expect(openExternalUrlMock.mock.calls).toEqual(urlCalls);
++      expect(setStringAsyncMock.mock.calls).toEqual(urlCalls);
++    },
++  );
++
+   it("hides Tunnel controls on a daemon with tunnel providers but no script tunnels", () => {
+     sessionStateMock.supportsTunnels = false;
+ 
+diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.tsx
+index 2d6db41e45e38c72a3067d9f281c2062d40cac0f..afce0b1873f6d431ec7b0e3325757fcf41bc44ac 100644
+--- a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.tsx
++++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.tsx
+@@ -149,17 +149,20 @@ function ScriptRowActionButton({
+   );
+ }
+ 
+-function ServiceLocalLinkRow({
++function ServiceLinkRow({
+   target,
+   scriptName,
+   onCopy,
++  onOpen,
+ }: {
+   target: WorkspaceScriptLinkTarget;
+   scriptName: string;
+   onCopy: (target: WorkspaceScriptLinkTarget) => void;
++  onOpen?: (target: WorkspaceScriptLinkTarget) => void;
+ }): ReactElement {
+   const { t } = useTranslation();
+   const closeMenu = useDropdownMenuClose();
++  const handleOpen = useCallback(() => onOpen?.(target), [onOpen, target]);
+ 
+   const handleCopy = useCallback(() => {
+     closeMenu();
+@@ -174,9 +177,22 @@ function ServiceLocalLinkRow({
+           {target.label}
+         </Text>
+       </View>
++      {onOpen ? (
++        <ScriptRowActionButton
++          accessibilityLabel={`${t("workspace.scripts.actions.openService")}: ${target.label}`}
++          testID={`workspace-scripts-local-open-${scriptName}`}
++          icon="open"
++          onPress={handleOpen}
++          tooltipLabel={t("workspace.scripts.actions.openService")}
++        />
++      ) : null}
+       <ScriptRowActionButton
+-        accessibilityLabel={t("workspace.scripts.accessibility.copyUrl", { scriptName })}
+-        testID={`workspace-scripts-copy-${scriptName}`}
++        accessibilityLabel={
++          onOpen
++            ? `${t("workspace.scripts.actions.copyUrl")}: ${target.label}`
++            : t("workspace.scripts.accessibility.copyUrl", { scriptName })
++        }
++        testID={`workspace-scripts-${onOpen ? "local-" : ""}copy-${scriptName}`}
+         icon="copy"
+         onPress={handleCopy}
+         tooltipLabel={t("workspace.scripts.actions.copyUrl")}
+@@ -461,6 +477,8 @@ interface ScriptRowProps {
+   onOpenUrlInBrowserTab?: (url: string) => void;
+ }
+ 
++const NO_SCRIPT_LINKS = { primary: null, localAlternative: null };
++
+ function ScriptRow({
+   script,
+   liveTerminalIdSet,
+@@ -471,7 +489,8 @@ function ScriptRow({
+   const { t } = useTranslation();
+   const isRunning = script.lifecycle === "running";
+   const exitCode = script.exitCode ?? null;
+-  const localLink = actions.resolveLocalLink(script);
++  const { primary: primaryLink, localAlternative } =
++    actions.resolveLinks(script) ?? NO_SCRIPT_LINKS;
+   const liveTerminalId =
+     script.terminalId && liveTerminalIdSet.has(script.terminalId) ? script.terminalId : null;
+   const showExitBadge = !isRunning && exitCode !== null;
+@@ -480,14 +499,19 @@ function ScriptRow({
+   const { start, stop, restart } = actions;
+   const closeMenu = useDropdownMenuClose();
+ 
++  const openLink = useCallback(
++    (target: WorkspaceScriptLinkTarget) => {
++      closeMenu();
++      void openServiceUrl(target.url, {
++        openInApp: onOpenUrlInBrowserTab,
++        serverId: actions.serverId,
++      });
++    },
++    [actions.serverId, closeMenu, onOpenUrlInBrowserTab],
++  );
+   const handleOpenService = useCallback(() => {
+-    if (!localLink) return;
+-    closeMenu();
+-    void openServiceUrl(localLink.url, {
+-      openInApp: onOpenUrlInBrowserTab,
+-      serverId: actions.serverId,
+-    });
+-  }, [actions.serverId, localLink, closeMenu, onOpenUrlInBrowserTab]);
++    if (primaryLink) openLink(primaryLink);
++  }, [openLink, primaryLink]);
+ 
+   const handleView = useCallback(() => {
+     if (liveTerminalId) onViewTerminal?.(liveTerminalId);
+@@ -523,7 +547,7 @@ function ScriptRow({
+       />
+     ) : null;
+ 
+-  const openServiceAction = localLink ? (
++  const openServiceAction = primaryLink ? (
+     <ScriptRowActionButton
+       accessibilityLabel={t("workspace.scripts.accessibility.openService", {
+         scriptName: script.scriptName,
+@@ -589,13 +613,21 @@ function ScriptRow({
+         ) : null}
+         {lifecycleAction}
+       </View>
+-      {localLink || showTunnelSection ? (
++      {primaryLink || showTunnelSection ? (
+         <View style={styles.hostList}>
+-          {localLink ? (
+-            <ServiceLocalLinkRow
+-              target={localLink}
++          {primaryLink ? (
++            <ServiceLinkRow
++              target={primaryLink}
++              scriptName={script.scriptName}
++              onCopy={actions.copyUrl}
++            />
++          ) : null}
++          {localAlternative ? (
++            <ServiceLinkRow
++              target={localAlternative}
+               scriptName={script.scriptName}
+               onCopy={actions.copyUrl}
++              onOpen={openLink}
+             />
+           ) : null}
+           {showTunnelSection ? <ServiceTunnelRows script={script} actions={actions} /> : null}
+diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
+index ceddf52afbb4bab7d9e60f8e7de30f99af7beae1..8c8eac7941c8272e56ab292dab05c445ae6b7a0e 100644
+--- a/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
++++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
+@@ -24,7 +24,7 @@ import type { WorkspaceDescriptor } from "@/stores/session-store";
+ import type { Theme } from "@/styles/theme";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ import { openServiceUrl } from "@/utils/open-service-url";
+-import { stripUrlProtocol } from "@/utils/workspace-script-links";
++import { stripUrlProtocol, type WorkspaceScriptLinkTarget } from "@/utils/workspace-script-links";
+ import { ExitCodeBadge, ScriptIcon } from "./script-marks";
+ import { scriptToneColorMapping, summarizeScripts, type ScriptsSummary } from "./script-status";
+ import { TunnelProvidersPage } from "./tunnel-picker-page";
+@@ -416,32 +416,46 @@ function RunningScriptPage({
+ }: ScriptPageProps): ReactElement {
+   const { t } = useTranslation();
+   const { scriptName } = script;
+-  const localLink = actions.resolveLocalLink(script);
++  const links = actions.resolveLinks(script);
++  const primaryLink = links?.primary;
++  const localAlternative = links?.localAlternative;
+   const { stop, restart, copyUrl } = actions;
+   const showTunnelSection =
+     actions.supportsTunnels && script.type === "service" && script.port !== null;
+ 
++  const openLink = useCallback(
++    (target: WorkspaceScriptLinkTarget) => {
++      void openServiceUrl(target.url, {
++        openInApp: onOpenUrlInBrowserTab,
++        serverId: actions.serverId,
++      });
++    },
++    [actions.serverId, onOpenUrlInBrowserTab],
++  );
+   const handleOpenService = useCallback(() => {
+-    if (!localLink) return;
+-    void openServiceUrl(localLink.url, {
+-      openInApp: onOpenUrlInBrowserTab,
+-      serverId: actions.serverId,
+-    });
+-  }, [actions.serverId, localLink, onOpenUrlInBrowserTab]);
++    if (primaryLink) openLink(primaryLink);
++  }, [openLink, primaryLink]);
++  const handleOpenLocal = useCallback(() => {
++    if (localAlternative) openLink(localAlternative);
++  }, [localAlternative, openLink]);
+   const handleViewTerminal = useCallback(() => {
+     if (liveTerminalId) onViewTerminal(liveTerminalId);
+   }, [liveTerminalId, onViewTerminal]);
+   const handleCopyUrl = useCallback(() => {
+-    if (localLink) copyUrl(localLink);
+-  }, [localLink, copyUrl]);
++    if (primaryLink) copyUrl(primaryLink);
++  }, [copyUrl, primaryLink]);
++  const handleCopyLocal = useCallback(() => {
++    if (localAlternative) copyUrl(localAlternative);
++  }, [copyUrl, localAlternative]);
+   const handleRestart = useCallback(() => restart(scriptName), [restart, scriptName]);
+   const handleStop = useCallback(() => stop(scriptName), [stop, scriptName]);
+ 
+   return (
+     <>
+-      {localLink ? (
++      {primaryLink ? (
+         <DropdownMenuItem
+           leading={OPEN_SERVICE_ICON}
++          description={localAlternative ? primaryLink.label : undefined}
+           onSelect={handleOpenService}
+           testID={`workspace-script-${scriptName}-open`}
+         >
+@@ -457,16 +471,36 @@ function RunningScriptPage({
+           {t("workspace.scripts.actions.view")}
+         </DropdownMenuItem>
+       ) : null}
+-      {localLink ? (
++      {primaryLink ? (
+         <DropdownMenuItem
+           leading={COPY_URL_ICON}
+-          description={localLink.label}
++          description={primaryLink.label}
+           onSelect={handleCopyUrl}
+           testID={`workspace-script-${scriptName}-copy`}
+         >
+           {t("workspace.scripts.actions.copyUrl")}
+         </DropdownMenuItem>
+       ) : null}
++      {localAlternative ? (
++        <>
++          <DropdownMenuItem
++            leading={OPEN_SERVICE_ICON}
++            description={localAlternative.label}
++            onSelect={handleOpenLocal}
++            testID={`workspace-script-${scriptName}-open-local`}
++          >
++            {t("workspace.scripts.actions.openService")}
++          </DropdownMenuItem>
++          <DropdownMenuItem
++            leading={COPY_URL_ICON}
++            description={localAlternative.label}
++            onSelect={handleCopyLocal}
++            testID={`workspace-script-${scriptName}-copy-local`}
++          >
++            {t("workspace.scripts.actions.copyUrl")}
++          </DropdownMenuItem>
++        </>
++      ) : null}
+       {showTunnelSection ? (
+         <>
+           <DropdownMenuSeparator />
 diff --git a/packages/app/src/screens/workspace/use-workspace-tab-close-lock.ts b/packages/app/src/screens/workspace/use-workspace-tab-close-lock.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d08733eaa983bebdeecee38e2f927231de6f101e
@@ -9550,6 +9994,167 @@ index 2c49154b14ad1c3d85a304012dc3d6cf34e216aa..c84471fe02e575aa53849672e8a649c4
    it("does not let a late cache read overwrite newer network state", async () => {
      useSessionStore.getState().initializeSession(SERVER_ID, null);
      let release!: (value: CachedTimeline) => void;
+diff --git a/packages/app/src/utils/workspace-script-links.test.ts b/packages/app/src/utils/workspace-script-links.test.ts
+index 429ea48c27c26e018d43680b71aa71884949b06f..0639cf7444af10a5fde2576fd4211f9290345c5b 100644
+--- a/packages/app/src/utils/workspace-script-links.test.ts
++++ b/packages/app/src/utils/workspace-script-links.test.ts
+@@ -1,7 +1,7 @@
+ import { describe, expect, it } from "vitest";
+ import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
+ import type { ActiveConnection } from "@/runtime/host-runtime";
+-import { resolveWorkspaceScriptLink, stripUrlProtocol } from "./workspace-script-links";
++import { resolveWorkspaceScriptLinks, stripUrlProtocol } from "./workspace-script-links";
+ 
+ const runningService: WorkspaceScriptPayload = {
+   scriptName: "web",
+@@ -22,10 +22,10 @@ function resolveLink(
+   activeConnection: ActiveConnection | null,
+   script: WorkspaceScriptPayload = runningService,
+ ) {
+-  return resolveWorkspaceScriptLink({ script, activeConnection });
++  return resolveWorkspaceScriptLinks({ script, activeConnection })?.primary ?? null;
+ }
+ 
+-describe("resolveWorkspaceScriptLink", () => {
++describe("resolveWorkspaceScriptLinks", () => {
+   it("resolves running services to localhost:<port> for local, socket, and relay connections", () => {
+     expect(
+       resolveLink({ type: "directTcp", endpoint: "localhost:6767", display: "localhost:6767" }),
+@@ -73,16 +73,44 @@ describe("resolveWorkspaceScriptLink", () => {
+     });
+   });
+ 
+-  it("ignores legacy *.localhost proxy URLs and returns localhost:<port>", () => {
++  it("prefers the fixed public URL and keeps the distinct named local URL on a local connection", () => {
++    const publicProxyUrl = "https://web--feature--paseo.paseo.iceveil.com:28443";
++    const localProxyUrl = "http://web--feature--paseo.localhost:6767";
++    const script = { ...runningService, publicProxyUrl, localProxyUrl };
++
+     expect(
+-      resolveLink(null, {
+-        ...runningService,
+-        localProxyUrl: "http://web--feature--paseo.localhost:6767",
+-        proxyUrl: "http://web--feature--paseo.localhost:6767",
++      resolveWorkspaceScriptLinks({
++        activeConnection: { type: "directSocket", endpoint: "/tmp/paseo.sock", display: "socket" },
++        script,
+       }),
+     ).toEqual({
+-      label: "localhost:3000",
+-      url: "http://localhost:3000",
++      primary: { label: "web--feature--paseo.paseo.iceveil.com:28443", url: publicProxyUrl },
++      localAlternative: { label: "web--feature--paseo.localhost:6767", url: localProxyUrl },
++    });
++    expect(
++      resolveWorkspaceScriptLinks({
++        activeConnection: { type: "relay", endpoint: "relay.paseo.sh:443", display: "relay" },
++        script,
++      }),
++    ).toEqual({
++      primary: { label: "web--feature--paseo.paseo.iceveil.com:28443", url: publicProxyUrl },
++      localAlternative: null,
++    });
++  });
++
++  it("does not offer the daemon's named loopback address over a remote direct connection", () => {
++    expect(
++      resolveWorkspaceScriptLinks({
++        activeConnection: {
++          type: "directTcp",
++          endpoint: "remote.example.com:6767",
++          display: "remote",
++        },
++        script: { ...runningService, localProxyUrl: "http://web--feature--paseo.localhost:6767" },
++      }),
++    ).toEqual({
++      primary: { label: "remote.example.com:3000", url: "http://remote.example.com:3000" },
++      localAlternative: null,
+     });
+   });
+ 
+diff --git a/packages/app/src/utils/workspace-script-links.ts b/packages/app/src/utils/workspace-script-links.ts
+index e1e480cd6c14b1187edbf1954d5b7577b63ed8b6..8a2e18ee48215565e97c3c28b83c0c8cfe659c8e 100644
+--- a/packages/app/src/utils/workspace-script-links.ts
++++ b/packages/app/src/utils/workspace-script-links.ts
+@@ -7,6 +7,11 @@ export interface WorkspaceScriptLinkTarget {
+   url: string;
+ }
+ 
++export interface WorkspaceScriptLinks {
++  primary: WorkspaceScriptLinkTarget;
++  localAlternative: WorkspaceScriptLinkTarget | null;
++}
++
+ function isLoopbackHost(host: string): boolean {
+   const normalizedHost = host.trim().toLowerCase();
+   return (
+@@ -18,38 +23,45 @@ export function stripUrlProtocol(url: string): string {
+   return url.replace(/^https?:\/\//, "");
+ }
+ 
+-function buildLocalServiceUrl(
+-  activeConnection: ActiveConnection | null,
+-  port: number | null,
+-): string | null {
+-  if (port === null) return null;
+-  if (activeConnection?.type !== "directTcp") {
+-    return `http://localhost:${port}`;
++function resolveDirectServiceHost(activeConnection: ActiveConnection | null): string | null {
++  if (activeConnection?.type === "directSocket" || activeConnection?.type === "directPipe") {
++    return "localhost";
+   }
++  if (activeConnection?.type !== "directTcp") return null;
+   try {
+     const { host, isIpv6 } = parseHostPort(activeConnection.endpoint);
+-    let base = host;
+-    if (isLoopbackHost(host)) {
+-      base = "localhost";
+-    } else if (isIpv6) {
+-      base = `[${host}]`;
+-    }
+-    return `http://${base}:${port}`;
++    if (isLoopbackHost(host)) return "localhost";
++    return isIpv6 ? `[${host}]` : host;
+   } catch {
+-    return `http://localhost:${port}`;
++    return null;
+   }
+ }
+ 
+-export function resolveWorkspaceScriptLink(input: {
++function linkTarget(url: string): WorkspaceScriptLinkTarget {
++  return { label: stripUrlProtocol(url), url };
++}
++
++export function resolveWorkspaceScriptLinks(input: {
+   script: WorkspaceScriptPayload;
+   activeConnection: ActiveConnection | null;
+-}): WorkspaceScriptLinkTarget | null {
++}): WorkspaceScriptLinks | null {
+   const { script, activeConnection } = input;
+-  if (script.type !== "service" || script.lifecycle !== "running") {
++  if (script.type !== "service" || script.lifecycle !== "running" || script.port === null) {
+     return null;
+   }
+ 
+-  const url = buildLocalServiceUrl(activeConnection, script.port);
+-  if (!url) return null;
+-  return { label: stripUrlProtocol(url), url };
++  const directHost = resolveDirectServiceHost(activeConnection);
++  const readyTunnelUrl = script.tunnel?.state === "ready" ? script.tunnel.url : null;
++  // Upstream also projects a ready tunnel into publicProxyUrl. Its own row owns that link.
++  const publicUrl = script.publicProxyUrl !== readyTunnelUrl ? script.publicProxyUrl : null;
++  const primaryUrl = publicUrl || `http://${directHost ?? "localhost"}:${script.port}`;
++  // The daemon's named loopback address isn't an address on a remote client's device.
++  const localUrl = directHost === "localhost" ? script.localProxyUrl : null;
++  return {
++    primary: linkTarget(primaryUrl),
++    localAlternative:
++      localUrl && localUrl !== primaryUrl && localUrl !== readyTunnelUrl
++        ? linkTarget(localUrl)
++        : null,
++  };
+ }
 diff --git a/packages/app/src/workspace-tabs/close/internal/bulk.test.ts b/packages/app/src/workspace-tabs/close/internal/bulk.test.ts
 index 25b1fad475f9456c348941dac6df38639d4b1c40..09a7c37508d785150be2c3fce23fe24da3a84447 100644
 --- a/packages/app/src/workspace-tabs/close/internal/bulk.test.ts
