@@ -10,15 +10,8 @@ index c0f59f93789f883827290c47700b4d9b4df79e1e..b13cb307b7c6377f2f54c3d14c7b8434
  
  # Environment variables
  .env
-diff --git a/nix/npm-deps.hash b/nix/npm-deps.hash
-index 6175c1def384fa276e07048512e4b64a47c6f4b5..1c9984dd4ea3bccb8b5a6fa2e4bc377c19ce61a9 100644
---- a/nix/npm-deps.hash
-+++ b/nix/npm-deps.hash
-@@ -1 +1 @@
--sha256-34bUBmRmjekbUSp93597GLTmSWKt23TCHaK3ViXG+iU=
-+sha256-vrmauZ6dprc1M88FePLIvVT6FhgnmS9HjHGzPcCypyk=
 diff --git a/package.json b/package.json
-index 1a3b21bfa03b021632def832736e3e6117af9f35..7b9adfbd0cd18aaad09f52e6e9dc42484845b667 100644
+index 5f109651eb32d3f5b49495536daf6649c6b3ac0c..0ddb575cd7e851db1a23549b0e1348b572146a2b 100644
 --- a/package.json
 +++ b/package.json
 @@ -129,7 +129,10 @@
@@ -34,10 +27,10 @@ index 1a3b21bfa03b021632def832736e3e6117af9f35..7b9adfbd0cd18aaad09f52e6e9dc4248
    "devDependencies": {
      "@types/ws": "^8.5.14",
 diff --git a/packages/desktop/e2e/browser-tabs.e2e.mjs b/packages/desktop/e2e/browser-tabs.e2e.mjs
-index d5c94974a5c4ead5fdf4326c71601bc9b0f05d4b..a89d7103c0aaf871c152f7a170568b924a9a1375 100644
+index 17829dbd6c9233beee10b04e6436e3079f450219..d6a5a3f9b155e02dc69b90f41821f96abb2a6899 100644
 --- a/packages/desktop/e2e/browser-tabs.e2e.mjs
 +++ b/packages/desktop/e2e/browser-tabs.e2e.mjs
-@@ -1025,7 +1025,9 @@ async function runRegression({
+@@ -1074,7 +1074,9 @@ async function runRegression({
    await selectDeviceSize(page, "Responsive");
    const responsiveViewport = await readViewport(client, browserId);
  
@@ -48,7 +41,7 @@ index d5c94974a5c4ead5fdf4326c71601bc9b0f05d4b..a89d7103c0aaf871c152f7a170568b92
    await page.waitForFunction(
      ({ id, webContentsId }) => {
        const webview = document.querySelector(`[data-paseo-browser-id="${id}"]`);
-@@ -1039,6 +1041,17 @@ async function runRegression({
+@@ -1088,6 +1090,17 @@ async function runRegression({
      { id: browserId, webContentsId: firstGuest.webContentsId },
      { timeout: timeoutMs },
    );
@@ -66,7 +59,7 @@ index d5c94974a5c4ead5fdf4326c71601bc9b0f05d4b..a89d7103c0aaf871c152f7a170568b92
    try {
      await callBrowserTool(client, "browser_screenshot", { browserId });
    } catch (error) {
-@@ -1333,6 +1346,7 @@ async function runRegression({
+@@ -1390,6 +1403,7 @@ async function runRegression({
      viewport: "passed",
      guestFocus: "passed",
      overlayPlane: "passed",
@@ -74,8 +67,8 @@ index d5c94974a5c4ead5fdf4326c71601bc9b0f05d4b..a89d7103c0aaf871c152f7a170568b92
      inactiveCapture: "passed",
      hiddenWindowCapture: "passed",
      list: "passed",
-@@ -1574,7 +1588,7 @@ async function main() {
-       browserHostRouting: "passed",
+@@ -1702,7 +1716,7 @@ async function main() {
+       profiles,
      });
      console.log(
 -      `Browser desktop browser E2E passed: WebContents ${report.originalWebContentsId} remained ${report.finalWebContentsId}; viewport, inactive capture, focus continuity, list, snapshot, click, local-page selectors passed.`,
@@ -97,7 +90,7 @@ index 0448a088f4becfa697e1c8048051200101039ea3..3993b7c94b3ca0ea5f020282793f4f9d
    await expect(toggle).toBeFocused();
  }
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 06f17f3b9f7f04323819c59e0d808fde75de3595..5670986fda3070fa61b5f3e8711016fd7c362b12 100644
+index 057fd4a9478ea61a021a5a36494d65e132af10e7..9dc26f2d7d735a7da6d0f5bcb0e173dd0f57717c 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -37,7 +37,7 @@ extraResources:
@@ -159,10 +152,10 @@ index 008b77d15f39f62b6b702429531fb41768d9af2c..657a7076a227551144ee9be83af2c813
  const children = new Map();
  let stopping = false;
 diff --git a/packages/desktop/src/daemon/daemon-manager.ts b/packages/desktop/src/daemon/daemon-manager.ts
-index 53bada4ba563e629597e336a41136b11b71590b7..58d63b77a486fb61284ada8bf9012ce5c2a7f697 100644
+index d0441bec79384dd91b4999c8a871abe9ec5869ad..897be7800d9e6d2a39d9dfef5a0f063626827b93 100644
 --- a/packages/desktop/src/daemon/daemon-manager.ts
 +++ b/packages/desktop/src/daemon/daemon-manager.ts
-@@ -272,7 +272,15 @@ function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
+@@ -279,7 +279,15 @@ function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
    if (!current.desktopManaged) return false;
    const appVersion = normalizeVersion(resolveDesktopAppVersion());
    const daemonVersion = normalizeVersion(current.version);
@@ -444,7 +437,7 @@ index fb949b9f2adc3f5ff2fec8620f305dcbbf6c9f02..79fa7ca742bb908543b01ec233b5652d
  
    downloadUpdate(targetVersion: string): Promise<unknown> {
 diff --git a/packages/website/e2e/plugins.spec.ts b/packages/website/e2e/plugins.spec.ts
-index 3c208dbc587dfe1a3e639787c61b7bfbf2d4abc1..40f084122beee62bcbca45f260c93e966a34f30d 100644
+index f0eb9e69ef95a304d894075f6f1e46a0016312d8..c758bdcf3b5620d8d5ac234ade4ad8b80ec5a73e 100644
 --- a/packages/website/e2e/plugins.spec.ts
 +++ b/packages/website/e2e/plugins.spec.ts
 @@ -61,6 +61,30 @@ async function scrollPluginCarousel(page: Page, section: string) {
@@ -479,10 +472,10 @@ index 3c208dbc587dfe1a3e639787c61b7bfbf2d4abc1..40f084122beee62bcbca45f260c93e96
    page,
    context,
 diff --git a/packages/website/public/schemas/paseo.config.v1.json b/packages/website/public/schemas/paseo.config.v1.json
-index 4c397bf4a3aa116d11b19216c79d583e856e04c6..fd00248f4840c73b360ed58a88e634de845ebe13 100644
+index f13ba2f6aafab87a73508d751c3d2446c88d983e..3ba3573c0983d961753630c15fc4ec7cf074da78 100644
 --- a/packages/website/public/schemas/paseo.config.v1.json
 +++ b/packages/website/public/schemas/paseo.config.v1.json
-@@ -575,6 +575,19 @@
+@@ -603,6 +603,19 @@
              },
              "instructions": {
                "type": "string"
@@ -524,6 +517,241 @@ index 64e168a5ac38dd39087b3bc4afd9f9a283b7bbaf..96b503f082911cf717288756417a47f5
          onClick={handleCopy}
          className="text-muted-foreground hover:text-foreground transition-colors p-1"
          title={t("common.copyToClipboard")}
+diff --git a/scripts/app-build.test.mjs b/scripts/app-build.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..14b2ccdb86e6ee097492c36c7a40ac17a79ab5ff
+--- /dev/null
++++ b/scripts/app-build.test.mjs
+@@ -0,0 +1,229 @@
++import assert from "node:assert/strict";
++import { execFileSync, spawnSync } from "node:child_process";
++import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import test from "node:test";
++
++const repoRoot = join(import.meta.dirname, "..");
++const appBuildScript = await readFile(join(repoRoot, "scripts/fork/app-build.sh"), "utf8");
++
++async function createHarness(t, submitFailures) {
++  const root = await mkdtemp(join(tmpdir(), "paseo-app-build-test-"));
++  t.after(() => rm(root, { recursive: true, force: true }));
++
++  const appDir = join(root, "packages", "app");
++  const binDir = join(root, "bin");
++  const submitCountFile = join(root, "submit-count");
++  const sleepLogFile = join(root, "sleep-log");
++  const buildLogFile = join(root, "build-log");
++  await mkdir(appDir, { recursive: true });
++  await mkdir(binDir, { recursive: true });
++  await mkdir(join(root, "scripts/fork"), { recursive: true });
++  await mkdir(join(root, ".dev"), { recursive: true });
++  await writeFile(
++    join(root, ".dev/fork-build-state.json"),
++    JSON.stringify({
++      sourceRoot: root,
++      sourceHead: "1111111111111111111111111111111111111111",
++    }),
++  );
++  await writeFile(join(root, "scripts/fork/app-build.sh"), appBuildScript);
++  await writeFile(join(appDir, "package.json"), JSON.stringify({ version: "0.5.0" }));
++  await writeFile(
++    join(binDir, "git"),
++    '#!/usr/bin/env bash\nset -euo pipefail\nhead_sha="${GIT_HEAD_SHA:-1111111111111111111111111111111111111111}"\ntag_sha="${GIT_TAG_SHA:-$head_sha}"\ncase "$*" in\n  *"tag --points-at HEAD"*) printf \'app-v0.5.0-fork.2\\n\' ;;\n  *"rev-parse HEAD"*) printf \'%s\\n\' "$head_sha" ;;\n  *"rev-parse app-v0.5.0-fork.2^{commit}"*) printf \'%s\\n\' "$tag_sha" ;;\n  *) exit 1 ;;\nesac\n',
++  );
++  await writeFile(
++    join(binDir, "sleep"),
++    '#!/usr/bin/env bash\nprintf "%s\\n" "$1" >> "$SLEEP_LOG_FILE"\n',
++  );
++  await writeFile(
++    join(binDir, "npx"),
++    `#!/usr/bin/env bash
++set -euo pipefail
++if [[ "$1" == "-y" && "$2" == "eas-cli@27.11.0" && "$3" == "build" ]]; then
++  [[ -z "\${EAS_NO_VCS:-}" ]] || exit 43
++  [[ "\${PASEO_RELEASE_TAG:-}" == "app-v0.5.0-fork.2" ]] || exit 44
++  printf '%s\\n' "$@" > "$BUILD_LOG_FILE"
++  case " $* " in *" --non-interactive "*) ;; *) exit 45 ;; esac
++  while [[ "$#" -gt 0 ]]; do
++    if [[ "$1" == "--output" ]]; then
++      mkdir -p "$(dirname "$2")"
++      : > "$2"
++      exit 0
++    fi
++    shift
++  done
++  exit 2
++fi
++if [[ "$1" == "-y" && "$2" == "eas-cli@27.11.0" && "$3" == "submit" ]]; then
++  case " $* " in *" --non-interactive "*) ;; *) exit 46 ;; esac
++  count=0
++  if [[ -f "$SUBMIT_COUNT_FILE" ]]; then
++    count="$(cat "$SUBMIT_COUNT_FILE")"
++  fi
++  count=$((count + 1))
++  printf "%d" "$count" > "$SUBMIT_COUNT_FILE"
++  if [[ "$count" -le "$SUBMIT_FAILURES" ]]; then
++    exit 42
++  fi
++  exit 0
++fi
++exit 2
++`,
++  );
++  await Promise.all(
++    ["scripts/fork/app-build.sh", "bin/git", "bin/npx", "bin/sleep"].map((path) =>
++      chmod(join(root, path), 0o755),
++    ),
++  );
++
++  return {
++    root,
++    submitCountFile,
++    sleepLogFile,
++    buildLogFile,
++    env: {
++      ...process.env,
++      PATH: `${binDir}:${process.env.PATH}`,
++      SUBMIT_COUNT_FILE: submitCountFile,
++      SUBMIT_FAILURES: String(submitFailures),
++      SLEEP_LOG_FILE: sleepLogFile,
++      BUILD_LOG_FILE: buildLogFile,
++    },
++  };
++}
++
++function runAppBuild(harness, env = {}) {
++  return spawnSync("bash", ["scripts/fork/app-build.sh"], {
++    cwd: harness.root,
++    env: { ...harness.env, ...env },
++    encoding: "utf8",
++  });
++}
++
++test("retries a failed EAS submit with exponential backoff", async (t) => {
++  const harness = await createHarness(t, 2);
++
++  const result = runAppBuild(harness);
++
++  assert.equal(result.status, 0, result.stderr);
++  assert.equal(await readFile(harness.submitCountFile, "utf8"), "3");
++  assert.equal(await readFile(harness.sleepLogFile, "utf8"), "15\n30\n");
++  assert.match(result.stderr, /Submit attempt 1\/3 failed; retrying in 15 seconds/);
++  assert.match(result.stderr, /Submit attempt 2\/3 failed; retrying in 30 seconds/);
++  assert.match(result.stdout, /Submitted app-v0\.5\.0-fork\.2/);
++  const buildArgs = new Set(
++    (await readFile(harness.buildLogFile, "utf8")).split("\n").filter(Boolean),
++  );
++  for (const flag of ["--local", "--non-interactive", "--platform", "--output"])
++    assert.ok(buildArgs.has(flag), `expected build args to include ${flag}`);
++  assert.ok(buildArgs.has("eas-cli@27.11.0"), "expected the pinned eas-cli build argument");
++});
++
++test("fails after the final EAS submit attempt without another delay", async (t) => {
++  const harness = await createHarness(t, 3);
++
++  const result = runAppBuild(harness);
++
++  assert.equal(result.status, 1);
++  assert.equal(await readFile(harness.submitCountFile, "utf8"), "3");
++  assert.equal(await readFile(harness.sleepLogFile, "utf8"), "15\n30\n");
++  assert.match(result.stderr, /Failed to submit app-v0\.5\.0-fork\.2 after 3 attempts/);
++});
++
++test("fails when the release tag does not point at HEAD", async (t) => {
++  const harness = await createHarness(t, 0);
++
++  const result = runAppBuild(harness, {
++    GIT_TAG_SHA: "2222222222222222222222222222222222222222",
++  });
++
++  assert.equal(result.status, 1, result.stderr);
++  assert.match(result.stderr, /does not point at HEAD/);
++  await assert.rejects(readFile(harness.submitCountFile), { code: "ENOENT" });
++  await assert.rejects(readFile(harness.buildLogFile), { code: "ENOENT" });
++});
++
++test("wrapper builds in a materialized worktree while retaining the real source tag", async (t) => {
++  const root = await mkdtemp(join(tmpdir(), "paseo-app-wrapper-"));
++  t.after(() => rm(root, { recursive: true, force: true }));
++  const repo = join(root, "source");
++  await mkdir(repo);
++  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
++  const put = async (name, content) => {
++    const file = join(repo, name);
++    await mkdir(join(file, ".."), { recursive: true });
++    await writeFile(file, content);
++  };
++  git("init", "-q");
++  git("config", "user.name", "Test");
++  git("config", "user.email", "test@example.invalid");
++  await put(".gitignore", ".dev/\nnode_modules/\n");
++  await put("packages/app/package.json", '{"version":"0.5.0"}\n');
++  await put("packages/app/config.txt", "official\n");
++  await put("runtime.txt", "official\n");
++  await put("tooling.txt", "official\n");
++  await put("package.json", '{"name":"fixture","version":"1.0.0"}\n');
++  await put(
++    "package-lock.json",
++    '{"name":"fixture","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"fixture","version":"1.0.0"}}}\n',
++  );
++  git("add", ".");
++  git("commit", "-qm", "base");
++  git("tag", "upstream-base");
++  const base = git("rev-parse", "HEAD");
++  for (const file of ["packages/app/config.txt", "runtime.txt", "tooling.txt"])
++    await put(file, "fork\n");
++  const buildScript = "scripts/fork/app-build.sh";
++  await put(buildScript, appBuildScript);
++  git("add", "-N", "--", buildScript);
++  const patches = ["packages/app/config.txt", "runtime.txt", "tooling.txt"].map(
++    (file) => git("diff", "--binary", "--", file) + "\n",
++  );
++  patches[2] += git("diff", "--binary", "--", buildScript) + "\n";
++  git("reset", "--quiet", "--", buildScript);
++  await rm(join(repo, buildScript));
++  git("restore", ".");
++  for (const file of ["packages/app/config.txt", "runtime.txt", "tooling.txt"])
++    await rm(join(repo, file));
++  await put(
++    "scripts/fork/upstream/series.json",
++    JSON.stringify({ ref: "upstream-base", commit: base }),
++  );
++  for (const [index, name] of ["01-app.patch", "02-runtime.patch", "03-tooling.patch"].entries())
++    await put(`scripts/fork/upstream/${name}`, patches[index]);
++  for (const name of ["app-build.sh", "scripts/fork/upstream.mjs", "scripts/fork/source.mjs"]) {
++    await mkdir(join(repo, name, ".."), { recursive: true });
++    await copyFile(join(repoRoot, name), join(repo, name));
++  }
++  git("add", ".");
++  git("commit", "-qm", "fork");
++  git("tag", "app-v0.5.0-fork.2");
++  const head = git("rev-parse", "HEAD");
++  const bin = join(root, "bin");
++  await mkdir(bin);
++  await writeFile(join(bin, "npm"), "#!/bin/sh\nexit 0\n");
++  await writeFile(
++    join(bin, "npx"),
++    '#!/bin/bash\nset -e\ntest "$(cat config.txt)" = fork\nif [[ "$3" == build ]]; then while [[ $# -gt 0 ]]; do if [[ "$1" == --output ]]; then touch "$2"; exit; fi; shift; done; fi\n',
++  );
++  await chmod(join(bin, "npm"), 0o755);
++  await chmod(join(bin, "npx"), 0o755);
++  const result = spawnSync("bash", [join(repo, "app-build.sh")], {
++    cwd: root,
++    encoding: "utf8",
++    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
++  });
++  assert.equal(result.status, 0, result.stderr);
++  const workspace = join(repo, ".dev/fork-build");
++  const state = JSON.parse(await readFile(join(workspace, ".dev/fork-build-state.json"), "utf8"));
++  assert.equal(state.sourceRoot, repo);
++  assert.equal(state.sourceHead, head);
++  assert.equal(git("rev-parse", "HEAD"), head);
++  await assert.rejects(readFile(join(repo, "packages/app/config.txt")), { code: "ENOENT" });
++  await assert.rejects(readFile(join(repo, buildScript)), { code: "ENOENT" });
++  assert.equal(await readFile(join(workspace, "packages/app/config.txt"), "utf8"), "fork\n");
++  assert.ok((await stat(join(workspace, "packages/app/dist/app-v0.5.0-fork.2.ipa"))).isFile());
++});
 diff --git a/scripts/ci-workflow.test.mjs b/scripts/ci-workflow.test.mjs
 index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ede1536552 100644
 --- a/scripts/ci-workflow.test.mjs
@@ -1116,303 +1344,69 @@ index 50327cade68faa09b4ef6fa4caf0fe01de53bc69..4da6e3f60e1c2fc68ff48d73d272c391
    ["RELEASE_TAG", info.releaseTag],
    ["RELEASE_VERSION", info.version],
    ["RELEASE_BASE_VERSION", info.baseVersion],
-diff --git a/scripts/release-version-utils.mjs b/scripts/release-version-utils.mjs
-index cd60f20c47ca9dbabd9761c6a901fb5683b8311b..650419bef22e40f8a00c37651446e15cda81b0aa 100644
---- a/scripts/release-version-utils.mjs
-+++ b/scripts/release-version-utils.mjs
-@@ -1,7 +1,7 @@
- const versionPattern =
-   /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/;
- const sourceTagPattern =
--  /^(?:(?:desktop(?:-(?:windows|linux|macos))?|android)-)?v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
-+  /^(?:(?:desktop(?:-(?:windows|linux|macos))?|android|app)-)?v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
- 
- function assertInteger(value, label) {
-   if (!Number.isInteger(value) || value < 0) {
-@@ -23,11 +23,12 @@ export function parseReleaseVersion(version) {
-   const patch = Number.parseInt(match.groups.patch, 10);
-   const prerelease = match.groups.prerelease ?? null;
-   const betaMatch = prerelease?.match(/^beta\.(?<beta>\d+)$/) ?? null;
-+  const forkMatch = prerelease?.match(/^fork\.\d+$/) ?? null;
-   const betaNumber = betaMatch?.groups?.beta ? Number.parseInt(betaMatch.groups.beta, 10) : null;
- 
--  if (prerelease !== null && betaNumber === null) {
-+  if (prerelease !== null && betaNumber === null && forkMatch === null) {
-     throw new Error(
--      `Unsupported release version "${version}". Expected beta prerelease versions like 0.1.41-beta.1.`,
-+      `Unsupported release version "${version}". Expected prerelease versions like 0.1.41-beta.1 or 0.1.41-fork.1.`,
-     );
-   }
- 
-@@ -84,11 +85,14 @@ export function formatReleaseVersion({ major, minor, patch, prerelease = null })
- }
- 
- export function normalizeReleaseTag(rawTag) {
--  const trimmed = rawTag.trim().replace(/^refs\/tags\//, "");
-+  const trimmed = rawTag
-+    .trim()
-+    .replace(/^refs\/tags\//, "")
-+    .replace(/^(v\d+\.\d+\.\d+-fork\.\d+)-app$/, "$1");
-   const match = trimmed.match(sourceTagPattern);
-   if (!match?.groups?.version) {
-     throw new Error(
--      `Unsupported release tag "${rawTag}". Expected vX.Y.Z, vX.Y.Z-beta.N, desktop-v..., or android-v...`,
-+      `Unsupported release tag "${rawTag}". Expected vX.Y.Z, vX.Y.Z-beta.N, desktop-v..., app-v..., or android-v...`,
-     );
-   }
-   return `v${match.groups.version}`;
-@@ -97,8 +101,11 @@ export function normalizeReleaseTag(rawTag) {
- export function getReleaseInfoFromSourceTag(sourceTag) {
-   const releaseTag = normalizeReleaseTag(sourceTag);
-   const parsed = parseReleaseVersion(releaseTag.slice(1));
-+  const releaseChannel = parsed.isBeta ? "beta" : (parsed.prerelease?.split(".")[0] ?? "latest");
-   return {
-     sourceTag,
-+    publicationTag: releaseTag,
-+    changelogVersion: releaseChannel === "fork" ? parsed.baseVersion : parsed.version,
-     releaseTag,
-     version: parsed.version,
-     baseVersion: parsed.baseVersion,
-@@ -107,7 +114,7 @@ export function getReleaseInfoFromSourceTag(sourceTag) {
-     isBeta: parsed.isBeta,
-     betaNumber: parsed.betaNumber,
-     releaseType: parsed.isPrerelease ? "prerelease" : "release",
--    releaseChannel: parsed.isBeta ? "beta" : "latest",
-+    releaseChannel,
-     isSmokeTag: sourceTag.includes("gha-smoke"),
-   };
- }
-diff --git a/scripts/release-version-utils.test.mjs b/scripts/release-version-utils.test.mjs
-index 99c30f52249c32c857ca6706aff26fe9a6491c14..79d471a31439406d9d31f54377549f1f53bdabcb 100644
---- a/scripts/release-version-utils.test.mjs
-+++ b/scripts/release-version-utils.test.mjs
-@@ -36,6 +36,8 @@ test("parses beta release metadata", () => {
- test("emits beta release info from tags", () => {
-   assert.deepEqual(getReleaseInfoFromSourceTag("v0.1.60-beta.1"), {
-     sourceTag: "v0.1.60-beta.1",
-+    publicationTag: "v0.1.60-beta.1",
-+    changelogVersion: "0.1.60-beta.1",
-     releaseTag: "v0.1.60-beta.1",
-     version: "0.1.60-beta.1",
-     baseVersion: "0.1.60",
-@@ -49,8 +51,44 @@ test("emits beta release info from tags", () => {
-   });
- });
- 
--test("rejects non-beta prerelease versions", () => {
--  assert.throws(() => parseReleaseVersion("0.1.60-canary.1"), /Expected beta prerelease versions/);
-+test("emits fork release info from desktop tags", () => {
-+  assert.deepEqual(getReleaseInfoFromSourceTag("desktop-macos-v0.2.5-fork.1"), {
-+    sourceTag: "desktop-macos-v0.2.5-fork.1",
-+    publicationTag: "v0.2.5-fork.1",
-+    changelogVersion: "0.2.5",
-+    releaseTag: "v0.2.5-fork.1",
-+    version: "0.2.5-fork.1",
-+    baseVersion: "0.2.5",
-+    prerelease: "fork.1",
-+    isPrerelease: true,
-+    isBeta: false,
-+    betaNumber: null,
-+    releaseType: "prerelease",
-+    releaseChannel: "fork",
-+    isSmokeTag: false,
-+  });
-+});
+diff --git a/scripts/fork/app-build.sh b/scripts/fork/app-build.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..411a78df78a7b5eae2550fb94e363ce703303daf
+--- /dev/null
++++ b/scripts/fork/app-build.sh
+@@ -0,0 +1,57 @@
++#!/usr/bin/env bash
++set -euo pipefail
 +
-+test("normalizes current and historical app release tags", () => {
-+  assert.deepEqual(getReleaseInfoFromSourceTag("app-v0.2.5-fork.3"), {
-+    sourceTag: "app-v0.2.5-fork.3",
-+    publicationTag: "v0.2.5-fork.3",
-+    changelogVersion: "0.2.5",
-+    releaseTag: "v0.2.5-fork.3",
-+    version: "0.2.5-fork.3",
-+    baseVersion: "0.2.5",
-+    prerelease: "fork.3",
-+    isPrerelease: true,
-+    isBeta: false,
-+    betaNumber: null,
-+    releaseType: "prerelease",
-+    releaseChannel: "fork",
-+    isSmokeTag: false,
-+  });
-+  assert.equal(getReleaseInfoFromSourceTag("v0.2.5-fork.2-app").publicationTag, "v0.2.5-fork.2");
-+});
-+test("rejects unsupported prerelease versions", () => {
-+  assert.throws(() => parseReleaseVersion("0.1.60-canary.1"), /Expected prerelease versions/);
- });
- 
- test("compares stable and beta release versions in semver order", () => {
-diff --git a/scripts/seed-ios-native-cache.mjs b/scripts/seed-ios-native-cache.mjs
-index cbd159c8cd25765b08fb29e940ac9bd8e42f48d3..ade50ecafa1d73e8be591ca27f7dcfcaeb67a534 100644
---- a/scripts/seed-ios-native-cache.mjs
-+++ b/scripts/seed-ios-native-cache.mjs
-@@ -5,27 +5,37 @@ import { basename, join } from "node:path";
- 
- const sourceRoot = process.env.PASEO_SOURCE_CHECKOUT_PATH;
- const targetRoot = process.env.PASEO_WORKTREE_PATH || process.cwd();
-+const runtimeRoot = process.env.PASEO_FORK_RUNTIME_ROOT || targetRoot;
-+const sourceRuntimeRoot =
-+  process.env.PASEO_FORK_RUNTIME_ROOT && sourceRoot && join(sourceRoot, ".dev/fork-build");
- 
- if (process.env.PASEO_SKIP_IOS_NATIVE_CACHE === "1") {
-   process.exit(0);
- }
- 
--if (!sourceRoot || sourceRoot === targetRoot) {
-+if (!sourceRoot || (sourceRoot === targetRoot && runtimeRoot === targetRoot)) {
-   process.exit(0);
- }
- 
- seedDirectory({
-   label: "iOS project",
--  source: join(sourceRoot, "packages/app/ios"),
--  target: join(targetRoot, "packages/app/ios"),
-+  source: existingSource("packages/app/ios"),
-+  target: join(runtimeRoot, "packages/app/ios"),
- });
- 
- seedDirectory({
-   label: "iOS derived data",
--  source: newestDirectory(join(sourceRoot, ".dev/ios-build")),
--  target: join(targetRoot, ".dev/ios-build", simulatorSlug()),
-+  source:
-+    (sourceRuntimeRoot && newestDirectory(join(sourceRuntimeRoot, ".dev/ios-build"))) ||
-+    newestDirectory(join(sourceRoot, ".dev/ios-build")),
-+  target: join(runtimeRoot, ".dev/ios-build", simulatorSlug()),
- });
- 
-+function existingSource(relativePath) {
-+  const runtime = sourceRuntimeRoot && join(sourceRuntimeRoot, relativePath);
-+  return runtime && existsSync(runtime) ? runtime : join(sourceRoot, relativePath);
-+}
-+
- function seedDirectory({ label, source, target }) {
-   if (!source || !existsSync(source) || existsSync(target)) {
-     return;
-diff --git a/scripts/seed-worktree-dev-state.mjs b/scripts/seed-worktree-dev-state.mjs
-index 87ebd28e2a1edab02c79870267b6da78afc35d0b..4ca7d2f63b6030ab26cfbe56800a4b267cadf3e7 100644
---- a/scripts/seed-worktree-dev-state.mjs
-+++ b/scripts/seed-worktree-dev-state.mjs
-@@ -11,8 +11,9 @@ import { seedPaseoHome } from "./seed-dev-home.mjs";
- 
- const sourceRoot = process.env.PASEO_SOURCE_CHECKOUT_PATH;
- const targetRoot = process.env.PASEO_WORKTREE_PATH || process.cwd();
-+const runtimeRoot = process.env.PASEO_FORK_RUNTIME_ROOT || targetRoot;
- 
--if (!sourceRoot || sourceRoot === targetRoot) {
-+if (!sourceRoot || (sourceRoot === targetRoot && runtimeRoot === targetRoot)) {
-   process.exit(0);
- }
- 
-@@ -23,14 +24,20 @@ seedPaseoHome(
- copyServerEnv();
- 
- function copyServerEnv() {
--  const source = join(sourceRoot, "packages/server/.env");
--  const target = join(targetRoot, "packages/server/.env");
-+  const runtimeSource =
-+    process.env.PASEO_FORK_RUNTIME_ROOT && join(sourceRoot, ".dev/fork-build/packages/server/.env");
-+  const source =
-+    runtimeSource && existsSync(runtimeSource)
-+      ? runtimeSource
-+      : join(sourceRoot, "packages/server/.env");
-+  const target = join(runtimeRoot, "packages/server/.env");
- 
-   // Untracked local config. A checkout without one is normal, so this is not a setup failure.
-   if (!existsSync(source)) {
-     console.log(`  Env:     skipped (${source} missing)`);
-     return;
-   }
-+  if (source === target) return;
- 
-   mkdirSync(dirname(target), { recursive: true });
-   cpSync(source, target);
-diff --git a/scripts/sync-release-notes-from-changelog.mjs b/scripts/sync-release-notes-from-changelog.mjs
-index 1931461a0ca5b03cbb71e44040618c37e2cfd1a7..9e8f92a7da2a2d4ce1ca14dea8b1a9f7395033c2 100644
---- a/scripts/sync-release-notes-from-changelog.mjs
-+++ b/scripts/sync-release-notes-from-changelog.mjs
-@@ -4,12 +4,8 @@ import { tmpdir } from "node:os";
- import path from "node:path";
- import { parseChangelogEntries, splitChangelogHighlights } from "./changelog-utils.mjs";
- import { getGitHubRelease } from "./github-release.mjs";
--import {
--  getReleaseInfoFromSourceTag,
--  normalizeReleaseTag,
--  parseReleaseVersion,
--} from "./release-version-utils.mjs";
- import { isMainModule } from "./is-main-module.mjs";
-+import { getReleaseInfoFromSourceTag, parseReleaseVersion } from "./release-version-utils.mjs";
- 
- function usageAndExit(code = 1) {
-   const usage = `
-@@ -139,13 +135,19 @@ export function syncReleaseNotes(argv = process.argv.slice(2), deps = {}) {
-   const changelogText = readFileSync(changelogPath, "utf8");
-   const entries = parseChangelog(changelogText);
- 
--  const targetTag = args.tag ? normalizeReleaseTag(args.tag) : entries[0].tag;
--  const releaseInfo = getReleaseInfoFromSourceTag(targetTag);
--  const targetEntry = entries.find((entry) => entry.tag === targetTag);
-+  const sourceTag = args.tag || entries[0].tag;
-+  const releaseInfo = getReleaseInfoFromSourceTag(sourceTag);
-+  const targetTag = releaseInfo.publicationTag;
-+  const targetEntry = entries.find((entry) => entry.version === releaseInfo.changelogVersion);
- 
-   let notes = targetEntry?.notes ?? null;
- 
-   if (!notes) {
-+    if (/^desktop(?:-(?:windows|linux|macos))?-v\d+\.\d+\.\d+-fork\.\d+$/.test(sourceTag)) {
-+      throw new Error(
-+        `No matching changelog section found for fork desktop ${sourceTag}; expected ${releaseInfo.changelogVersion}.`,
-+      );
-+    }
-     console.log(`No matching changelog section found for ${targetTag}. Skipping.`);
-     return;
-   }
-diff --git a/scripts/sync-release-notes-from-changelog.test.mjs b/scripts/sync-release-notes-from-changelog.test.mjs
-index c95289a56d05591894003cb8c348d1cf2aea8859..6d15d0618ecc7267fff54cd92683ff6d0b9abe86 100644
---- a/scripts/sync-release-notes-from-changelog.test.mjs
-+++ b/scripts/sync-release-notes-from-changelog.test.mjs
-@@ -288,3 +288,40 @@ test("keeps the sections in view when an entry has no highlights", () => {
- 
-   assert.equal(syncedNotes, "## 0.1.60-beta.1 - 2026-04-20\n\n### Fixed\n\n- Fixed a crash\n");
- });
-+
-+test("uses the base changelog section for fork desktop publication", () => {
-+  const changelogText = "## 0.2.5 - 2026-04-20\n\n- Desktop notes.\n";
-+  withTempChangelog(() => {
-+    let syncedNotes = "";
-+    const execFileSync = (_command, args) => {
-+      if (args[0] === "api" && args[1] === "repos/yooztech/paseo/releases/tags/v0.2.5-fork.8") {
-+        return JSON.stringify({ id: 8 });
-+      }
-+      if (args[0] === "api" && args[1] === "-X") {
-+        const notesArg = args.find((arg) => arg.startsWith("body=@"));
-+        syncedNotes = readFileSync(notesArg.slice("body=@".length), "utf8");
-+        return "";
-+      }
-+      throw new Error(`Unexpected gh call: ${args.join(" ")}`);
-+    };
-+
-+    syncReleaseNotes(["--repo", "yooztech/paseo", "--tag", "desktop-v0.2.5-fork.8"], {
-+      execFileSync,
-+    });
-+    assert.match(syncedNotes, /^## 0\.2\.5 - 2026-04-20/m);
-+  }, changelogText);
-+});
-+
-+test("fails when a fork desktop changelog section is missing", () => {
-+  withTempChangelog(() => {
-+    assert.throws(
-+      () =>
-+        syncReleaseNotes(["--repo", "yooztech/paseo", "--tag", "desktop-v0.2.5-fork.8"], {
-+          execFileSync: () => {
-+            throw new Error("gh should not run");
-+          },
-+        }),
-+      /expected 0\.2\.5/,
-+    );
-+  });
-+});
++repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
++source_root="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).sourceRoot" "$repo_root/.dev/fork-build-state.json")"
++source_head="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).sourceHead" "$repo_root/.dev/fork-build-state.json")"
++if [[ "$(git -C "$source_root" rev-parse HEAD)" != "$source_head" ]]; then
++  printf 'Canonical source HEAD changed since the fork build was materialized.\n' >&2
++  exit 1
++fi
++app_dir="$repo_root/packages/app"
++version="$(cd "$app_dir" && node -p "require('./package.json').version")"
++prefix="app-v${version}-fork."
++matching_tags=()
++while IFS= read -r tag; do
++  [[ "$tag" == "$prefix"* ]] || continue
++  fork_number="${tag#"$prefix"}"
++  [[ "$fork_number" =~ ^[1-9][0-9]{0,2}$ ]] || continue
++  matching_tags+=("$tag")
++done < <(git -C "$source_root" tag --points-at HEAD)
++if [[ "${#matching_tags[@]}" -ne 1 ]]; then
++  printf 'Expected exactly one app-v%s-fork.N tag on HEAD; found: %s\n' "$version" "${matching_tags[*]:-none}" >&2
++  exit 1
++fi
++release_tag="${matching_tags[0]}"
++if [[ "$(git -C "$source_root" rev-parse "${release_tag}^{commit}")" != "$(git -C "$source_root" rev-parse HEAD)" ]]; then
++  printf 'Release tag %s does not point at HEAD.\n' "$release_tag" >&2
++  exit 1
++fi
++ipa_path="$app_dir/dist/${release_tag}.ipa"
++mkdir -p "$(dirname "$ipa_path")"
++rm -f "$ipa_path"
++cd "$app_dir"
++# eas-cli 16.x echoed the local-build job payload, including the base64 signing
++# credentials, when a build failed. 27.11.0 removed that log path; pin it here
++# instead of relying on the project dependency version.
++eas_cli=(npx -y eas-cli@27.11.0)
++PASEO_RELEASE_TAG="$release_tag" "${eas_cli[@]}" build --platform ios --profile production --local --non-interactive --output "$ipa_path"
++if [[ ! -f "$ipa_path" ]]; then
++  printf 'Local iOS build completed without producing %s\n' "$ipa_path" >&2
++  exit 1
++fi
++submit_attempts=3
++submit_retry_delay_seconds=15
++for ((submit_attempt = 1; submit_attempt <= submit_attempts; submit_attempt++)); do
++  if "${eas_cli[@]}" submit --platform ios --profile production --path "$ipa_path" --non-interactive; then
++    printf 'Submitted %s from %s\n' "$release_tag" "$ipa_path"
++    exit 0
++  fi
++  if [[ "$submit_attempt" -eq "$submit_attempts" ]]; then
++    printf 'Failed to submit %s after %d attempts\n' "$release_tag" "$submit_attempts" >&2
++    exit 1
++  fi
++  retry_delay=$((submit_retry_delay_seconds * (1 << (submit_attempt - 1))))
++  printf 'Submit attempt %d/%d failed; retrying in %d seconds\n' "$submit_attempt" "$submit_attempts" "$retry_delay" >&2
++  sleep "$retry_delay"
++done
 diff --git a/scripts/fork/release-ci-gate.mjs b/scripts/fork/release-ci-gate.mjs
 new file mode 100755
 index 0000000000000000000000000000000000000000..9ca1e107d997a00c86a860ee0114808f22ebf1a6
@@ -2522,301 +2516,300 @@ index 0000000000000000000000000000000000000000..0366a7d09ebeba0aab9af2fdc34eb333
 +import { releaseForkDesktop } from "./fork/release/release.mjs";
 +
 +await runRelease(releaseForkDesktop);
-diff --git a/scripts/app-build.test.mjs b/scripts/app-build.test.mjs
-new file mode 100644
-index 0000000000000000000000000000000000000000..14b2ccdb86e6ee097492c36c7a40ac17a79ab5ff
---- /dev/null
-+++ b/scripts/app-build.test.mjs
-@@ -0,0 +1,229 @@
-+import assert from "node:assert/strict";
-+import { execFileSync, spawnSync } from "node:child_process";
-+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-+import { tmpdir } from "node:os";
-+import { join } from "node:path";
-+import test from "node:test";
+diff --git a/scripts/release-version-utils.mjs b/scripts/release-version-utils.mjs
+index cd60f20c47ca9dbabd9761c6a901fb5683b8311b..650419bef22e40f8a00c37651446e15cda81b0aa 100644
+--- a/scripts/release-version-utils.mjs
++++ b/scripts/release-version-utils.mjs
+@@ -1,7 +1,7 @@
+ const versionPattern =
+   /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/;
+ const sourceTagPattern =
+-  /^(?:(?:desktop(?:-(?:windows|linux|macos))?|android)-)?v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
++  /^(?:(?:desktop(?:-(?:windows|linux|macos))?|android|app)-)?v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+ 
+ function assertInteger(value, label) {
+   if (!Number.isInteger(value) || value < 0) {
+@@ -23,11 +23,12 @@ export function parseReleaseVersion(version) {
+   const patch = Number.parseInt(match.groups.patch, 10);
+   const prerelease = match.groups.prerelease ?? null;
+   const betaMatch = prerelease?.match(/^beta\.(?<beta>\d+)$/) ?? null;
++  const forkMatch = prerelease?.match(/^fork\.\d+$/) ?? null;
+   const betaNumber = betaMatch?.groups?.beta ? Number.parseInt(betaMatch.groups.beta, 10) : null;
+ 
+-  if (prerelease !== null && betaNumber === null) {
++  if (prerelease !== null && betaNumber === null && forkMatch === null) {
+     throw new Error(
+-      `Unsupported release version "${version}". Expected beta prerelease versions like 0.1.41-beta.1.`,
++      `Unsupported release version "${version}". Expected prerelease versions like 0.1.41-beta.1 or 0.1.41-fork.1.`,
+     );
+   }
+ 
+@@ -84,11 +85,14 @@ export function formatReleaseVersion({ major, minor, patch, prerelease = null })
+ }
+ 
+ export function normalizeReleaseTag(rawTag) {
+-  const trimmed = rawTag.trim().replace(/^refs\/tags\//, "");
++  const trimmed = rawTag
++    .trim()
++    .replace(/^refs\/tags\//, "")
++    .replace(/^(v\d+\.\d+\.\d+-fork\.\d+)-app$/, "$1");
+   const match = trimmed.match(sourceTagPattern);
+   if (!match?.groups?.version) {
+     throw new Error(
+-      `Unsupported release tag "${rawTag}". Expected vX.Y.Z, vX.Y.Z-beta.N, desktop-v..., or android-v...`,
++      `Unsupported release tag "${rawTag}". Expected vX.Y.Z, vX.Y.Z-beta.N, desktop-v..., app-v..., or android-v...`,
+     );
+   }
+   return `v${match.groups.version}`;
+@@ -97,8 +101,11 @@ export function normalizeReleaseTag(rawTag) {
+ export function getReleaseInfoFromSourceTag(sourceTag) {
+   const releaseTag = normalizeReleaseTag(sourceTag);
+   const parsed = parseReleaseVersion(releaseTag.slice(1));
++  const releaseChannel = parsed.isBeta ? "beta" : (parsed.prerelease?.split(".")[0] ?? "latest");
+   return {
+     sourceTag,
++    publicationTag: releaseTag,
++    changelogVersion: releaseChannel === "fork" ? parsed.baseVersion : parsed.version,
+     releaseTag,
+     version: parsed.version,
+     baseVersion: parsed.baseVersion,
+@@ -107,7 +114,7 @@ export function getReleaseInfoFromSourceTag(sourceTag) {
+     isBeta: parsed.isBeta,
+     betaNumber: parsed.betaNumber,
+     releaseType: parsed.isPrerelease ? "prerelease" : "release",
+-    releaseChannel: parsed.isBeta ? "beta" : "latest",
++    releaseChannel,
+     isSmokeTag: sourceTag.includes("gha-smoke"),
+   };
+ }
+diff --git a/scripts/release-version-utils.test.mjs b/scripts/release-version-utils.test.mjs
+index 99c30f52249c32c857ca6706aff26fe9a6491c14..79d471a31439406d9d31f54377549f1f53bdabcb 100644
+--- a/scripts/release-version-utils.test.mjs
++++ b/scripts/release-version-utils.test.mjs
+@@ -36,6 +36,8 @@ test("parses beta release metadata", () => {
+ test("emits beta release info from tags", () => {
+   assert.deepEqual(getReleaseInfoFromSourceTag("v0.1.60-beta.1"), {
+     sourceTag: "v0.1.60-beta.1",
++    publicationTag: "v0.1.60-beta.1",
++    changelogVersion: "0.1.60-beta.1",
+     releaseTag: "v0.1.60-beta.1",
+     version: "0.1.60-beta.1",
+     baseVersion: "0.1.60",
+@@ -49,8 +51,44 @@ test("emits beta release info from tags", () => {
+   });
+ });
+ 
+-test("rejects non-beta prerelease versions", () => {
+-  assert.throws(() => parseReleaseVersion("0.1.60-canary.1"), /Expected beta prerelease versions/);
++test("emits fork release info from desktop tags", () => {
++  assert.deepEqual(getReleaseInfoFromSourceTag("desktop-macos-v0.2.5-fork.1"), {
++    sourceTag: "desktop-macos-v0.2.5-fork.1",
++    publicationTag: "v0.2.5-fork.1",
++    changelogVersion: "0.2.5",
++    releaseTag: "v0.2.5-fork.1",
++    version: "0.2.5-fork.1",
++    baseVersion: "0.2.5",
++    prerelease: "fork.1",
++    isPrerelease: true,
++    isBeta: false,
++    betaNumber: null,
++    releaseType: "prerelease",
++    releaseChannel: "fork",
++    isSmokeTag: false,
++  });
++});
 +
-+const repoRoot = join(import.meta.dirname, "..");
-+const appBuildScript = await readFile(join(repoRoot, "scripts/fork/app-build.sh"), "utf8");
-+
-+async function createHarness(t, submitFailures) {
-+  const root = await mkdtemp(join(tmpdir(), "paseo-app-build-test-"));
-+  t.after(() => rm(root, { recursive: true, force: true }));
-+
-+  const appDir = join(root, "packages", "app");
-+  const binDir = join(root, "bin");
-+  const submitCountFile = join(root, "submit-count");
-+  const sleepLogFile = join(root, "sleep-log");
-+  const buildLogFile = join(root, "build-log");
-+  await mkdir(appDir, { recursive: true });
-+  await mkdir(binDir, { recursive: true });
-+  await mkdir(join(root, "scripts/fork"), { recursive: true });
-+  await mkdir(join(root, ".dev"), { recursive: true });
-+  await writeFile(
-+    join(root, ".dev/fork-build-state.json"),
-+    JSON.stringify({
-+      sourceRoot: root,
-+      sourceHead: "1111111111111111111111111111111111111111",
-+    }),
-+  );
-+  await writeFile(join(root, "scripts/fork/app-build.sh"), appBuildScript);
-+  await writeFile(join(appDir, "package.json"), JSON.stringify({ version: "0.5.0" }));
-+  await writeFile(
-+    join(binDir, "git"),
-+    '#!/usr/bin/env bash\nset -euo pipefail\nhead_sha="${GIT_HEAD_SHA:-1111111111111111111111111111111111111111}"\ntag_sha="${GIT_TAG_SHA:-$head_sha}"\ncase "$*" in\n  *"tag --points-at HEAD"*) printf \'app-v0.5.0-fork.2\\n\' ;;\n  *"rev-parse HEAD"*) printf \'%s\\n\' "$head_sha" ;;\n  *"rev-parse app-v0.5.0-fork.2^{commit}"*) printf \'%s\\n\' "$tag_sha" ;;\n  *) exit 1 ;;\nesac\n',
-+  );
-+  await writeFile(
-+    join(binDir, "sleep"),
-+    '#!/usr/bin/env bash\nprintf "%s\\n" "$1" >> "$SLEEP_LOG_FILE"\n',
-+  );
-+  await writeFile(
-+    join(binDir, "npx"),
-+    `#!/usr/bin/env bash
-+set -euo pipefail
-+if [[ "$1" == "-y" && "$2" == "eas-cli@27.11.0" && "$3" == "build" ]]; then
-+  [[ -z "\${EAS_NO_VCS:-}" ]] || exit 43
-+  [[ "\${PASEO_RELEASE_TAG:-}" == "app-v0.5.0-fork.2" ]] || exit 44
-+  printf '%s\\n' "$@" > "$BUILD_LOG_FILE"
-+  case " $* " in *" --non-interactive "*) ;; *) exit 45 ;; esac
-+  while [[ "$#" -gt 0 ]]; do
-+    if [[ "$1" == "--output" ]]; then
-+      mkdir -p "$(dirname "$2")"
-+      : > "$2"
-+      exit 0
-+    fi
-+    shift
-+  done
-+  exit 2
-+fi
-+if [[ "$1" == "-y" && "$2" == "eas-cli@27.11.0" && "$3" == "submit" ]]; then
-+  case " $* " in *" --non-interactive "*) ;; *) exit 46 ;; esac
-+  count=0
-+  if [[ -f "$SUBMIT_COUNT_FILE" ]]; then
-+    count="$(cat "$SUBMIT_COUNT_FILE")"
-+  fi
-+  count=$((count + 1))
-+  printf "%d" "$count" > "$SUBMIT_COUNT_FILE"
-+  if [[ "$count" -le "$SUBMIT_FAILURES" ]]; then
-+    exit 42
-+  fi
-+  exit 0
-+fi
-+exit 2
-+`,
-+  );
-+  await Promise.all(
-+    ["scripts/fork/app-build.sh", "bin/git", "bin/npx", "bin/sleep"].map((path) =>
-+      chmod(join(root, path), 0o755),
-+    ),
-+  );
-+
-+  return {
-+    root,
-+    submitCountFile,
-+    sleepLogFile,
-+    buildLogFile,
-+    env: {
-+      ...process.env,
-+      PATH: `${binDir}:${process.env.PATH}`,
-+      SUBMIT_COUNT_FILE: submitCountFile,
-+      SUBMIT_FAILURES: String(submitFailures),
-+      SLEEP_LOG_FILE: sleepLogFile,
-+      BUILD_LOG_FILE: buildLogFile,
-+    },
-+  };
++test("normalizes current and historical app release tags", () => {
++  assert.deepEqual(getReleaseInfoFromSourceTag("app-v0.2.5-fork.3"), {
++    sourceTag: "app-v0.2.5-fork.3",
++    publicationTag: "v0.2.5-fork.3",
++    changelogVersion: "0.2.5",
++    releaseTag: "v0.2.5-fork.3",
++    version: "0.2.5-fork.3",
++    baseVersion: "0.2.5",
++    prerelease: "fork.3",
++    isPrerelease: true,
++    isBeta: false,
++    betaNumber: null,
++    releaseType: "prerelease",
++    releaseChannel: "fork",
++    isSmokeTag: false,
++  });
++  assert.equal(getReleaseInfoFromSourceTag("v0.2.5-fork.2-app").publicationTag, "v0.2.5-fork.2");
++});
++test("rejects unsupported prerelease versions", () => {
++  assert.throws(() => parseReleaseVersion("0.1.60-canary.1"), /Expected prerelease versions/);
+ });
+ 
+ test("compares stable and beta release versions in semver order", () => {
+diff --git a/scripts/seed-ios-native-cache.mjs b/scripts/seed-ios-native-cache.mjs
+index cbd159c8cd25765b08fb29e940ac9bd8e42f48d3..ade50ecafa1d73e8be591ca27f7dcfcaeb67a534 100644
+--- a/scripts/seed-ios-native-cache.mjs
++++ b/scripts/seed-ios-native-cache.mjs
+@@ -5,27 +5,37 @@ import { basename, join } from "node:path";
+ 
+ const sourceRoot = process.env.PASEO_SOURCE_CHECKOUT_PATH;
+ const targetRoot = process.env.PASEO_WORKTREE_PATH || process.cwd();
++const runtimeRoot = process.env.PASEO_FORK_RUNTIME_ROOT || targetRoot;
++const sourceRuntimeRoot =
++  process.env.PASEO_FORK_RUNTIME_ROOT && sourceRoot && join(sourceRoot, ".dev/fork-build");
+ 
+ if (process.env.PASEO_SKIP_IOS_NATIVE_CACHE === "1") {
+   process.exit(0);
+ }
+ 
+-if (!sourceRoot || sourceRoot === targetRoot) {
++if (!sourceRoot || (sourceRoot === targetRoot && runtimeRoot === targetRoot)) {
+   process.exit(0);
+ }
+ 
+ seedDirectory({
+   label: "iOS project",
+-  source: join(sourceRoot, "packages/app/ios"),
+-  target: join(targetRoot, "packages/app/ios"),
++  source: existingSource("packages/app/ios"),
++  target: join(runtimeRoot, "packages/app/ios"),
+ });
+ 
+ seedDirectory({
+   label: "iOS derived data",
+-  source: newestDirectory(join(sourceRoot, ".dev/ios-build")),
+-  target: join(targetRoot, ".dev/ios-build", simulatorSlug()),
++  source:
++    (sourceRuntimeRoot && newestDirectory(join(sourceRuntimeRoot, ".dev/ios-build"))) ||
++    newestDirectory(join(sourceRoot, ".dev/ios-build")),
++  target: join(runtimeRoot, ".dev/ios-build", simulatorSlug()),
+ });
+ 
++function existingSource(relativePath) {
++  const runtime = sourceRuntimeRoot && join(sourceRuntimeRoot, relativePath);
++  return runtime && existsSync(runtime) ? runtime : join(sourceRoot, relativePath);
 +}
 +
-+function runAppBuild(harness, env = {}) {
-+  return spawnSync("bash", ["scripts/fork/app-build.sh"], {
-+    cwd: harness.root,
-+    env: { ...harness.env, ...env },
-+    encoding: "utf8",
+ function seedDirectory({ label, source, target }) {
+   if (!source || !existsSync(source) || existsSync(target)) {
+     return;
+diff --git a/scripts/seed-worktree-dev-state.mjs b/scripts/seed-worktree-dev-state.mjs
+index 87ebd28e2a1edab02c79870267b6da78afc35d0b..4ca7d2f63b6030ab26cfbe56800a4b267cadf3e7 100644
+--- a/scripts/seed-worktree-dev-state.mjs
++++ b/scripts/seed-worktree-dev-state.mjs
+@@ -11,8 +11,9 @@ import { seedPaseoHome } from "./seed-dev-home.mjs";
+ 
+ const sourceRoot = process.env.PASEO_SOURCE_CHECKOUT_PATH;
+ const targetRoot = process.env.PASEO_WORKTREE_PATH || process.cwd();
++const runtimeRoot = process.env.PASEO_FORK_RUNTIME_ROOT || targetRoot;
+ 
+-if (!sourceRoot || sourceRoot === targetRoot) {
++if (!sourceRoot || (sourceRoot === targetRoot && runtimeRoot === targetRoot)) {
+   process.exit(0);
+ }
+ 
+@@ -23,14 +24,20 @@ seedPaseoHome(
+ copyServerEnv();
+ 
+ function copyServerEnv() {
+-  const source = join(sourceRoot, "packages/server/.env");
+-  const target = join(targetRoot, "packages/server/.env");
++  const runtimeSource =
++    process.env.PASEO_FORK_RUNTIME_ROOT && join(sourceRoot, ".dev/fork-build/packages/server/.env");
++  const source =
++    runtimeSource && existsSync(runtimeSource)
++      ? runtimeSource
++      : join(sourceRoot, "packages/server/.env");
++  const target = join(runtimeRoot, "packages/server/.env");
+ 
+   // Untracked local config. A checkout without one is normal, so this is not a setup failure.
+   if (!existsSync(source)) {
+     console.log(`  Env:     skipped (${source} missing)`);
+     return;
+   }
++  if (source === target) return;
+ 
+   mkdirSync(dirname(target), { recursive: true });
+   cpSync(source, target);
+diff --git a/scripts/sync-release-notes-from-changelog.mjs b/scripts/sync-release-notes-from-changelog.mjs
+index 1931461a0ca5b03cbb71e44040618c37e2cfd1a7..9e8f92a7da2a2d4ce1ca14dea8b1a9f7395033c2 100644
+--- a/scripts/sync-release-notes-from-changelog.mjs
++++ b/scripts/sync-release-notes-from-changelog.mjs
+@@ -4,12 +4,8 @@ import { tmpdir } from "node:os";
+ import path from "node:path";
+ import { parseChangelogEntries, splitChangelogHighlights } from "./changelog-utils.mjs";
+ import { getGitHubRelease } from "./github-release.mjs";
+-import {
+-  getReleaseInfoFromSourceTag,
+-  normalizeReleaseTag,
+-  parseReleaseVersion,
+-} from "./release-version-utils.mjs";
+ import { isMainModule } from "./is-main-module.mjs";
++import { getReleaseInfoFromSourceTag, parseReleaseVersion } from "./release-version-utils.mjs";
+ 
+ function usageAndExit(code = 1) {
+   const usage = `
+@@ -139,13 +135,19 @@ export function syncReleaseNotes(argv = process.argv.slice(2), deps = {}) {
+   const changelogText = readFileSync(changelogPath, "utf8");
+   const entries = parseChangelog(changelogText);
+ 
+-  const targetTag = args.tag ? normalizeReleaseTag(args.tag) : entries[0].tag;
+-  const releaseInfo = getReleaseInfoFromSourceTag(targetTag);
+-  const targetEntry = entries.find((entry) => entry.tag === targetTag);
++  const sourceTag = args.tag || entries[0].tag;
++  const releaseInfo = getReleaseInfoFromSourceTag(sourceTag);
++  const targetTag = releaseInfo.publicationTag;
++  const targetEntry = entries.find((entry) => entry.version === releaseInfo.changelogVersion);
+ 
+   let notes = targetEntry?.notes ?? null;
+ 
+   if (!notes) {
++    if (/^desktop(?:-(?:windows|linux|macos))?-v\d+\.\d+\.\d+-fork\.\d+$/.test(sourceTag)) {
++      throw new Error(
++        `No matching changelog section found for fork desktop ${sourceTag}; expected ${releaseInfo.changelogVersion}.`,
++      );
++    }
+     console.log(`No matching changelog section found for ${targetTag}. Skipping.`);
+     return;
+   }
+diff --git a/scripts/sync-release-notes-from-changelog.test.mjs b/scripts/sync-release-notes-from-changelog.test.mjs
+index c95289a56d05591894003cb8c348d1cf2aea8859..6d15d0618ecc7267fff54cd92683ff6d0b9abe86 100644
+--- a/scripts/sync-release-notes-from-changelog.test.mjs
++++ b/scripts/sync-release-notes-from-changelog.test.mjs
+@@ -288,3 +288,40 @@ test("keeps the sections in view when an entry has no highlights", () => {
+ 
+   assert.equal(syncedNotes, "## 0.1.60-beta.1 - 2026-04-20\n\n### Fixed\n\n- Fixed a crash\n");
+ });
++
++test("uses the base changelog section for fork desktop publication", () => {
++  const changelogText = "## 0.2.5 - 2026-04-20\n\n- Desktop notes.\n";
++  withTempChangelog(() => {
++    let syncedNotes = "";
++    const execFileSync = (_command, args) => {
++      if (args[0] === "api" && args[1] === "repos/yooztech/paseo/releases/tags/v0.2.5-fork.8") {
++        return JSON.stringify({ id: 8 });
++      }
++      if (args[0] === "api" && args[1] === "-X") {
++        const notesArg = args.find((arg) => arg.startsWith("body=@"));
++        syncedNotes = readFileSync(notesArg.slice("body=@".length), "utf8");
++        return "";
++      }
++      throw new Error(`Unexpected gh call: ${args.join(" ")}`);
++    };
++
++    syncReleaseNotes(["--repo", "yooztech/paseo", "--tag", "desktop-v0.2.5-fork.8"], {
++      execFileSync,
++    });
++    assert.match(syncedNotes, /^## 0\.2\.5 - 2026-04-20/m);
++  }, changelogText);
++});
++
++test("fails when a fork desktop changelog section is missing", () => {
++  withTempChangelog(() => {
++    assert.throws(
++      () =>
++        syncReleaseNotes(["--repo", "yooztech/paseo", "--tag", "desktop-v0.2.5-fork.8"], {
++          execFileSync: () => {
++            throw new Error("gh should not run");
++          },
++        }),
++      /expected 0\.2\.5/,
++    );
 +  });
-+}
-+
-+test("retries a failed EAS submit with exponential backoff", async (t) => {
-+  const harness = await createHarness(t, 2);
-+
-+  const result = runAppBuild(harness);
-+
-+  assert.equal(result.status, 0, result.stderr);
-+  assert.equal(await readFile(harness.submitCountFile, "utf8"), "3");
-+  assert.equal(await readFile(harness.sleepLogFile, "utf8"), "15\n30\n");
-+  assert.match(result.stderr, /Submit attempt 1\/3 failed; retrying in 15 seconds/);
-+  assert.match(result.stderr, /Submit attempt 2\/3 failed; retrying in 30 seconds/);
-+  assert.match(result.stdout, /Submitted app-v0\.5\.0-fork\.2/);
-+  const buildArgs = new Set(
-+    (await readFile(harness.buildLogFile, "utf8")).split("\n").filter(Boolean),
-+  );
-+  for (const flag of ["--local", "--non-interactive", "--platform", "--output"])
-+    assert.ok(buildArgs.has(flag), `expected build args to include ${flag}`);
-+  assert.ok(buildArgs.has("eas-cli@27.11.0"), "expected the pinned eas-cli build argument");
 +});
-+
-+test("fails after the final EAS submit attempt without another delay", async (t) => {
-+  const harness = await createHarness(t, 3);
-+
-+  const result = runAppBuild(harness);
-+
-+  assert.equal(result.status, 1);
-+  assert.equal(await readFile(harness.submitCountFile, "utf8"), "3");
-+  assert.equal(await readFile(harness.sleepLogFile, "utf8"), "15\n30\n");
-+  assert.match(result.stderr, /Failed to submit app-v0\.5\.0-fork\.2 after 3 attempts/);
-+});
-+
-+test("fails when the release tag does not point at HEAD", async (t) => {
-+  const harness = await createHarness(t, 0);
-+
-+  const result = runAppBuild(harness, {
-+    GIT_TAG_SHA: "2222222222222222222222222222222222222222",
-+  });
-+
-+  assert.equal(result.status, 1, result.stderr);
-+  assert.match(result.stderr, /does not point at HEAD/);
-+  await assert.rejects(readFile(harness.submitCountFile), { code: "ENOENT" });
-+  await assert.rejects(readFile(harness.buildLogFile), { code: "ENOENT" });
-+});
-+
-+test("wrapper builds in a materialized worktree while retaining the real source tag", async (t) => {
-+  const root = await mkdtemp(join(tmpdir(), "paseo-app-wrapper-"));
-+  t.after(() => rm(root, { recursive: true, force: true }));
-+  const repo = join(root, "source");
-+  await mkdir(repo);
-+  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-+  const put = async (name, content) => {
-+    const file = join(repo, name);
-+    await mkdir(join(file, ".."), { recursive: true });
-+    await writeFile(file, content);
-+  };
-+  git("init", "-q");
-+  git("config", "user.name", "Test");
-+  git("config", "user.email", "test@example.invalid");
-+  await put(".gitignore", ".dev/\nnode_modules/\n");
-+  await put("packages/app/package.json", '{"version":"0.5.0"}\n');
-+  await put("packages/app/config.txt", "official\n");
-+  await put("runtime.txt", "official\n");
-+  await put("tooling.txt", "official\n");
-+  await put("package.json", '{"name":"fixture","version":"1.0.0"}\n');
-+  await put(
-+    "package-lock.json",
-+    '{"name":"fixture","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"fixture","version":"1.0.0"}}}\n',
-+  );
-+  git("add", ".");
-+  git("commit", "-qm", "base");
-+  git("tag", "upstream-base");
-+  const base = git("rev-parse", "HEAD");
-+  for (const file of ["packages/app/config.txt", "runtime.txt", "tooling.txt"])
-+    await put(file, "fork\n");
-+  const buildScript = "scripts/fork/app-build.sh";
-+  await put(buildScript, appBuildScript);
-+  git("add", "-N", "--", buildScript);
-+  const patches = ["packages/app/config.txt", "runtime.txt", "tooling.txt"].map(
-+    (file) => git("diff", "--binary", "--", file) + "\n",
-+  );
-+  patches[2] += git("diff", "--binary", "--", buildScript) + "\n";
-+  git("reset", "--quiet", "--", buildScript);
-+  await rm(join(repo, buildScript));
-+  git("restore", ".");
-+  for (const file of ["packages/app/config.txt", "runtime.txt", "tooling.txt"])
-+    await rm(join(repo, file));
-+  await put(
-+    "scripts/fork/upstream/series.json",
-+    JSON.stringify({ ref: "upstream-base", commit: base }),
-+  );
-+  for (const [index, name] of ["01-app.patch", "02-runtime.patch", "03-tooling.patch"].entries())
-+    await put(`scripts/fork/upstream/${name}`, patches[index]);
-+  for (const name of ["app-build.sh", "scripts/fork/upstream.mjs", "scripts/fork/source.mjs"]) {
-+    await mkdir(join(repo, name, ".."), { recursive: true });
-+    await copyFile(join(repoRoot, name), join(repo, name));
-+  }
-+  git("add", ".");
-+  git("commit", "-qm", "fork");
-+  git("tag", "app-v0.5.0-fork.2");
-+  const head = git("rev-parse", "HEAD");
-+  const bin = join(root, "bin");
-+  await mkdir(bin);
-+  await writeFile(join(bin, "npm"), "#!/bin/sh\nexit 0\n");
-+  await writeFile(
-+    join(bin, "npx"),
-+    '#!/bin/bash\nset -e\ntest "$(cat config.txt)" = fork\nif [[ "$3" == build ]]; then while [[ $# -gt 0 ]]; do if [[ "$1" == --output ]]; then touch "$2"; exit; fi; shift; done; fi\n',
-+  );
-+  await chmod(join(bin, "npm"), 0o755);
-+  await chmod(join(bin, "npx"), 0o755);
-+  const result = spawnSync("bash", [join(repo, "app-build.sh")], {
-+    cwd: root,
-+    encoding: "utf8",
-+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
-+  });
-+  assert.equal(result.status, 0, result.stderr);
-+  const workspace = join(repo, ".dev/fork-build");
-+  const state = JSON.parse(await readFile(join(workspace, ".dev/fork-build-state.json"), "utf8"));
-+  assert.equal(state.sourceRoot, repo);
-+  assert.equal(state.sourceHead, head);
-+  assert.equal(git("rev-parse", "HEAD"), head);
-+  await assert.rejects(readFile(join(repo, "packages/app/config.txt")), { code: "ENOENT" });
-+  await assert.rejects(readFile(join(repo, buildScript)), { code: "ENOENT" });
-+  assert.equal(await readFile(join(workspace, "packages/app/config.txt"), "utf8"), "fork\n");
-+  assert.ok((await stat(join(workspace, "packages/app/dist/app-v0.5.0-fork.2.ipa"))).isFile());
-+});
-diff --git a/scripts/fork/app-build.sh b/scripts/fork/app-build.sh
-new file mode 100755
-index 0000000000000000000000000000000000000000..411a78df78a7b5eae2550fb94e363ce703303daf
---- /dev/null
-+++ b/scripts/fork/app-build.sh
-@@ -0,0 +1,57 @@
-+#!/usr/bin/env bash
-+set -euo pipefail
-+
-+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-+source_root="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).sourceRoot" "$repo_root/.dev/fork-build-state.json")"
-+source_head="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).sourceHead" "$repo_root/.dev/fork-build-state.json")"
-+if [[ "$(git -C "$source_root" rev-parse HEAD)" != "$source_head" ]]; then
-+  printf 'Canonical source HEAD changed since the fork build was materialized.\n' >&2
-+  exit 1
-+fi
-+app_dir="$repo_root/packages/app"
-+version="$(cd "$app_dir" && node -p "require('./package.json').version")"
-+prefix="app-v${version}-fork."
-+matching_tags=()
-+while IFS= read -r tag; do
-+  [[ "$tag" == "$prefix"* ]] || continue
-+  fork_number="${tag#"$prefix"}"
-+  [[ "$fork_number" =~ ^[1-9][0-9]{0,2}$ ]] || continue
-+  matching_tags+=("$tag")
-+done < <(git -C "$source_root" tag --points-at HEAD)
-+if [[ "${#matching_tags[@]}" -ne 1 ]]; then
-+  printf 'Expected exactly one app-v%s-fork.N tag on HEAD; found: %s\n' "$version" "${matching_tags[*]:-none}" >&2
-+  exit 1
-+fi
-+release_tag="${matching_tags[0]}"
-+if [[ "$(git -C "$source_root" rev-parse "${release_tag}^{commit}")" != "$(git -C "$source_root" rev-parse HEAD)" ]]; then
-+  printf 'Release tag %s does not point at HEAD.\n' "$release_tag" >&2
-+  exit 1
-+fi
-+ipa_path="$app_dir/dist/${release_tag}.ipa"
-+mkdir -p "$(dirname "$ipa_path")"
-+rm -f "$ipa_path"
-+cd "$app_dir"
-+# eas-cli 16.x echoed the local-build job payload, including the base64 signing
-+# credentials, when a build failed. 27.11.0 removed that log path; pin it here
-+# instead of relying on the project dependency version.
-+eas_cli=(npx -y eas-cli@27.11.0)
-+PASEO_RELEASE_TAG="$release_tag" "${eas_cli[@]}" build --platform ios --profile production --local --non-interactive --output "$ipa_path"
-+if [[ ! -f "$ipa_path" ]]; then
-+  printf 'Local iOS build completed without producing %s\n' "$ipa_path" >&2
-+  exit 1
-+fi
-+submit_attempts=3
-+submit_retry_delay_seconds=15
-+for ((submit_attempt = 1; submit_attempt <= submit_attempts; submit_attempt++)); do
-+  if "${eas_cli[@]}" submit --platform ios --profile production --path "$ipa_path" --non-interactive; then
-+    printf 'Submitted %s from %s\n' "$release_tag" "$ipa_path"
-+    exit 0
-+  fi
-+  if [[ "$submit_attempt" -eq "$submit_attempts" ]]; then
-+    printf 'Failed to submit %s after %d attempts\n' "$release_tag" "$submit_attempts" >&2
-+    exit 1
-+  fi
-+  retry_delay=$((submit_retry_delay_seconds * (1 << (submit_attempt - 1))))
-+  printf 'Submit attempt %d/%d failed; retrying in %d seconds\n' "$submit_attempt" "$submit_attempts" "$retry_delay" >&2
-+  sleep "$retry_delay"
-+done
