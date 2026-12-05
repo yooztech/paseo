@@ -4749,7 +4749,7 @@ index a6ccf3f2cc28ea667cd2636a19b2da5c70172e59..58843e71d10d2c1c8fd789a91350ccae
      );
      await writeFile(
 diff --git a/packages/server/src/server/session.test.ts b/packages/server/src/server/session.test.ts
-index 7c2cbac230f1f7f51ffcc4c354f3e825466b4f11..111f53dc54b27cd0fbdd0139ad16835ca43cf5c6 100644
+index 6f6e3cbd4b0e0029a9f31bd5451f7391f65b31f1..29ca6599f98375c618a9c30bf2d40a5e3f004109 100644
 --- a/packages/server/src/server/session.test.ts
 +++ b/packages/server/src/server/session.test.ts
 @@ -327,6 +327,7 @@ interface SessionForTestOptions {
@@ -4784,7 +4784,7 @@ index 7c2cbac230f1f7f51ffcc4c354f3e825466b4f11..111f53dc54b27cd0fbdd0139ad16835c
          remoteUrl: "https://github.com/getpaseo/paseo.git",
          isPaseoOwnedWorktree: false,
 diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
-index 35234a5c1f1485654ec0a4bfaa4200d5ca6709e8..ee5bda6196b83810a8633e7374cf3335cf0fa21c 100644
+index 8775ba2d24fed35327cfeb34ce203e35b242fe89..fa65c724644d69c769d86131c0e8448750490372 100644
 --- a/packages/server/src/server/session.ts
 +++ b/packages/server/src/server/session.ts
 @@ -1217,6 +1217,8 @@ export class Session {
@@ -5708,7 +5708,7 @@ index bca3e1a85fd4b94ee8e7089116d7fec68401f346..7939063963f767626b332fe7c18264b4
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index bdc383338aebd5505a114627302d225f02f67b6f..a43b939f75d6e8d103ad93ffcb08670de645ebf7 100644
+index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..ca84bf0dcf00f4845ce34c23109f44d5e90e80fd 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
 @@ -323,6 +323,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
@@ -5719,7 +5719,7 @@ index bdc383338aebd5505a114627302d225f02f67b6f..a43b939f75d6e8d103ad93ffcb08670d
      requestWorkingTreeWatch: async () => ({
        repoRoot: null,
        unsubscribe: () => {},
-@@ -2349,6 +2350,8 @@ export class VoiceAssistantWebSocketServer {
+@@ -2350,6 +2351,8 @@ export class VoiceAssistantWebSocketServer {
          // gate and legacy fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
          forgeCheckDetails: true,
@@ -5728,7 +5728,7 @@ index bdc383338aebd5505a114627302d225f02f67b6f..a43b939f75d6e8d103ad93ffcb08670d
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2489,6 +2492,14 @@ export class VoiceAssistantWebSocketServer {
+@@ -2490,6 +2493,14 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
