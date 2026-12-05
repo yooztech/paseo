@@ -120,6 +120,24 @@ index 59fe207e5151fb8780c21159033f42476bddc24e..c23545db7f871b4e283506922c2f075d
 +  );
 +  await expect(page.getByTestId("changes-header").filter({ visible: true })).toBeVisible();
 +});
+diff --git a/packages/app/e2e/browser/compact-workspace-header.spec.ts b/packages/app/e2e/browser/compact-workspace-header.spec.ts
+index ca352e277e0b7e7779728e67ff367d00eb9a351f..3e7ac45c5beb0233c2a181d0eba96552d5a77b7b 100644
+--- a/packages/app/e2e/browser/compact-workspace-header.spec.ts
++++ b/packages/app/e2e/browser/compact-workspace-header.spec.ts
+@@ -172,9 +172,13 @@ test("compact header menu runs, shows, and stops workspace scripts", async ({ pa
+     await test.step("stopping a script keeps its page open in the stopped state", async () => {
+       await openRunningScriptPage(page, "web");
+       await expect(menuRow(page, "View service")).toBeVisible();
++      await expect(menuRow(page, "Open local address")).toBeVisible();
++      await expect(menuRow(page, "Copy local address")).toBeVisible();
+       await menuRow(page, "Stop").click();
+       await expect(menuRow(page, "Run")).toBeVisible({ timeout: 15_000 });
+       await expect(menuRow(page, "Stop")).toHaveCount(0);
++      await expect(menuRow(page, "Open local address")).toHaveCount(0);
++      await expect(menuRow(page, "Copy local address")).toHaveCount(0);
+ 
+       await goBackInMenu(page);
+       await expect(scriptRow(page, "web")).toHaveAccessibleName(/^web\s*exit \d+$/);
 diff --git a/packages/app/e2e/browser/composer-diff-stat.spec.ts b/packages/app/e2e/browser/composer-diff-stat.spec.ts
 index d197dfa4488426ce6d097a10d429c0bec3ef8e20..3a4b0056fc3b25fe1f6124d5401d1225768d433c 100644
 --- a/packages/app/e2e/browser/composer-diff-stat.spec.ts
@@ -6445,7 +6463,7 @@ index e8244f771227a2fe266ae8800d1a3de377c9aa32..aeb66542fd36199f9ff7d8e3dc8ee01e
      expect(en.workspace.tabs.actions.restorePane).toBe("Restore pane");
      expect(en.branchSwitcher.triggerTooltip).toBe("Switch workspace branch");
 diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
-index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..53a26cd1539da2c2d326777f1346d21acd688e57 100644
+index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..df265afa9fff8f5937d5bdc44ac237b434586066 100644
 --- a/packages/app/src/i18n/resources/ar.ts
 +++ b/packages/app/src/i18n/resources/ar.ts
 @@ -784,6 +784,9 @@ export const ar: TranslationResources = {
@@ -6458,8 +6476,17 @@ index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..53a26cd1539da2c2d326777f1346d21a
          closeOthers: "أغلق علامات التبويب الأخرى",
          moveToMain: "Move to main panel",
          reloadAgent: "إعادة تحميل الوكيل",
+@@ -891,6 +894,8 @@ export const ar: TranslationResources = {
+       actions: {
+         copyUrl: "نسخ الرابط",
+         openService: "عرض الخدمة",
++        openLocalUrl: "فتح العنوان المحلي",
++        copyLocalUrl: "نسخ العنوان المحلي",
+         restart: "إعادة التشغيل",
+         run: "يجري",
+         stop: "إيقاف",
 diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
-index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..9bf6ec47f6c627d7e4d061a8473a3804b2d9df12 100644
+index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..695f591d498afcf872151376376cf55e282803c5 100644
 --- a/packages/app/src/i18n/resources/en.ts
 +++ b/packages/app/src/i18n/resources/en.ts
 @@ -783,6 +783,9 @@ export const en = {
@@ -6472,8 +6499,17 @@ index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..9bf6ec47f6c627d7e4d061a8473a3804
          closeOthers: "Close other tabs",
          moveToMain: "Move to main panel",
          reloadAgent: "Reload agent",
+@@ -888,6 +891,8 @@ export const en = {
+       actions: {
+         copyUrl: "Copy URL",
+         openService: "View service",
++        openLocalUrl: "Open local address",
++        copyLocalUrl: "Copy local address",
+         restart: "Restart",
+         run: "Run",
+         stop: "Stop",
 diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
-index 3ab451a23dc7806550ce80ba804afc3107a6013a..4f069093d539d68ede5715ea53d9c95e4f976fba 100644
+index 3ab451a23dc7806550ce80ba804afc3107a6013a..0a1788f36c0d35d0e655d9295969cd15959e7e59 100644
 --- a/packages/app/src/i18n/resources/es.ts
 +++ b/packages/app/src/i18n/resources/es.ts
 @@ -790,6 +790,9 @@ export const es: TranslationResources = {
@@ -6486,8 +6522,17 @@ index 3ab451a23dc7806550ce80ba804afc3107a6013a..4f069093d539d68ede5715ea53d9c95e
          closeOthers: "Cerrar otras pestañas",
          moveToMain: "Mover al panel principal",
          reloadAgent: "Recargar agente",
+@@ -899,6 +902,8 @@ export const es: TranslationResources = {
+       actions: {
+         copyUrl: "Copiar URL",
+         openService: "Ver servicio",
++        openLocalUrl: "Abrir dirección local",
++        copyLocalUrl: "Copiar dirección local",
+         restart: "Reiniciar",
+         run: "Correr",
+         stop: "Detener",
 diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
-index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..9a628809971a54c36dbb2467ed1bf4f44dd9871a 100644
+index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..d12b6bbdaf8a1986e1c697fc92c932e70eeb09b1 100644
 --- a/packages/app/src/i18n/resources/fr.ts
 +++ b/packages/app/src/i18n/resources/fr.ts
 @@ -790,6 +790,9 @@ export const fr: TranslationResources = {
@@ -6500,8 +6545,17 @@ index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..9a628809971a54c36dbb2467ed1bf4f4
          closeOthers: "Fermer les autres onglets",
          moveToMain: "Déplacer vers le panneau principal",
          reloadAgent: "Recharger l’agent",
+@@ -900,6 +903,8 @@ export const fr: TranslationResources = {
+       actions: {
+         copyUrl: "Copier l’URL",
+         openService: "Voir le service",
++        openLocalUrl: "Ouvrir l’adresse locale",
++        copyLocalUrl: "Copier l’adresse locale",
+         restart: "Redémarrer",
+         run: "Lancer",
+         stop: "Arrêter",
 diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
-index 1f81ec2e378754bf0de40a89ba709f59fde25f21..331300da4e0997e1d4645752808231fa77625175 100644
+index 1f81ec2e378754bf0de40a89ba709f59fde25f21..5f0a9824ee1ec261b8d009d4a378ffc15d7ec663 100644
 --- a/packages/app/src/i18n/resources/ja.ts
 +++ b/packages/app/src/i18n/resources/ja.ts
 @@ -790,6 +790,9 @@ export const ja: TranslationResources = {
@@ -6514,8 +6568,17 @@ index 1f81ec2e378754bf0de40a89ba709f59fde25f21..331300da4e0997e1d4645752808231fa
          closeOthers: "他のタブを閉じる",
          moveToMain: "メインパネルへ移動",
          reloadAgent: "エージェントを再読み込み",
+@@ -895,6 +898,8 @@ export const ja: TranslationResources = {
+       actions: {
+         copyUrl: "URLをコピー",
+         openService: "サービスを表示",
++        openLocalUrl: "ローカルアドレスを開く",
++        copyLocalUrl: "ローカルアドレスをコピー",
+         restart: "再起動",
+         run: "実行",
+         stop: "停止",
 diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
-index a28d5dbba1400b9886e0ed732353435c2328b768..57b25af8af23592d8ffc8179cc323b84f54328b5 100644
+index a28d5dbba1400b9886e0ed732353435c2328b768..8c73c63d1c4deb7a464cd795fde082f3e38dfce1 100644
 --- a/packages/app/src/i18n/resources/ko.ts
 +++ b/packages/app/src/i18n/resources/ko.ts
 @@ -785,6 +785,9 @@ export const ko: TranslationResources = {
@@ -6528,8 +6591,17 @@ index a28d5dbba1400b9886e0ed732353435c2328b768..57b25af8af23592d8ffc8179cc323b84
          closeOthers: "다른 탭 닫기",
          moveToMain: "기본 패널로 이동",
          reloadAgent: "에이전트 다시 로드",
+@@ -891,6 +894,8 @@ export const ko: TranslationResources = {
+       actions: {
+         copyUrl: "URL 복사",
+         openService: "서비스 보기",
++        openLocalUrl: "로컬 주소 열기",
++        copyLocalUrl: "로컬 주소 복사",
+         restart: "다시 시작",
+         run: "실행",
+         stop: "중지",
 diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
-index 937adde0c9cb2b9837c41f1052e308322f35ac86..cfb8d0c466d6c3fc4a95022e33e1b23ebddbcd38 100644
+index 937adde0c9cb2b9837c41f1052e308322f35ac86..13e46eab9a76b9d675e99e6b2925e6190552c9cf 100644
 --- a/packages/app/src/i18n/resources/pt-BR.ts
 +++ b/packages/app/src/i18n/resources/pt-BR.ts
 @@ -789,6 +789,9 @@ export const ptBR: TranslationResources = {
@@ -6542,8 +6614,17 @@ index 937adde0c9cb2b9837c41f1052e308322f35ac86..cfb8d0c466d6c3fc4a95022e33e1b23e
          closeOthers: "Fechar outras abas",
          moveToMain: "Mover para o painel principal",
          reloadAgent: "Recarregar agente",
+@@ -895,6 +898,8 @@ export const ptBR: TranslationResources = {
+       actions: {
+         copyUrl: "Copiar URL",
+         openService: "Ver serviço",
++        openLocalUrl: "Abrir endereço local",
++        copyLocalUrl: "Copiar endereço local",
+         restart: "Reiniciar",
+         run: "Executar",
+         stop: "Parar",
 diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
-index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..0b5065919b7a62100135962d2d124d8cd521aad3 100644
+index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..dc44cd6a70aa003a4614ed3c1a47508d370afdce 100644
 --- a/packages/app/src/i18n/resources/ru.ts
 +++ b/packages/app/src/i18n/resources/ru.ts
 @@ -792,6 +792,9 @@ export const ru: TranslationResources = {
@@ -6556,8 +6637,17 @@ index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..0b5065919b7a62100135962d2d124d8c
          closeOthers: "Закрыть другие вкладки",
          moveToMain: "Переместить на основную панель",
          reloadAgent: "Перезагрузить агента",
+@@ -900,6 +903,8 @@ export const ru: TranslationResources = {
+       actions: {
+         copyUrl: "Скопировать URL",
+         openService: "Открыть сервис",
++        openLocalUrl: "Открыть локальный адрес",
++        copyLocalUrl: "Скопировать локальный адрес",
+         restart: "Перезапустить",
+         run: "Запустить",
+         stop: "Остановить",
 diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
-index da432a23006449bc6636f80a6f1c054fa7efbb27..e507c95d991ae76282b1dbc14b7016f7fbe4d4f9 100644
+index da432a23006449bc6636f80a6f1c054fa7efbb27..db909b1bfa941b0f7fcb4ac7d2e63139de2d0283 100644
 --- a/packages/app/src/i18n/resources/zh-CN.ts
 +++ b/packages/app/src/i18n/resources/zh-CN.ts
 @@ -784,6 +784,9 @@ export const zhCN: TranslationResources = {
@@ -6570,6 +6660,15 @@ index da432a23006449bc6636f80a6f1c054fa7efbb27..e507c95d991ae76282b1dbc14b7016f7
          closeOthers: "关闭其他标签",
          moveToMain: "移至主面板",
          reloadAgent: "重新加载 Agent",
+@@ -887,6 +890,8 @@ export const zhCN: TranslationResources = {
+       actions: {
+         copyUrl: "复制 URL",
+         openService: "查看服务",
++        openLocalUrl: "打开本机地址",
++        copyLocalUrl: "复制本机地址",
+         restart: "重启",
+         run: "运行",
+         stop: "停止",
 diff --git a/packages/app/src/panels/agent-panel.tsx b/packages/app/src/panels/agent-panel.tsx
 index c612d60431e10326d6387f522feaa787cc4a4a5c..109812c27741369310955bcffefbe7c771810658 100644
 --- a/packages/app/src/panels/agent-panel.tsx
@@ -7516,7 +7615,7 @@ index 2d6db41e45e38c72a3067d9f281c2062d40cac0f..afce0b1873f6d431ec7b0e3325757fcf
            ) : null}
            {showTunnelSection ? <ServiceTunnelRows script={script} actions={actions} /> : null}
 diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
-index ceddf52afbb4bab7d9e60f8e7de30f99af7beae1..8c8eac7941c8272e56ab292dab05c445ae6b7a0e 100644
+index ceddf52afbb4bab7d9e60f8e7de30f99af7beae1..d3dde812cdcf9856783960523ff1dd03784f87d1 100644
 --- a/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
 +++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-menu-pages.tsx
 @@ -24,7 +24,7 @@ import type { WorkspaceDescriptor } from "@/stores/session-store";
@@ -7609,7 +7708,7 @@ index ceddf52afbb4bab7d9e60f8e7de30f99af7beae1..8c8eac7941c8272e56ab292dab05c445
 +            onSelect={handleOpenLocal}
 +            testID={`workspace-script-${scriptName}-open-local`}
 +          >
-+            {t("workspace.scripts.actions.openService")}
++            {t("workspace.scripts.actions.openLocalUrl")}
 +          </DropdownMenuItem>
 +          <DropdownMenuItem
 +            leading={COPY_URL_ICON}
@@ -7617,7 +7716,7 @@ index ceddf52afbb4bab7d9e60f8e7de30f99af7beae1..8c8eac7941c8272e56ab292dab05c445
 +            onSelect={handleCopyLocal}
 +            testID={`workspace-script-${scriptName}-copy-local`}
 +          >
-+            {t("workspace.scripts.actions.copyUrl")}
++            {t("workspace.scripts.actions.copyLocalUrl")}
 +          </DropdownMenuItem>
 +        </>
 +      ) : null}
