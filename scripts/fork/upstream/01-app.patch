@@ -6721,6 +6721,19 @@ index 994c22732a992337f50cf02757174b763ef56ac2..46dcf2e6d4dcd1738a8cfc70bf756101
      case "new_tab":
        return i18n.t("workspace.tabs.actions.newTab");
      case "draft":
+diff --git a/packages/app/src/plugins/workspace-layout/index.test.ts b/packages/app/src/plugins/workspace-layout/index.test.ts
+index 684fb774893847cb29937cb3d02d3140872fcbfd..cb8e9fef33805803a24044ccb7cabe90e3bcf7ff 100644
+--- a/packages/app/src/plugins/workspace-layout/index.test.ts
++++ b/packages/app/src/plugins/workspace-layout/index.test.ts
+@@ -295,6 +295,8 @@ describe("reading the layout", () => {
+       { panelId: "paseo/new_tab", paneId: "main" },
+       { panelId: "paseo/files", paneId: "explorer" },
+       { panelId: "paseo/changes", paneId: "explorer" },
++      { panelId: "paseo/repository_graph", paneId: "explorer" },
++      { panelId: "paseo/branch_ci", paneId: "explorer" },
+     ]);
+     expect(tab(layout, state.tabs[1].id).locations).toEqual(["explorer"]);
+   });
 diff --git a/packages/app/src/runtime/replica-cache/index.ts b/packages/app/src/runtime/replica-cache/index.ts
 index 9b48331e616760649e47740df40819492c4b57ef..b3485ca29f612094a43b2924cb6110076785c7ce 100644
 --- a/packages/app/src/runtime/replica-cache/index.ts
@@ -10797,3 +10810,16 @@ index 0e423b02c37acc0628fcf6a7203db8434b279f98..adda9ff20df044dfd9fc372cb668d637
 +    ).toEqual([...previousExplorerTabs, "pull_request"]);
    });
  });
+diff --git a/packages/app/test-stubs/lucide-react-native.ts b/packages/app/test-stubs/lucide-react-native.ts
+index 98ca17cdd5f83f72ff3a4049d447aa7d27b9a40d..4fe966c4faf7e6c956ff41471c60a3cd8b62da50 100644
+--- a/packages/app/test-stubs/lucide-react-native.ts
++++ b/packages/app/test-stubs/lucide-react-native.ts
+@@ -67,6 +67,8 @@ export const Info = StubIcon;
+ export const Layers = StubIcon;
+ export const Link = StubIcon;
+ export const Link2 = StubIcon;
++export const Lock = StubIcon;
++export const LockOpen = StubIcon;
+ export const MessageSquare = StubIcon;
+ export const MessageSquarePlus = StubIcon;
+ export const Mic = StubIcon;
