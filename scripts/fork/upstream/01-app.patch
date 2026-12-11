@@ -1,3 +1,48 @@
+diff --git a/packages/app/e2e/browser/changes-pane.spec.ts b/packages/app/e2e/browser/changes-pane.spec.ts
+index f718bf5ec596126d5e4cfc3a169c40cb4c2d71df..ab2a5500d69ae77b0ee16d78415679865f3768f3 100644
+--- a/packages/app/e2e/browser/changes-pane.spec.ts
++++ b/packages/app/e2e/browser/changes-pane.spec.ts
+@@ -612,6 +612,7 @@ test("Changes treats a worktree on the default branch as on its base and labels
+   await test.step("pinning origin main drops the qualifier again", async () => {
+     await chooseBase(page, picker, "origin/main");
+     await expect(picker).toHaveText("main");
++    await expectNoFeatureActions(page);
+   });
+ });
+ 
+@@ -2340,17 +2341,25 @@ async function chooseBase(page: Page, picker: Locator, label: string): Promise<v
+     .click();
+ }
+ 
+-// Merging, merging the base in and opening a PR only make sense on a branch off the base.
++// On the base the fork keeps Archive in Workspace actions, with no primary button.
+ async function expectNoFeatureActions(page: Page): Promise<void> {
+-  await expect(page.getByTestId("changes-primary-cta")).toHaveAccessibleName("Archive workspace", {
+-    timeout: 30_000,
+-  });
+-  await page.getByTestId("changes-primary-cta-caret").click();
+-  await expect(page.getByTestId("changes-primary-cta-menu")).toBeVisible();
++  const trigger = page.getByTestId("changes-actions-menu-trigger");
++  await expect(trigger).toHaveAccessibleName("Workspace actions", { timeout: 30_000 });
++  await expect(page.getByTestId("changes-primary-cta")).toBeHidden();
++  await trigger.click();
++  const menu = page.getByTestId("changes-primary-cta-menu");
++  await expect(menu).toBeVisible();
++  for (const label of ["Pull", "Push", "Pull and push"]) {
++    await expect(menu.getByText(label, { exact: true })).toBeVisible();
++  }
++  const archive = menu.getByTestId("workspace-archive-action");
++  await expect(archive.getByText("Archive workspace", { exact: true })).toBeVisible();
++  await expect(archive).toBeEnabled();
+   for (const action of ["merge-branch", "merge-from-base", "pr"]) {
+-    await expect(page.getByTestId(`changes-menu-${action}`)).toHaveCount(0);
++    await expect(menu.getByTestId(`changes-menu-${action}`)).toHaveCount(0);
+   }
+   await page.keyboard.press("Escape");
++  await expect(menu).toBeHidden();
+ }
+ 
+ async function expectNoGitActionLeft(page: Page): Promise<void> {
 diff --git a/packages/app/e2e/browser/compact-git-actions-menu.spec.ts b/packages/app/e2e/browser/compact-git-actions-menu.spec.ts
 index 59fe207e5151fb8780c21159033f42476bddc24e..c23545db7f871b4e283506922c2f075dbd9169ff 100644
 --- a/packages/app/e2e/browser/compact-git-actions-menu.spec.ts
@@ -5106,10 +5151,10 @@ index 0000000000000000000000000000000000000000..87547b8b1b5bb032471472dfd4ad11b7
 +}
 diff --git a/packages/app/src/fork/repository-graph/pane.tsx b/packages/app/src/fork/repository-graph/pane.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..84263aab740e5b6932059c8be60e0238be9bff67
+index 0000000000000000000000000000000000000000..57bec7ce2a0e3b51d860edebf11ec94107c51387
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/pane.tsx
-@@ -0,0 +1,1288 @@
+@@ -0,0 +1,1299 @@
 +import { useCallback, useMemo, useState } from "react";
 +import { ScrollView, Text, View, type ListRenderItemInfo } from "react-native";
 +import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -5594,6 +5639,7 @@ index 0000000000000000000000000000000000000000..84263aab740e5b6932059c8be60e0238
 +  onOpenFile: (path: string) => void;
 +}) {
 +  const { t } = useTranslation();
++  const isCompact = useIsCompactFormFactor();
 +  const query = useRepositoryGraphCommitDetails({ serverId, cwd, sha, enabled: true });
 +
 +  if (!query.supported) {
@@ -5622,8 +5668,19 @@ index 0000000000000000000000000000000000000000..84263aab740e5b6932059c8be60e0238
 +  const formatDate = (value: string) => new Date(value).toLocaleString();
 +  return (
 +    <View style={styles.details} testID={`repository-graph-details-${details.sha.slice(0, 7)}`}>
-+      <View style={styles.detailColumns}>
-+        <ScrollView style={styles.summaryPane} contentContainerStyle={styles.summaryContent}>
++      <View
++        style={[
++          styles.detailColumns,
++          isCompact ? styles.detailColumnsCompact : styles.detailColumnsWide,
++        ]}
++      >
++        <ScrollView
++          style={[
++            styles.summaryPane,
++            isCompact ? styles.summaryPaneCompact : styles.summaryPaneWide,
++          ]}
++          contentContainerStyle={styles.summaryContent}
++        >
 +          <DetailField label={t("workspace.repositoryGraph.commit")} value={details.sha} mono />
 +          <DetailField
 +            label={t("workspace.repositoryGraph.parents")}
@@ -6351,13 +6408,12 @@ index 0000000000000000000000000000000000000000..84263aab740e5b6932059c8be60e0238
 +    borderBottomWidth: 2,
 +    borderBottomColor: theme.colors.borderAccent,
 +  },
-+  detailColumns: { flex: 1, flexDirection: { xs: "column", md: "row" } },
-+  summaryPane: {
-+    flex: 1,
-+    borderRightWidth: { xs: 0, md: 1 },
-+    borderBottomWidth: { xs: 1, md: 0 },
-+    borderColor: theme.colors.borderAccent,
-+  },
++  detailColumns: { flex: 1 },
++  detailColumnsCompact: { flexDirection: "column" },
++  detailColumnsWide: { flexDirection: "row" },
++  summaryPane: { flex: 1, borderColor: theme.colors.borderAccent },
++  summaryPaneCompact: { borderBottomWidth: 1 },
++  summaryPaneWide: { borderRightWidth: 1 },
 +  summaryContent: { padding: theme.spacing[3] },
 +  detailField: { flexDirection: "row", gap: theme.spacing[2], marginBottom: 2 },
 +  detailLabel: { color: theme.colors.foreground, fontSize: theme.fontSize.sm, fontWeight: "600" },
@@ -6415,15 +6471,16 @@ index 0000000000000000000000000000000000000000..1b0e700c363c732b8092732d771ab9f7
 +}
 diff --git a/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx b/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2677d08aeb60e16efd76231d8f44f39235a33448
+index 0000000000000000000000000000000000000000..edb0c5e4a54f7b558accc2d03497e8323f8076fe
 --- /dev/null
 +++ b/packages/app/src/fork/repository-graph/ref-delete-modal.browser.test.tsx
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +import React, { act } from "react";
-+import { createRoot, type Root } from "react-dom/client";
++import type { Root } from "react-dom/client";
 +import { I18nextProvider } from "react-i18next";
 +import { page } from "vitest/browser";
 +import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { createRegistriesRoot } from "@/core-actions/testing";
 +import { i18n } from "@/i18n/i18next";
 +import { RefDeleteModal } from "./ref-delete-modal";
 +
@@ -6434,7 +6491,7 @@ index 0000000000000000000000000000000000000000..2677d08aeb60e16efd76231d8f44f392
 +  await i18n.changeLanguage("en");
 +  container = document.createElement("div");
 +  document.body.appendChild(container);
-+  root = createRoot(container);
++  root = createRegistriesRoot(container);
 +});
 +
 +afterEach(() => {

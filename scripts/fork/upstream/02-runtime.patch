@@ -10328,6 +10328,76 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
    private broadcastCapabilitiesUpdate(): void {
      this.broadcastServerInfoUpdate();
    }
+diff --git a/packages/server/src/server/workspace-create-worktree-source.e2e.test.ts b/packages/server/src/server/workspace-create-worktree-source.e2e.test.ts
+index bd8cc210b7b5f28ff5a8dfde73aaf8a8aaed8f34..303a0c2c30a84dca35513ed374e25bd31a05da73 100644
+--- a/packages/server/src/server/workspace-create-worktree-source.e2e.test.ts
++++ b/packages/server/src/server/workspace-create-worktree-source.e2e.test.ts
+@@ -530,15 +530,15 @@ function commitFile(cwd: string, name: string, content: string): void {
+ }
+ 
+ test.each([
+-  ["refs/heads/main", "refs/remotes/origin/main"],
+-  ["refs/remotes/origin/main", "refs/heads/main"],
++  ["refs/heads/main", "refs/remotes/origin/main", null],
++  ["refs/remotes/origin/main", "refs/heads/main", "origin"],
+ ])(
+   "restore preserves %s through comparison, update and local merge",
+-  async (baseRef, conflictingRef) => {
++  async (baseRef, conflictingRef, remote) => {
+     const workspace = await createRestorableWorkspace(baseRef);
+     await archiveAndRestoreWorkspace(workspace);
+     await expectRestoredComparison(workspace, conflictingRef);
+-    await updateFromOriginalBase(workspace);
++    await updateFromOriginalBase(workspace, remote);
+     await expectMergeIntoLocalBase(workspace);
+   },
+   180000,
+@@ -548,7 +548,7 @@ test("restore preserves upstream comparison and update but rejects a missing loc
+   const workspace = await createRestorableWorkspace("refs/remotes/upstream/main");
+   await archiveAndRestoreWorkspace(workspace);
+   await expectRestoredComparison(workspace, "refs/heads/main");
+-  await updateFromOriginalBase(workspace);
++  await updateFromOriginalBase(workspace, "upstream");
+   await expectMissingLocalMergeTarget(workspace);
+ }, 180000);
+ 
+@@ -628,6 +628,8 @@ async function expectRestoredComparison(
+   expect(runGit(cwd, "branch", "--show-current")).toBe("feature/restore");
+   expect(await client.getCheckoutStatus(cwd)).toMatchObject({
+     baseRef: "main",
++    baseRefExact: baseRef,
++    comparisonBaseRef: baseRef,
+     aheadBehind: { ahead: 1, behind: 0 },
+   });
+   const history = await client.listCheckoutCommits(cwd);
+@@ -648,15 +650,24 @@ async function expectRestoredComparison(
+   ).toContain("Base ref mismatch");
+ }
+ 
+-async function updateFromOriginalBase({ client, repoDir, cwd, baseRef }: RestorableWorkspace) {
++async function updateFromOriginalBase(
++  { client, repoDir, cwd, baseRef }: RestorableWorkspace,
++  remote: string | null,
++) {
+   // Advance only the chosen base; Update must not merge a same-named alternative.
+   runGit(repoDir, "switch", "--detach", baseRef);
+   commitFile(repoDir, "base-update.txt", `${baseRef}\n`);
+   const baseUpdate = runGit(repoDir, "rev-parse", "HEAD");
+-  runGit(repoDir, "update-ref", baseRef, baseUpdate);
++  if (remote === null) {
++    runGit(repoDir, "update-ref", baseRef, baseUpdate);
++  } else {
++    // Refresh fetches origin; changing only its cached tracking ref would be undone.
++    runGit(repoDir, "push", remote, "HEAD:refs/heads/main");
++  }
+   runGit(repoDir, "switch", "main");
+-  await client.checkoutRefresh(cwd);
++  expect(await client.checkoutRefresh(cwd)).toMatchObject({ success: true, error: null });
+   expect(await client.getCheckoutStatus(cwd)).toMatchObject({
++    comparisonBaseRef: baseRef,
+     aheadBehind: { ahead: 1, behind: 1 },
+   });
+   expect((await client.checkoutMergeFromBase(cwd, { baseRef: "main" })).error).toBeNull();
 diff --git a/packages/server/src/server/workspace-directory.ts b/packages/server/src/server/workspace-directory.ts
 index 4263935c83857eb5c723db31d700869c64c50b94..c581153ba03ccdc2b6f21d3e50eeb6143bb4ebba 100644
 --- a/packages/server/src/server/workspace-directory.ts
@@ -10450,7 +10520,7 @@ index 88e23bd00999397258c5bb1b5d4bf8d2c8c0470b..4ebfd390f696d1890162defd124f9020
      subscription.unsubscribe();
      service.dispose();
 diff --git a/packages/server/src/server/workspace-git-service.primitive.test.ts b/packages/server/src/server/workspace-git-service.primitive.test.ts
-index 565d16efe285eef82ac104ec874817852b58fd7a..d0f83eeea28e3833c2f04a51eae0cbe15049779f 100644
+index 565d16efe285eef82ac104ec874817852b58fd7a..46eef71c71b5a264b4e89dda71bdfb0eaaae6f69 100644
 --- a/packages/server/src/server/workspace-git-service.primitive.test.ts
 +++ b/packages/server/src/server/workspace-git-service.primitive.test.ts
 @@ -77,6 +77,8 @@ function createCheckoutFacts(
@@ -10473,16 +10543,18 @@ index 565d16efe285eef82ac104ec874817852b58fd7a..d0f83eeea28e3833c2f04a51eae0cbe1
      aheadBehind: { ahead: 0, behind: 0 },
      aheadOfOrigin: 0,
      behindOfOrigin: 0,
-@@ -177,6 +183,8 @@ function createBaseSnapshot(cwd: string): WorkspaceGitRuntimeSnapshot {
+@@ -177,6 +183,10 @@ function createBaseSnapshot(cwd: string): WorkspaceGitRuntimeSnapshot {
        isPaseoOwnedWorktree: false,
        isDirty: false,
        baseRef: "main",
 +      defaultBaseRef: "refs/heads/main",
 +      baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++      hasChangesFromBase: null,
++      hasChangesFromOrigin: null,
        aheadBehind: { ahead: 0, behind: 0 },
        aheadOfOrigin: 0,
        behindOfOrigin: 0,
-@@ -349,6 +357,7 @@ function buildDefaultServiceDeps() {
+@@ -349,6 +359,7 @@ function buildDefaultServiceDeps() {
      getCheckoutSnapshotFacts: vi.fn(async (cwd: string) => createCheckoutFacts(cwd)),
      getCheckoutRefDerivedState: vi.fn(async (_cwd, facts, current) => ({
        ...current,
@@ -10490,7 +10562,7 @@ index 565d16efe285eef82ac104ec874817852b58fd7a..d0f83eeea28e3833c2f04a51eae0cbe1
        upstreamStatus: facts.upstreamStatus,
      })),
      getCheckoutStatus: vi.fn(async (cwd: string) => createCheckoutStatus(cwd)),
-@@ -584,6 +593,10 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
+@@ -584,6 +595,10 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
      await expect(service.getSnapshot(REPO_CWD)).resolves.toEqual(createSnapshot(REPO_CWD));
      expect(listener.mock.lastCall?.[0] ?? null).toEqual(createSnapshot(REPO_CWD));
  
@@ -11484,7 +11556,7 @@ index 57e812ef4c27b85085f1d22dce77eb1fedbbb579..db1c4a0abeb1bd79582cf5a000c310a0
    createPullRequest(options: CreatePullRequestOptions): Promise<PullRequestCreateResult>;
    mergePullRequest(options: MergePullRequestOptions): Promise<PullRequestMergeResult>;
 diff --git a/packages/server/src/services/github-service.test.ts b/packages/server/src/services/github-service.test.ts
-index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be98f1de2d 100644
+index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..4b03f161f78e4e795885aee71c487952b3d54371 100644
 --- a/packages/server/src/services/github-service.test.ts
 +++ b/packages/server/src/services/github-service.test.ts
 @@ -595,9 +595,9 @@ describe("ForgeService", () => {
@@ -11768,7 +11840,28 @@ index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be
    it("loads GitHub merge, auto-merge, permission, policy, and queue facts for PR 993 shape", async () => {
      const runner = createScriptedRunner([
        currentPullRequestJson({
-@@ -3741,6 +3879,7 @@ describe("ForgeService", () => {
+@@ -3697,7 +3835,7 @@ describe("ForgeService", () => {
+     }
+   });
+ 
+-  it("resolves fork PR heads to the parent repository when gh pr view returns a stale branch match", async () => {
++  it("finds the origin's parent PR even when gh defaults to a different repository", async () => {
+     const runner = createScriptedRunner([
+       currentPullRequestJson({
+         number: 7,
+@@ -3706,6 +3844,11 @@ describe("ForgeService", () => {
+         headRefName: "old-branch",
+       }),
+       JSON.stringify({
++        owner: { login: "defaultOwner" },
++        name: "parentRepo",
++        parent: { owner: { login: "wrongParent" }, name: "parentRepo" },
++      }),
++      JSON.stringify({
+         owner: { login: "forkOwner" },
+         name: "parentRepo",
+         parent: { owner: { login: "parentOwner" }, name: "parentRepo" },
+@@ -3741,6 +3884,7 @@ describe("ForgeService", () => {
      const service = createGitHubService({
        runner: runner.runner,
        resolveGhPath: async () => "/usr/bin/gh",
@@ -11776,12 +11869,13 @@ index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be
        now: () => 100,
      });
  
-@@ -3757,8 +3896,16 @@ describe("ForgeService", () => {
+@@ -3756,9 +3900,18 @@ describe("ForgeService", () => {
+       title: "Real fork PR",
        headRefName: "feature/fork",
      });
-     expect(runner.calls.slice(0, 5).map((call) => call.args)).toEqual([
+-    expect(runner.calls.slice(0, 5).map((call) => call.args)).toEqual([
 -      ["pr", "view", "--json", CURRENT_PR_STATUS_FIELDS],
--      ["repo", "view", "--json", "owner,name,parent,defaultBranchRef"],
++    expect(runner.calls.slice(0, 6).map((call) => call.args)).toEqual([
 +      [
 +        "pr",
 +        "view",
@@ -11791,11 +11885,12 @@ index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be
 +        "--json",
 +        CURRENT_PR_STATUS_FIELDS,
 +      ],
+       ["repo", "view", "--json", "owner,name,parent,defaultBranchRef"],
 +      ["repo", "view", "forkOwner/parentRepo", "--json", "owner,name,parent,defaultBranchRef"],
        ["api", `repos/parentOwner/parentRepo/pulls?${FORK_PR_QUERY}`],
        ["pr", "view", "41", "--repo", "parentOwner/parentRepo", "--json", CURRENT_PR_STATUS_FIELDS],
        ["pr", "view", "42", "--repo", "parentOwner/parentRepo", "--json", CURRENT_PR_STATUS_FIELDS],
-@@ -4843,9 +4990,10 @@ describe("ForgeService", () => {
+@@ -4843,9 +4996,10 @@ describe("ForgeService", () => {
  
      const first = service.getCurrentPullRequestStatus({ cwd: "/repo", headRef: "feature/fork" });
      const second = service.getCurrentPullRequestStatus({ cwd: "/repo", headRef: "feature/fork" });
@@ -11809,7 +11904,7 @@ index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be
      for (let i = 0; i < 10 && runner.calls.length < 2; i += 1) {
        await Promise.resolve();
 diff --git a/packages/server/src/services/github-service.ts b/packages/server/src/services/github-service.ts
-index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0688c816e 100644
+index 3964787be0bd71d9dc18076f127fa666ee92ad1f..3e75a9da3d1c34c0a99fc07c952403bd899844e6 100644
 --- a/packages/server/src/services/github-service.ts
 +++ b/packages/server/src/services/github-service.ts
 @@ -22,6 +22,7 @@ import {
@@ -12056,7 +12151,7 @@ index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0
  function assertDirectPullRequestMergeReady(input: MergePullRequestOptions): void {
    const github = getGithubStatusFacts(input.status);
    if (!github) {
-@@ -3547,36 +3554,35 @@ function isGitHubRateLimitError(error: unknown): boolean {
+@@ -3547,36 +3554,44 @@ function isGitHubRateLimitError(error: unknown): boolean {
  async function loadCurrentPullRequestView(
    options: CurrentPullRequestLookup & {
      resolveOriginRepo(): Promise<string | null>;
@@ -12071,10 +12166,19 @@ index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0
 -  const readRepo = () => (repoRead ??= fetchRepoView());
 -  const status = await resolveCurrentPullRequestView({ ...options, readRepo });
 +  const originRepo = await options.resolveOriginRepo();
-+  // Use the origin's metadata for both parent fallback and the default branch.
-+  // Explicit reads also share the upstream repo-view cache with forge-web.
++  // The workspace owns the explicit reference lookup and its retry schedule.
++  // Start with the clone's PR metadata; use it only if it describes origin.
 +  let repoRead: Promise<z.infer<typeof GitHubRepoViewSchema> | null> | undefined;
-+  const readRepo = () => (repoRead ??= options.readRepoView(originRepo ?? undefined));
++  const readRepo = () =>
++    (repoRead ??= (async () => {
++      const repo = await options.readRepoView();
++      if (!originRepo || !repo) return repo;
++      const owner = repo.owner?.login;
++      if (!owner || !repo.name) return null;
++      return `${owner}/${repo.name}`.toLowerCase() === originRepo.toLowerCase()
++        ? repo
++        : options.readRepoView(originRepo);
++    })());
 +  const status = await resolveCurrentPullRequestView({ ...options, originRepo, readRepo });
    if (!status || status.state === "open") {
      return status;
@@ -12106,7 +12210,7 @@ index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0
    const viewMatch = viewCandidate
      ? pickPullRequestCandidate({
          candidates: [viewCandidate],
-@@ -3588,40 +3594,75 @@ async function resolveCurrentPullRequestView(
+@@ -3588,40 +3603,75 @@ async function resolveCurrentPullRequestView(
    if (viewMatch?.status.state === "open") {
      return viewMatch.status;
    }
@@ -12208,7 +12312,7 @@ index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0
  }
  
  // A fork checkout's pull request lives in the parent repository, where only
-@@ -3760,8 +3801,13 @@ async function tryCurrentPullRequestView(options: {
+@@ -3760,8 +3810,13 @@ async function tryCurrentPullRequestView(options: {
    headRef: string;
    args?: string[];
    run: (args: string[], options: GitHubCommandRunnerOptions) => Promise<string>;
@@ -12223,7 +12327,7 @@ index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0
    try {
      const stdout = await runCurrentPullRequestStatusCommand({
        cwd: options.cwd,
-@@ -3784,8 +3830,12 @@ async function listCurrentPullRequestCandidates(options: {
+@@ -3784,8 +3839,12 @@ async function listCurrentPullRequestCandidates(options: {
    cwd: string;
    headRef: string;
    run: (args: string[], options: GitHubCommandRunnerOptions) => Promise<string>;
