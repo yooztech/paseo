@@ -1,5 +1,5 @@
 diff --git a/.gitignore b/.gitignore
-index c0f59f93789f883827290c47700b4d9b4df79e1e..b13cb307b7c6377f2f54c3d14c7b8434cb3001c6 100644
+index 9ca05dbc85c8e50832dd69db0b713aa1f497d757..f36885aadd6bdd7dd268c7203af19368d3fb21fc 100644
 --- a/.gitignore
 +++ b/.gitignore
 @@ -7,6 +7,7 @@ dist/
@@ -11,15 +11,15 @@ index c0f59f93789f883827290c47700b4d9b4df79e1e..b13cb307b7c6377f2f54c3d14c7b8434
  # Environment variables
  .env
 diff --git a/package.json b/package.json
-index 5ee056cf11361044715880e77172d630a44cc385..2e4b293a3d48b4a9227d1fdfa551b31d8afd978d 100644
+index 605c4911e2ab4d1db9952a7dd47cc0dc690560a5..bec67302d57ad7992b88ac5fa856a0e7d3d667c5 100644
 --- a/package.json
 +++ b/package.json
-@@ -129,7 +129,10 @@
-     "release:push": "node scripts/push-current-release-tag.mjs",
-     "release:ship": "npm run release:push && npm run release:publish",
-     "release:ship:beta": "npm run release:push && npm run release:publish:beta",
--    "release:reconcile": "node scripts/reconcile-release.mjs"
-+    "release:reconcile": "node scripts/reconcile-release.mjs",
+@@ -133,7 +133,10 @@
+     "gpui:install": "node scripts/gpui.mjs install",
+     "gpui:bundle": "node scripts/gpui.mjs bundle",
+     "build:gpui": "node scripts/gpui.mjs build",
+-    "dev:gpui": "node scripts/gpui.mjs run"
++    "dev:gpui": "node scripts/gpui.mjs run",
 +    "release:fork:daemon": "node scripts/release-fork-daemon.mjs",
 +    "release:fork:desktop": "node scripts/release-fork-desktop.mjs",
 +    "release:fork:app": "node scripts/release-fork-app.mjs"
@@ -27,10 +27,34 @@ index 5ee056cf11361044715880e77172d630a44cc385..2e4b293a3d48b4a9227d1fdfa551b31d
    "devDependencies": {
      "@types/ws": "^8.5.14",
 diff --git a/packages/desktop/e2e/browser-tabs.e2e.mjs b/packages/desktop/e2e/browser-tabs.e2e.mjs
-index 17829dbd6c9233beee10b04e6436e3079f450219..d6a5a3f9b155e02dc69b90f41821f96abb2a6899 100644
+index d6e5abfddc05d910ae5cea5f5afc9bd17d25f430..9dcba28d28a28d82a721f434cc27016910806317 100644
 --- a/packages/desktop/e2e/browser-tabs.e2e.mjs
 +++ b/packages/desktop/e2e/browser-tabs.e2e.mjs
-@@ -1074,7 +1074,9 @@ async function runRegression({
+@@ -1029,6 +1029,23 @@ async function verifyBackgroundTypingStaysInGuest({ page, client, serverId, brow
+   await composer.fill("");
+ }
+ 
++async function verifyBackgroundClickPreservesActiveTab({
++  client,
++  browserId,
++  agentTab,
++  browserTab,
++}) {
++  const { snapshot } = await callBrowserTool(client, "browser_snapshot", { browserId });
++  const inputRef = snapshot.match(/textbox "Typing target" \[ref=(@e\d+)\]/)?.[1];
++  assert(inputRef, "browser_snapshot did not expose the typing target input");
++  await callBrowserTool(client, "browser_click", { browserId, ref: inputRef });
++  assert(
++    (await agentTab.getAttribute("aria-selected")) === "true" &&
++      (await browserTab.getAttribute("aria-selected")) === "false",
++    "Background browser automation activated the browser tab",
++  );
++}
++
+ async function runRegression({
+   page,
+   client,
+@@ -1179,7 +1196,9 @@ async function runRegression({
    await selectDeviceSize(page, "Responsive");
    const responsiveViewport = await readViewport(client, browserId);
  
@@ -41,25 +65,24 @@ index 17829dbd6c9233beee10b04e6436e3079f450219..d6a5a3f9b155e02dc69b90f41821f96a
    await page.waitForFunction(
      ({ id, webContentsId }) => {
        const webview = document.querySelector(`[data-paseo-browser-id="${id}"]`);
-@@ -1088,6 +1090,17 @@ async function runRegression({
-     { id: browserId, webContentsId: firstGuest.webContentsId },
-     { timeout: timeoutMs },
-   );
-+  const backgroundSnapshot = await callBrowserTool(client, "browser_snapshot", { browserId });
-+  const backgroundInputRef = backgroundSnapshot.snapshot.match(
-+    /textbox "Typing target" \[ref=(@e\d+)\]/,
-+  )?.[1];
-+  assert(backgroundInputRef, `browser_snapshot did not expose the typing target input`);
-+  await callBrowserTool(client, "browser_click", { browserId, ref: backgroundInputRef });
-+  assert(
-+    (await agentTab.getAttribute("aria-selected")) === "true" &&
-+      (await browserTab.getAttribute("aria-selected")) === "false",
-+    "Background browser automation activated the browser tab",
-+  );
+@@ -1210,6 +1229,7 @@ async function runRegression({
+       `parked browser webview must emit no window app-regions: ${JSON.stringify(parkedAppRegions)}`,
+     );
+   }
++  await verifyBackgroundClickPreservesActiveTab({ client, browserId, agentTab, browserTab });
    try {
      await callBrowserTool(client, "browser_screenshot", { browserId });
    } catch (error) {
-@@ -1390,6 +1403,7 @@ async function runRegression({
+@@ -1254,7 +1274,7 @@ async function runRegression({
+     }
+   }, browserId);
+ 
+-  await originalDeck.getByTestId(`workspace-tab-browser_${browserId}`).click();
++  await browserTab.click();
+   await page.waitForFunction(
+     ({ id, webContentsId }) => {
+       const webview = document.querySelector(`[data-paseo-browser-id="${id}"]`);
+@@ -1512,6 +1532,7 @@ async function runRegression({
      viewport: "passed",
      guestFocus: "passed",
      overlayPlane: "passed",
@@ -67,7 +90,7 @@ index 17829dbd6c9233beee10b04e6436e3079f450219..d6a5a3f9b155e02dc69b90f41821f96a
      inactiveCapture: "passed",
      hiddenWindowCapture: "passed",
      list: "passed",
-@@ -1702,7 +1716,7 @@ async function main() {
+@@ -1888,7 +1909,7 @@ async function main() {
        profiles,
      });
      console.log(
@@ -196,7 +219,7 @@ index 0000000000000000000000000000000000000000..c5d97f1d5f0b5dc0ca7d9e7dc11f4c63
 +  });
 +}
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 057fd4a9478ea61a021a5a36494d65e132af10e7..9dc26f2d7d735a7da6d0f5bcb0e173dd0f57717c 100644
+index 3b378e845ef1969db2141cc70f9665a3849821ce..9e3d8013fa6091de8511aa20f90ace590057880e 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -37,7 +37,7 @@ extraResources:
@@ -258,10 +281,10 @@ index 008b77d15f39f62b6b702429531fb41768d9af2c..657a7076a227551144ee9be83af2c813
  const children = new Map();
  let stopping = false;
 diff --git a/packages/desktop/src/daemon/daemon-manager.ts b/packages/desktop/src/daemon/daemon-manager.ts
-index d0441bec79384dd91b4999c8a871abe9ec5869ad..897be7800d9e6d2a39d9dfef5a0f063626827b93 100644
+index 774e9b9a2b90955316a22a8a4b8c063fa034c879..12c26c5349ffa14285b4435c3415250753f3f7c1 100644
 --- a/packages/desktop/src/daemon/daemon-manager.ts
 +++ b/packages/desktop/src/daemon/daemon-manager.ts
-@@ -279,7 +279,15 @@ function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
+@@ -275,7 +275,15 @@ function shouldRestartForVersion(current: DesktopDaemonStatus): boolean {
    if (!current.desktopManaged) return false;
    const appVersion = normalizeVersion(resolveDesktopAppVersion());
    const daemonVersion = normalizeVersion(current.version);
@@ -543,25 +566,15 @@ index fb949b9f2adc3f5ff2fec8620f305dcbbf6c9f02..79fa7ca742bb908543b01ec233b5652d
  
    downloadUpdate(targetVersion: string): Promise<unknown> {
 diff --git a/packages/website/e2e/plugins.spec.ts b/packages/website/e2e/plugins.spec.ts
-index f0eb9e69ef95a304d894075f6f1e46a0016312d8..c758bdcf3b5620d8d5ac234ade4ad8b80ec5a73e 100644
+index b4cfbac295778801027b09ebcf557b5ca9f641a7..91575599b7fd301bdb348f098f2dcf6e13968d11 100644
 --- a/packages/website/e2e/plugins.spec.ts
 +++ b/packages/website/e2e/plugins.spec.ts
-@@ -61,6 +61,30 @@ async function scrollPluginCarousel(page: Page, section: string) {
-   await expect(cards.first()).not.toBeInViewport();
+@@ -22,6 +22,18 @@ function pluginCards(page: Page, section: string): Locator {
+     .filter({ hasNotText: /^See all$/ });
  }
  
-+test("enables copying the install command only after hydration", async ({ page, context }) => {
-+  await context.addInitScript(() => {
-+    Object.defineProperty(navigator, "clipboard", {
-+      configurable: true,
-+      value: {
-+        writeText: (text: string) => {
-+          Reflect.set(window, "__copied", text);
-+          return Promise.resolve();
-+        },
-+      },
-+    });
-+  });
++test("enables copying the install command only after hydration", async ({ page }) => {
++  await recordClipboard(page);
 +  const releaseScripts = await holdScripts(page);
 +  await page.goto("/plugins/omercnet/fresh-worktrees", { waitUntil: "commit" });
 +  const copyButton = page.getByRole("button", { name: "Copy to clipboard" });
@@ -569,16 +582,14 @@ index f0eb9e69ef95a304d894075f6f1e46a0016312d8..c758bdcf3b5620d8d5ac234ade4ad8b8
 +  await releaseScripts();
 +  await expect(copyButton).toBeEnabled();
 +  await copyButton.click();
-+  await expect
-+    .poll(() => page.evaluate(() => Reflect.get(window, "__copied")))
-+    .toBe("paseo plugin add omercnet/fresh-worktrees");
++  await expect.poll(() => copiedText(page)).toBe("paseo plugin add omercnet/fresh-worktrees");
 +});
 +
- test("browses from the directory into a category, a plugin, and its author", async ({
-   page,
-   context,
+ test("browses from the directory into a category, a plugin, and its author", async ({ page }) => {
+   await recordClipboard(page);
+   await openPlugins(page);
 diff --git a/packages/website/public/schemas/paseo.config.v1.json b/packages/website/public/schemas/paseo.config.v1.json
-index f13ba2f6aafab87a73508d751c3d2446c88d983e..9699e6b15188b395c7e3137a71bf5045e9ac128b 100644
+index 46b5cdc3433488b50d9bfe795caabefa75f8ae92..e83587a25465287196a25a84c626acd2060ef280 100644
 --- a/packages/website/public/schemas/paseo.config.v1.json
 +++ b/packages/website/public/schemas/paseo.config.v1.json
 @@ -259,19 +259,19 @@
@@ -605,7 +616,7 @@ index f13ba2f6aafab87a73508d751c3d2446c88d983e..9699e6b15188b395c7e3137a71bf5045
                "type": "string",
                "format": "uri"
              }
-@@ -603,6 +603,19 @@
+@@ -606,6 +606,19 @@
              },
              "instructions": {
                "type": "string"
@@ -626,7 +637,7 @@ index f13ba2f6aafab87a73508d751c3d2446c88d983e..9699e6b15188b395c7e3137a71bf5045
            },
            "additionalProperties": false
 diff --git a/packages/website/src/components/code-block.tsx b/packages/website/src/components/code-block.tsx
-index 64e168a5ac38dd39087b3bc4afd9f9a283b7bbaf..96b503f082911cf717288756417a47f5a633eb75 100644
+index 1b5cb1f93b2a9e8275a111dba09b397cd45f3743..bb58ab5791351e60072688eff6e68033f888d8ac 100644
 --- a/packages/website/src/components/code-block.tsx
 +++ b/packages/website/src/components/code-block.tsx
 @@ -14,6 +14,9 @@ const SIZE_PADDING: Record<NonNullable<CodeBlockProps["size"]>, string> = {
@@ -883,13 +894,14 @@ index 0000000000000000000000000000000000000000..14b2ccdb86e6ee097492c36c7a40ac17
 +  assert.ok((await stat(join(workspace, "packages/app/dist/app-v0.5.0-fork.2.ipa"))).isFile());
 +});
 diff --git a/scripts/ci-workflow.test.mjs b/scripts/ci-workflow.test.mjs
-index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ede1536552 100644
+index 7229fb1761e4307bf61c352cc35886b3b0e3dedb..6b93061256bb3e744cb8f29d0c8b6136ed673277 100644
 --- a/scripts/ci-workflow.test.mjs
 +++ b/scripts/ci-workflow.test.mjs
-@@ -14,6 +14,12 @@ const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
+@@ -22,6 +22,13 @@ const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
  const dockerWorkflowPath = new URL(".github/workflows/docker.yml", repoRoot);
  const nixWorkflowPath = new URL(".github/workflows/nix.yml", repoRoot);
  const desktopPackagesWorkflowPath = new URL(".github/workflows/desktop-packages.yml", repoRoot);
++const androidReleaseWorkflowPath = new URL(".github/workflows/android-apk-release.yml", repoRoot);
 +const websiteWorkflowPath = new URL(".github/workflows/deploy-website.yml", repoRoot);
 +const desktopReleaseWorkflowPath = new URL(".github/workflows/desktop-release.yml", repoRoot);
 +const packagePath = new URL("package.json", repoRoot);
@@ -899,7 +911,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
  const filtersPath = new URL(".github/ci-paths.yml", repoRoot);
  const serverTsconfigPath = new URL("packages/server/tsconfig.server.json", repoRoot);
  const desktopPackagePath = new URL("packages/desktop/package.json", repoRoot);
-@@ -95,13 +101,13 @@ function filesUnder(relativeDirectory, predicate) {
+@@ -104,13 +111,13 @@ function filesUnder(relativeDirectory, predicate) {
      .sort();
  }
  
@@ -917,7 +929,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
    return runInNewContext(expression[1], {
      github: { ref, event_name: event },
      inputs,
-@@ -122,6 +128,16 @@ test("gated checks are statically named jobs with real job-level gating", () =>
+@@ -131,6 +138,16 @@ test("gated checks are statically named jobs with real job-level gating", () =>
      const job = jobs.get(jobId)?.join("\n");
      assert.ok(job, `missing static job ${jobId}`);
      assert.match(job, new RegExp(`^    name: ${expected.name.replace(/[()]/g, "\\$&")}$`, "m"));
@@ -934,7 +946,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
      assert.match(job, /needs\.changes\.outputs\.full != 'false'/);
      for (const contract of expected.contracts ?? [expected.contract]) {
        assert.match(job, new RegExp(`needs\\.changes\\.outputs\\.${contract} != 'false'`));
-@@ -129,8 +145,54 @@ test("gated checks are statically named jobs with real job-level gating", () =>
+@@ -138,8 +155,54 @@ test("gated checks are statically named jobs with real job-level gating", () =>
    }
  });
  
@@ -990,7 +1002,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
      const trigger = readFileSync(workflowPath, "utf8").split("jobs:", 1)[0];
      const pullRequest = trigger.match(/^  pull_request:\n((?:    .*\n)*)/m);
      assert.ok(pullRequest, `${workflowPath.pathname} runs on pull requests`);
-@@ -138,25 +200,18 @@ test("pull-request checks run for every base branch, including stacked PRs", ()
+@@ -147,25 +210,18 @@ test("pull-request checks run for every base branch, including stacked PRs", ()
    }
  });
  
@@ -1020,7 +1032,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
      );
    }
  });
-@@ -394,134 +449,136 @@ test("browser and desktop tests have exclusive, directory-owned suites", () => {
+@@ -414,138 +470,140 @@ test("browser and desktop tests have exclusive, directory-owned suites", () => {
    ]);
  });
  
@@ -1083,9 +1095,13 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
 -  assert.match(nixTrigger, /pull_request:\s*\n\s+paths:/);
 -  for (const expectedPath of [
 -    "nix/**",
+-    "package.json",
+-    "package-lock.json",
+-    "patches/**",
 -    "packages/server/**",
 -    "packages/cli/**",
 -    "packages/desktop/**",
+-    "scripts/postinstall-patches.mjs",
 -    "scripts/trace-daemon.mjs",
 -    "scripts/is-main-module.mjs",
 -    ".github/workflows/nix.yml",
@@ -1126,8 +1142,6 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
  
 -test("stable iOS releases upload once and distribute to external testers before App Store review", () => {
 -  const source = readFileSync(
--    new URL("packages/app/.eas/workflows/release-mobile.yml", repoRoot),
--    "utf8",
 +test("fork daemon, desktop, and app releases use separate commands and tags", () => {
 +  const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 +  const paseoJson = JSON.parse(readFileSync(new URL("paseo.json", repoRoot), "utf8"));
@@ -1135,31 +1149,13 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
 +  assert.equal(
 +    packageJson.scripts["release:fork:desktop"],
 +    "node scripts/release-fork-desktop.mjs",
-   );
--  const jobs = jobBlocks(source);
--  const uploads = [...jobs.entries()].filter(
--    ([, lines]) =>
--      lines.some((line) => /^    type: (submit|testflight)$/.test(line)) &&
--      lines.some((line) => line.includes("needs.build_ios.outputs.build_id")),
++  );
 +  assert.equal(packageJson.scripts["release:fork:app"], "node scripts/release-fork-app.mjs");
 +  assert.equal(paseoJson.scripts["release-fork-app-eas"], undefined);
 +  assert.deepEqual(
 +    ["app", "daemon", "desktop"].map((kind) => paseoJson.scripts[`release-fork-${kind}`].command),
 +    ["npm run release:fork:app", "npm run release:fork:daemon", "npm run release:fork:desktop"],
-   );
--  assert.equal(uploads.length, 1, "the iOS binary must be uploaded exactly once");
--  const [distributionId, distributionLines] = uploads[0];
--  const distribution = distributionLines.join("\n");
--  assert.match(distribution, /^    type: testflight$/m);
--  assert.match(distribution, /external_groups:\s*\n\s+- Paseo Beta/);
--  assert.match(distribution, /^      submit_beta_review: true$/m);
--
--  const review = jobs.get("submit_ios_for_review").join("\n");
--  assert.match(review, new RegExp(`needs: \\[build_ios, ${distributionId}\\]`));
--  assert.match(review, /APP_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_version \}\}"/);
--  assert.match(
--    review,
--    /APP_BUILD_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_build_version \}\}"/,
++  );
 +
 +  const daemonScript = readFileSync(daemonReleaseScriptPath, "utf8");
 +  assert.match(daemonScript, /releaseForkDaemon/);
@@ -1177,20 +1173,66 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
 +  assert.match(workflow, /CHECKOUT_REF: .*github\.event\.inputs\.tag.*github\.ref_name/);
 +  assert.match(workflow, /--verify-checkout/g);
 +  assert.match(workflow, /--verify-tag/);
-+  assert.equal(
-+    workflow.match(/uses: actions\/checkout@v4/g)?.length,
-+    workflow.match(/fetch-depth: 0/g)?.length,
++  const checkouts = [
++    ...workflow.matchAll(/uses: actions\/checkout@[^\n]+\n((?: {10}.*\n| {8}with:\n)+)/g),
++  ];
++  assert.ok(checkouts.length > 0);
++  for (const [, configuration] of checkouts) {
++    assert.match(configuration, /^\s+fetch-depth: 0$/m);
++    assert.match(configuration, /^\s+ref: \$\{\{ env\.CHECKOUT_REF \}\}$/m);
++  }
++});
++
++test("fork iOS releases build on the macmini runner instead of EAS", () => {
++  const easWorkflow = readFileSync(
+     new URL("packages/app/.eas/workflows/release-mobile.yml", repoRoot),
+     "utf8",
+   );
+-  const jobs = jobBlocks(source);
+-  const uploads = [...jobs.entries()].filter(
+-    ([, lines]) =>
+-      lines.some((line) => /^    type: (submit|testflight)$/.test(line)) &&
+-      lines.some((line) => line.includes("needs.build_ios.outputs.build_id")),
+-  );
+-  assert.equal(uploads.length, 1, "the iOS binary must be uploaded exactly once");
+-  const [distributionId, distributionLines] = uploads[0];
+-  const distribution = distributionLines.join("\n");
+-  assert.match(distribution, /^    type: testflight$/m);
+-  assert.match(distribution, /external_groups:\s*\n\s+- Paseo Beta/);
+-  assert.match(distribution, /^      submit_beta_review: true$/m);
+-
+-  const review = jobs.get("submit_ios_for_review").join("\n");
+-  assert.match(review, new RegExp(`needs: \\[build_ios, ${distributionId}\\]`));
+-  assert.match(review, /APP_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_version \}\}"/);
+-  assert.match(
+-    review,
+-    /APP_BUILD_VERSION="\$\{\{ needs\.build_ios\.outputs\.app_build_version \}\}"/,
++  const easTrigger = easWorkflow.split("jobs:", 1)[0];
++  assert.doesNotMatch(easTrigger, /push:/);
++  assert.match(easTrigger, /workflow_dispatch:/);
++  assert.doesNotMatch(easWorkflow, /type: submit/);
++  assert.doesNotMatch(easWorkflow, /fastlane ios submit_review/);
++
++  const source = readFileSync(new URL(".github/workflows/app-ios-release.yml", repoRoot), "utf8");
++  const trigger = source.split("jobs:", 1)[0];
++  assert.match(trigger, /push:\s*\n\s+tags: \["app-v\*-fork\.\*"\]/);
++  const job = jobBlocks(source).get("release_ios").join("\n");
++  assert.match(job, /runs-on: \[self-hosted, macOS\]/);
++  assert.match(job, /uses: actions\/setup-node@[0-9a-f]{40}\b/);
++  assert.doesNotMatch(job, /\bcache\s*:|uses: actions\/cache[/@]/);
++  assert.match(job, /secrets\.EXPO_TOKEN/);
++  assert.ok(
++    job.indexOf("node scripts/fork/upstream.mjs ci-apply") <
++      job.indexOf("bash scripts/fork/app-build.sh"),
    );
 -  assert.match(review, /REPLACE_IN_REVIEW="false"/);
 -  assert.match(review, /bundle exec fastlane ios submit_review/);
  });
  
 -test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and tested", () => {
--  const resubmit = readFileSync(
--    new URL("packages/app/.eas/workflows/resubmit-ios-review.yml", repoRoot),
-+test("fork iOS releases build on the macmini runner instead of EAS", () => {
-+  const easWorkflow = readFileSync(
-+    new URL("packages/app/.eas/workflows/release-mobile.yml", repoRoot),
++test("manual iOS review preserves in-flight submissions and Fastlane lanes stay tested", () => {
+   const resubmit = readFileSync(
+     new URL("packages/app/.eas/workflows/resubmit-ios-review.yml", repoRoot),
      "utf8",
    );
 -  assert.match(
@@ -1198,56 +1240,34 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
 -    /replace_in_review:\s*\n\s+type: boolean\s*\n\s+required: false\s*\n\s+default: false/,
 -  );
 -  assert.match(resubmit, /export REPLACE_IN_REVIEW="\$\{\{ inputs\.replace_in_review \}\}"/);
--  assert.match(resubmit, /bundle exec fastlane ios submit_review/);
-+  const easTrigger = easWorkflow.split("jobs:", 1)[0];
-+  assert.doesNotMatch(easTrigger, /push:/);
-+  assert.match(easTrigger, /workflow_dispatch:/);
-+  assert.doesNotMatch(easWorkflow, /type: submit/);
-+  assert.doesNotMatch(easWorkflow, /fastlane ios submit_review/);
++  assert.match(resubmit, /^  workflow_dispatch:$/m);
++  assert.doesNotMatch(resubmit, /replace_in_review|REPLACE_IN_REVIEW/);
+   assert.match(resubmit, /bundle exec fastlane ios submit_review/);
  
 -  const status = readFileSync(
 -    new URL("packages/app/.eas/workflows/ios-review-status.yml", repoRoot),
 -    "utf8",
-+  const source = readFileSync(new URL(".github/workflows/app-ios-release.yml", repoRoot), "utf8");
-+  const trigger = source.split("jobs:", 1)[0];
-+  assert.match(trigger, /push:\s*\n\s+tags: \["app-v\*-fork\.\*"\]/);
-+  const job = jobBlocks(source).get("release_ios").join("\n");
-+  assert.match(job, /runs-on: \[self-hosted, macOS\]/);
-+  assert.match(job, /uses: actions\/setup-node@v4\s*$/m);
-+  assert.doesNotMatch(job, /\bcache\s*:|uses: actions\/cache[/@]/);
-+  assert.match(job, /secrets\.EXPO_TOKEN/);
-+  assert.ok(
-+    job.indexOf("node scripts/fork/upstream.mjs ci-apply") <
-+      job.indexOf("bash scripts/fork/app-build.sh"),
-   );
+-  );
 -  assert.match(status, /^  workflow_dispatch: \{\}$/m);
 -  assert.match(status, /bundle exec fastlane ios review_status/);
-+});
++  const fastfile = readFileSync(new URL("packages/app/fastlane/Fastfile", repoRoot), "utf8");
++  assert.match(fastfile, /replace_in_review: IosReview\.parse_bool\(ENV\["REPLACE_IN_REVIEW"\]\)/);
  
 -  const cancel = readFileSync(
 -    new URL("packages/app/.eas/workflows/cancel-ios-review.yml", repoRoot),
-+test("manual iOS review preserves in-flight submissions and Fastlane lanes stay tested", () => {
-+  const resubmit = readFileSync(
-+    new URL("packages/app/.eas/workflows/resubmit-ios-review.yml", repoRoot),
-     "utf8",
-   );
+-    "utf8",
+-  );
 -  assert.match(cancel, /expected_version:\s*\n\s+type: string\s*\n\s+required: false/);
 -  assert.match(cancel, /export EXPECTED_VERSION="\$\{\{ inputs\.expected_version \}\}"/);
 -  assert.match(cancel, /bundle exec fastlane ios cancel_review/);
-+  assert.match(resubmit, /^  workflow_dispatch:$/m);
-+  assert.doesNotMatch(resubmit, /replace_in_review|REPLACE_IN_REVIEW/);
-+  assert.match(resubmit, /bundle exec fastlane ios submit_review/);
- 
+-
 -  // Validate all EAS workflow YAML files with Ruby's built-in Psych YAML parser,
 -  // check Ruby syntax on Fastlane files, and run the Ruby unit test suite.
-+  const fastfile = readFileSync(new URL("packages/app/fastlane/Fastfile", repoRoot), "utf8");
-+  assert.match(fastfile, /replace_in_review: IosReview\.parse_bool\(ENV\["REPLACE_IN_REVIEW"\]\)/);
-+
 +  // Validate the fork's EAS workflows and keep syntax and behavior coverage for the Fastlane lanes.
    const yamlCheck = spawnSync(
      "ruby",
      [
-@@ -530,8 +587,6 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
+@@ -554,8 +612,6 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
        'ARGV.each { |p| data = YAML.safe_load_file(p); raise "Invalid YAML: #{p}" unless data.is_a?(Hash) && data["jobs"].is_a?(Hash) }',
        "packages/app/.eas/workflows/release-mobile.yml",
        "packages/app/.eas/workflows/resubmit-ios-review.yml",
@@ -1256,7 +1276,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
      ],
      { cwd: repoRoot, encoding: "utf8" },
    );
-@@ -546,10 +601,17 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
+@@ -570,14 +626,21 @@ test("iOS App Store review queue EAS workflows and Fastlane lanes stay wired and
      assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
    }
  
@@ -1278,24 +1298,48 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
    assert.equal(unitTests.status, 0, `${unitTests.stdout}\n${unitTests.stderr}`);
  });
  
-@@ -578,6 +640,16 @@ test("eight Playwright shards share two-worker coverage", () => {
+-test("website tests run in their own website-gated job without blocking typecheck", () => {
++test("website tests run in their own gated job and keep failure artifacts", () => {
+   const jobs = jobBlocks(readFileSync(ciWorkflowPath, "utf8"));
+   const typecheck = jobs.get("typecheck").join("\n");
+   const website = jobs.get("website-tests").join("\n");
+@@ -590,13 +653,20 @@ test("website tests run in their own website-gated job without blocking typechec
+   assert.match(website, /run: npx vitest run packages\/website\/src --bail=1$/m);
+   assert.match(website, /npx playwright install --with-deps chromium webkit/);
+   assert.match(website, /run: npm run test:e2e --workspace=@getpaseo\/website$/m);
+-  assert.match(website, /name: website-playwright-results/);
++  const upload = /^      - name: Upload website test artifacts\n((?: {8,}.*\n)+)/m.exec(
++    website,
++  )?.[1];
++  assert.ok(upload, "website E2E uploads its diagnostics");
++  assert.match(upload, /^\s+uses: actions\/upload-artifact@[0-9a-f]{40}\b/m);
++  assert.match(upload, /^\s+if: failure\(\)$/m);
++  assert.match(upload, /^\s+name: website-playwright-results$/m);
++  assert.match(upload, /packages\/website\/test-results\//);
++  assert.match(upload, /packages\/website\/playwright-report\//);
+ });
+ 
+ test("eight Playwright shards share two-worker coverage", () => {
+   const source = readFileSync(ciWorkflowPath, "utf8");
+   const jobs = jobBlocks(source);
+-  assert.equal(jobs.size, 23);
+   for (let shard = 1; shard <= 8; shard++) {
+     const job = jobs.get(`playwright-${shard}`).join("\n");
+     assert.match(job, new RegExp(`PLAYWRIGHT_SHARD: "${shard}/8"`));
+@@ -618,6 +688,12 @@ test("eight Playwright shards share two-worker coverage", () => {
    assert.equal(jobs.has("playwright"), false);
  });
  
-+test("typecheck verifies the daemon trace and keeps failed website test results", () => {
++test("typecheck verifies the daemon trace", () => {
 +  const jobs = jobBlocks(readFileSync(ciWorkflowPath, "utf8"));
 +  const typecheck = jobs.get("typecheck").join("\n");
 +  assert.match(typecheck, /^        run: node --test scripts\/trace-daemon\.test\.mjs$/m);
-+  assert.match(
-+    typecheck,
-+    /npm run test:e2e --workspace=@getpaseo\/website[\s\S]*?\n      - name: Upload website test artifacts\n        uses: actions\/upload-artifact@[^\n]+\n        if: failure\(\)\n        with:\n          name: website-playwright-results\n          path: packages\/website\/test-results\//,
-+  );
 +});
 +
  test("quality preserves commands and routes each domain independently after failures", () => {
    const jobs = jobBlocks(readFileSync(ciWorkflowPath, "utf8"));
    const quality = jobs.get("quality").join("\n");
-@@ -608,12 +680,13 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -649,12 +725,13 @@ test("quality preserves commands and routes each domain independently after fail
      Object.values(commands).flat(),
    );
    const domains = Object.keys(commands);
@@ -1314,7 +1358,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
        steps: { install: { outcome: installed ? "success" : "failure" } },
        cancelled: () => cancelled,
        success: () => false,
-@@ -621,6 +694,7 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -662,6 +739,7 @@ test("quality preserves commands and routes each domain independently after fail
    }
    const disabled = { full: "false", ...Object.fromEntries(domains.map((key) => [key, "false"])) };
    const jobCondition = /    if: \$\{\{ (.+) \}\}/.exec(quality)[1];
@@ -1322,7 +1366,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
    assert.equal(accepts(jobCondition, disabled), false);
    for (const selected of domains) {
      const outputs = { ...disabled, [selected]: "true" };
-@@ -630,12 +704,24 @@ test("quality preserves commands and routes each domain independently after fail
+@@ -671,12 +749,24 @@ test("quality preserves commands and routes each domain independently after fail
      }
    }
    for (const [, expression] of checks) {
@@ -1348,7 +1392,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
  });
  
  test("plugin SDK tests run on real Windows", () => {
-@@ -704,10 +790,9 @@ test("Windows units and integration run independently with complete routed cover
+@@ -745,10 +835,9 @@ test("Windows units and integration run independently with complete routed cover
    function condition(job) {
      return /    if: \$\{\{ (.+) \}\}/.exec(job)[1];
    }
@@ -1361,7 +1405,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
      });
    }
    const unitCondition = condition(windows);
-@@ -735,8 +820,10 @@ test("Windows units and integration run independently with complete routed cover
+@@ -776,8 +865,10 @@ test("Windows units and integration run independently with complete routed cover
      assert.equal(selected(unitStep, outputs), integrations);
      assert.equal(selected(pluginStep, outputs), integrations);
      assert.equal(selected(hubStep, outputs), hub);
@@ -1374,7 +1418,7 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
    }
  });
  
-@@ -746,16 +833,11 @@ test("desktop release creates release-manifests before entering it and uses the
+@@ -787,16 +878,11 @@ test("desktop release creates release-manifests before entering it and uses the
    assert.match(workflow, /mkdir -p release-manifests\s*\n\s+cd release-manifests/);
  });
  
@@ -1396,6 +1440,514 @@ index d460a40c59583aa77d81b22b4ef32682430a3746..3ffe5b17e01032d3af4f0ef4f4b515ed
  });
  
  test("macOS release xcrun wrapper retries transient stapling and notarization failures without rebuilding", async (t) => {
+@@ -1167,32 +1253,35 @@ test("GitHub Actions are pinned to full commit SHAs", () => {
+   }
+ });
+ 
+-test("npm release uses pinned actions and OIDC without credentials or cache", () => {
+-  const workflow = readFileSync(new URL(".github/workflows/npm-release.yml", repoRoot), "utf8");
+-  assert.match(workflow, /tags:\s*\n\s*- ["']v\*["']/);
+-  assert.match(workflow, /contents: read/);
+-  assert.match(workflow, /id-token: write/);
+-  assert.match(workflow, /runs-on: ubuntu-latest/);
+-  assert.match(workflow, /package-manager-cache: false/);
+-  assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN|registry-url:|cache: ["']npm/);
+-  assert.match(workflow, /npm@11\.21\.0/);
+-  assert.match(workflow, /publish-release-packages\.mjs --tag "\$GITHUB_REF_NAME"/);
+-  for (const line of workflow.match(/^\s*-?\s*uses:.*$/gm))
+-    assert.match(line, /@[a-f0-9]{40}\s+# /);
++test("fork workflows do not publish official npm packages or GPUI prereleases", () => {
++  const workflows = new URL(".github/workflows/", repoRoot);
++  assert.equal(existsSync(new URL("npm-release.yml", workflows)), false);
++  assert.equal(existsSync(new URL("gpui-nightly.yml", workflows)), false);
++  for (const path of filesUnder(".github/workflows", (candidate) => /\.ya?ml$/.test(candidate))) {
++    const source = readFileSync(new URL(path, repoRoot), "utf8");
++    assert.doesNotMatch(
++      source,
++      /\bpublish-release-packages\.mjs\b|npm run release:publish\b/,
++      path,
++    );
++  }
+ });
+ 
+-test("release workflows attest binaries and publish separate checksums", () => {
+-  for (const [file, checksum] of [
+-    ["desktop-release.yml", "SHA256SUMS-desktop"],
+-    ["android-apk-release.yml", "SHA256SUMS-android.txt"],
+-  ]) {
+-    const workflow = readFileSync(new URL(`.github/workflows/${file}`, repoRoot), "utf8");
+-    assert.match(workflow, /attestations: write/);
+-    assert.match(workflow, /id-token: write/);
+-    assert.match(workflow, /actions\/attest-build-provenance@[a-f0-9]{40}\s+# /);
+-    assert.ok(workflow.includes(checksum));
+-    assert.match(workflow, /sha256/i);
+-  }
++test("manual Android releases attest the downloaded APK and publish its checksum", () => {
++  const workflow = readFileSync(androidReleaseWorkflowPath, "utf8");
++  const trigger = workflow.split("jobs:", 1)[0];
++  assert.match(trigger, /^  workflow_dispatch:$/m);
++  assert.doesNotMatch(trigger, /^  push:/m);
++  const job = jobBlocks(workflow).get("publish-android-apk").join("\n");
++  assert.match(job, /Fork Android builds require an app release tag/);
++  assert.match(job, /attestations: write/);
++  assert.match(job, /id-token: write/);
++  assert.match(job, /actions\/attest-build-provenance@[a-f0-9]{40}/);
++  assert.match(job, /subject-path: \$\{\{ steps\.artifact\.outputs\.asset_path \}\}/);
++  const checksum = /sha256sum .* > SHA256SUMS-android\.txt/.exec(job);
++  const upload =
++    /gh release upload .+steps\.artifact\.outputs\.asset_path.+SHA256SUMS-android\.txt/.exec(job);
++  assert.ok(checksum && upload && checksum.index < upload.index);
+ });
+ 
+ test("each desktop release job attests and checksums its uploaded assets", () => {
+@@ -1224,33 +1313,34 @@ test("release attestation jobs require checkout to match the workflow commit", (
+     const jobs = jobBlocks(readFileSync(new URL(`.github/workflows/${file}`, repoRoot), "utf8"));
+     for (const name of names) {
+       const job = jobs.get(name).join("\n");
+-      assert.match(job, /git rev-parse HEAD/);
+-      assert.match(job, /GITHUB_SHA/);
+-      assert.ok(job.indexOf("git rev-parse HEAD") < job.indexOf("attest-build-provenance"));
++      const verification = /\$\(git rev-parse HEAD\)" != "\$GITHUB_SHA"/.exec(job);
++      const attestation = /uses: actions\/attest-build-provenance@/.exec(job);
++      assert.ok(verification && attestation && verification.index < attestation.index, name);
+     }
+   }
+ });
+ 
+-test("npm publication serializes releases and runs checksum tests in CI", () => {
+-  const workflow = readFileSync(new URL(".github/workflows/npm-release.yml", repoRoot), "utf8");
+-  assert.match(workflow, /concurrency:\s*\n\s*group: npm-release\s*\n\s*queue: max/);
++test("release checksums are tested in CI", () => {
+   const ci = readFileSync(ciWorkflowPath, "utf8");
+   assert.match(ci, /Validate CI contracts\n\s*run:.*scripts\/release-checksums\.test\.mjs/);
+ });
+ 
+-test("desktop rollout validates the release tag before changing manifests", () => {
++test("desktop verifies the release source before uploading assets or replacing manifests", () => {
+   const jobs = jobBlocks(
+     readFileSync(new URL(".github/workflows/desktop-release.yml", repoRoot), "utf8"),
+   );
+-  for (const name of ["publish-macos", "publish-linux", "publish-windows", "finalize-rollout"]) {
++  for (const name of ["publish-macos", "publish-linux", "publish-windows", "finalize-release"]) {
+     const source = jobs.get(name).join("\n");
+-    assert.match(source, /git rev-parse.*SOURCE_TAG/);
+-    assert.ok(
+-      source.indexOf("git rev-parse") <
+-        (name === "finalize-rollout"
+-          ? source.indexOf("gh release delete-asset")
+-          : source.indexOf("attest-build-provenance")),
+-    );
++    const verification =
++      /git rev-parse "refs\/tags\/\$\{SOURCE_TAG#refs\/tags\/\}\^\{commit\}"\)" != "\$GITHUB_SHA"/.exec(
++        source,
++      );
++    const mutation = (
++      name === "finalize-release"
++        ? /gh release delete-asset/
++        : /node scripts\/upload-release-assets\.mjs/
++    ).exec(source);
++    assert.ok(verification && mutation && verification.index < mutation.index, name);
+   }
+ });
+ 
+@@ -1260,32 +1350,12 @@ test("desktop attestation runs after release asset upload", () => {
+   );
+   for (const name of ["publish-macos", "publish-linux", "publish-windows"]) {
+     const source = jobs.get(name).join("\n");
+-    assert.ok(
+-      source.indexOf("upload-release-assets.mjs") < source.indexOf("attest-build-provenance"),
+-    );
+-    assert.match(source, /SOURCE_TAG#refs\/tags\//);
++    const upload = /node scripts\/upload-release-assets\.mjs/.exec(source);
++    const attestation = /uses: actions\/attest-build-provenance@/.exec(source);
++    assert.ok(upload && attestation && upload.index < attestation.index, name);
+   }
+ });
+ 
+-test("npm release offers a main-only canary with trusted publishing", () => {
+-  const workflow = readFileSync(new URL(".github/workflows/npm-release.yml", repoRoot), "utf8");
+-  assert.match(workflow, /workflow_dispatch:/);
+-  assert.match(
+-    workflow,
+-    /if: github\.event_name == 'workflow_dispatch'[\s\S]*?REF: \${{ github\.ref }}[\s\S]*?run: test "\$REF" = refs\/heads\/main/,
+-  );
+-  assert.match(workflow, /default: "@getpaseo\/highlight"/);
+-  assert.match(workflow, /dry_run:[\s\S]*?default: false/);
+-  assert.match(workflow, /--tag canary/);
+-  assert.match(workflow, /id-token: write/);
+-  assert.match(workflow, /contents: read/);
+-  assert.match(workflow, /package-manager-cache: false/);
+-  assert.doesNotMatch(workflow, /NPM_TOKEN/);
+-  const actions = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)];
+-  assert.ok(actions.length > 0);
+-  for (const [, action] of actions) assert.match(action, /@[a-f0-9]{40}$/);
+-});
+-
+ test("no Nix workflow can write to the repository or self-heal the hash", () => {
+   assert.equal(
+     existsSync(new URL(".github/workflows/nix-update-hash.yml", repoRoot)),
+@@ -1391,361 +1461,3 @@ test("update-nix.sh --check reports the exact expected hash when stale without m
+     rmSync(directory, { recursive: true, force: true });
+   }
+ });
+-
+-test("gpui-experimental is manual-only and publishes timestamped prereleases via draft staging", async (t) => {
+-  const parsed = JSON.parse(
+-    execFileSync(
+-      "ruby",
+-      [
+-        "-ryaml",
+-        "-rjson",
+-        "-e",
+-        'data = YAML.safe_load_file(".github/workflows/gpui-nightly.yml"); puts JSON.generate(data)',
+-      ],
+-      { cwd: repoRoot, encoding: "utf8" },
+-    ),
+-  );
+-  assert.equal(parsed.name, "GPUI Experimental");
+-  const trigger = parsed.true ?? parsed.on;
+-  assert.equal(trigger.schedule, undefined, "must not run on a cron schedule");
+-  assert.ok(trigger.workflow_dispatch, "must support manual workflow_dispatch");
+-  assert.deepEqual(parsed.permissions, { contents: "read" });
+-  const linuxDepsStep = parsed.jobs["build-linux"].steps.find(
+-    (step) => step.name === "Install Linux GPUI build dependencies",
+-  );
+-  assert.ok(linuxDepsStep, "linux deps step exists");
+-  assert.match(linuxDepsStep.run, /\blibfontconfig-dev\b/);
+-  assert.match(linuxDepsStep.run, /\blibfreetype-dev\b/);
+-
+-  for (const [jobName, platformDir, buildStepName] of [
+-    ["build-macos", "macos", "Build macOS GPUI app bundle"],
+-    ["build-linux", "linux", "Build, package, and smoke-check Linux x64 GPUI archive"],
+-  ]) {
+-    const steps = parsed.jobs[jobName].steps;
+-    const cacheStep = steps.find((step) => step.name === "Cache Cargo and GPUI target");
+-    assert.ok(cacheStep, `${jobName} cache step exists`);
+-    assert.match(cacheStep.with.path, new RegExp(`\\.artifacts/gpui/${platformDir}/native-deps`));
+-    const clearCmakeStep = steps.find(
+-      (step) => step.name === "Clear restored CMake cache before configure",
+-    );
+-    assert.ok(clearCmakeStep, `${jobName} clears restored CMakeCache.txt`);
+-    const buildStep = steps.find((step) => step.name === buildStepName);
+-    assert.equal(
+-      buildStep?.env?.RN_GPUI_NATIVE_DEPS_CACHE,
+-      `\${{ github.workspace }}/.artifacts/gpui/${platformDir}/native-deps`,
+-    );
+-  }
+-
+-  const publishJob = parsed.jobs.publish;
+-  assert.deepEqual(publishJob.permissions, { contents: "write" });
+-  assert.deepEqual(publishJob.concurrency, {
+-    group: "gpui-experimental-release",
+-    "cancel-in-progress": false,
+-  });
+-
+-  const publishStep = publishJob.steps.find(
+-    (step) => step.name === "Publish gpui-experimental prerelease",
+-  );
+-  assert.ok(publishStep, "publish step exists");
+-
+-  const script = publishStep.run.replaceAll("${{ github.repository }}", "getpaseo/paseo");
+-
+-  const runPublishScript = (initialState) => {
+-    const directory = mkdtempSync(join(tmpdir(), "gpui-experimental-test-"));
+-    try {
+-      const binDir = join(directory, "bin");
+-      const runnerTemp = join(directory, "runner-temp");
+-      const assetsDir = join(runnerTemp, "experimental-assets");
+-      const scriptsDir = join(directory, "scripts");
+-      const statePath = join(directory, "state.json");
+-
+-      mkdirSync(binDir, { recursive: true });
+-      mkdirSync(assetsDir, { recursive: true });
+-      mkdirSync(scriptsDir, { recursive: true });
+-
+-      writeFileSync(
+-        join(scriptsDir, "upload-release-assets.mjs"),
+-        readFileSync(new URL("scripts/upload-release-assets.mjs", repoRoot), "utf8"),
+-      );
+-      writeFileSync(
+-        join(scriptsDir, "is-main-module.mjs"),
+-        readFileSync(new URL("scripts/is-main-module.mjs", repoRoot), "utf8"),
+-      );
+-
+-      writeFileSync(join(assetsDir, "Paseo-GPUI-experimental-macos-arm64.dmg"), "dmg");
+-      writeFileSync(join(assetsDir, "Paseo-GPUI-experimental-macos-arm64.zip"), "zip");
+-      writeFileSync(join(assetsDir, "paseo-gpui-experimental-linux-x64.tar.gz"), "tgz");
+-      writeFileSync(
+-        join(assetsDir, "SHA256SUMS-gpui-experimental-macos-arm64.txt"),
+-        "aaa  Paseo-GPUI-experimental-macos-arm64.dmg\nbbb  Paseo-GPUI-experimental-macos-arm64.zip\n",
+-      );
+-      writeFileSync(
+-        join(assetsDir, "SHA256SUMS-gpui-experimental-linux-x64.txt"),
+-        "ccc  paseo-gpui-experimental-linux-x64.tar.gz\n",
+-      );
+-
+-      writeFileSync(statePath, JSON.stringify({ ...initialState, calls: [] }));
+-
+-      writeFileSync(
+-        join(binDir, "gh"),
+-        `#!/usr/bin/env node
+-const fs = require("node:fs");
+-const path = require("node:path");
+-
+-const statePath = process.env.GH_TEST_STATE;
+-const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+-const args = process.argv.slice(2);
+-
+-const record = { args };
+-for (let i = 0; i < args.length; i += 1) {
+-  if ((args[i] === "-F" || args[i] === "--notes-file") && args[i + 1]) {
+-    const val = args[i + 1];
+-    if (args[i] === "--notes-file" && fs.existsSync(val)) {
+-      record.notesFileContent = fs.readFileSync(val, "utf8");
+-    } else if (val.startsWith("body=@")) {
+-      const p = val.slice("body=@".length);
+-      if (fs.existsSync(p)) record.bodyFileContent = fs.readFileSync(p, "utf8");
+-    }
+-  }
+-}
+-state.calls.push(record);
+-
+-const save = () => fs.writeFileSync(statePath, JSON.stringify(state));
+-
+-if (args[0] === "api") {
+-  let method = "GET";
+-  let endpoint = "";
+-  let jq = "";
+-  const fields = {};
+-  for (let i = 1; i < args.length; i += 1) {
+-    if (args[i] === "-X") {
+-      method = args[++i];
+-    } else if (args[i] === "-f" || args[i] === "-F") {
+-      const kv = args[++i];
+-      const eq = kv.indexOf("=");
+-      if (eq !== -1) fields[kv.slice(0, eq)] = kv.slice(eq + 1);
+-    } else if (args[i] === "--jq") {
+-      jq = args[++i];
+-    } else if (args[i] === "--paginate") {
+-      // ignore
+-    } else if (!args[i].startsWith("-")) {
+-      endpoint = args[i];
+-    }
+-  }
+-
+-  if (method === "GET" && endpoint.startsWith("repos/getpaseo/paseo/releases/") && endpoint.includes("/assets")) {
+-    const id = Number(endpoint.split("/")[4]);
+-    const rel = state.releases?.[id];
+-    const assets = rel?.assets ?? [];
+-    save();
+-    if (jq === ".[].name") {
+-      for (const a of assets) process.stdout.write(a.name + "\\n");
+-    } else {
+-      process.stdout.write(JSON.stringify(assets) + "\\n");
+-    }
+-    process.exit(0);
+-  }
+-
+-  if (method === "DELETE" && endpoint.startsWith("repos/getpaseo/paseo/git/refs/tags/")) {
+-    delete state.tagSha;
+-    save();
+-    process.exit(0);
+-  }
+-
+-  if (method === "DELETE" && endpoint.startsWith("repos/getpaseo/paseo/releases/")) {
+-    const id = Number(endpoint.split("/").pop());
+-    delete state.releases[id];
+-    save();
+-    process.exit(0);
+-  }
+-
+-  if (method === "POST" && endpoint === "repos/getpaseo/paseo/git/refs") {
+-    state.tagSha = fields.sha;
+-    save();
+-    process.stdout.write(JSON.stringify({ ref: fields.ref, object: { sha: state.tagSha } }) + "\\n");
+-    process.exit(0);
+-  }
+-
+-  if (method === "PATCH" && endpoint.startsWith("repos/getpaseo/paseo/releases/")) {
+-    if (state.failPromote) {
+-      save();
+-      process.stderr.write("gh: promote failed (HTTP 500)\\n");
+-      process.exit(1);
+-    }
+-    const id = Number(endpoint.split("/").pop());
+-    const rel = state.releases[id];
+-    if (fields.name !== undefined) rel.name = fields.name;
+-    if (fields.draft !== undefined) rel.draft = fields.draft === "true";
+-    if (fields.prerelease !== undefined) rel.prerelease = fields.prerelease === "true";
+-    if (fields.make_latest !== undefined) rel.make_latest = fields.make_latest;
+-    if (fields.tag_name !== undefined) rel.tag_name = fields.tag_name;
+-    if (fields.target_commitish !== undefined) rel.target_commitish = fields.target_commitish;
+-    if (record.bodyFileContent !== undefined) rel.body = record.bodyFileContent;
+-    save();
+-    if (jq === ".draft") {
+-      process.stdout.write(String(rel.draft) + "\\n");
+-    } else if (jq === ".id") {
+-      process.stdout.write(String(rel.id) + "\\n");
+-    } else {
+-      process.stdout.write(JSON.stringify(rel) + "\\n");
+-    }
+-    process.exit(0);
+-  }
+-}
+-
+-if (args[0] === "release" && args[1] === "create") {
+-  const tag = args[2];
+-  const id = state.nextReleaseId ?? 500;
+-  state.nextReleaseId = id + 1;
+-  const titleIdx = args.indexOf("--title");
+-  state.releases = state.releases ?? {};
+-  state.releases[id] = {
+-    id,
+-    tag_name: tag,
+-    name: titleIdx !== -1 ? args[titleIdx + 1] : "",
+-    draft: args.includes("--draft"),
+-    prerelease: args.includes("--prerelease"),
+-    body: record.notesFileContent ?? "",
+-    assets: [],
+-  };
+-  save();
+-  process.exit(0);
+-}
+-
+-if (args[0] === "release" && args[1] === "view") {
+-  const tag = args[2];
+-  const rel = Object.values(state.releases ?? {}).find((r) => r.tag_name === tag);
+-  save();
+-  if (!rel) {
+-    process.stderr.write("release not found\\n");
+-    process.exit(1);
+-  }
+-  if (args.includes("--jq") && args[args.indexOf("--jq") + 1] === ".databaseId") {
+-    process.stdout.write(String(rel.id) + "\\n");
+-  } else if (args.includes("--jq") && args[args.indexOf("--jq") + 1] === ".assets[].name") {
+-    for (const a of rel.assets) {
+-      process.stdout.write(a.name + "\\n");
+-    }
+-  } else {
+-    process.stdout.write(JSON.stringify({ databaseId: rel.id, assets: rel.assets }) + "\\n");
+-  }
+-  process.exit(0);
+-}
+-
+-if (args[0] === "release" && args[1] === "upload") {
+-  const tag = args[2];
+-  const file = args[3];
+-  const rel = Object.values(state.releases ?? {}).find((r) => r.tag_name === tag);
+-  if (!rel) process.exit(1);
+-  const name = path.basename(file);
+-  rel.assets = (rel.assets ?? []).filter((a) => a.name !== name);
+-  if (!state.omitAsset || name !== state.omitAsset) {
+-    const assetId = state.nextAssetId ?? 1000;
+-    state.nextAssetId = assetId + 1;
+-    rel.assets.push({ id: assetId, name, content: fs.readFileSync(file, "utf8") });
+-  }
+-  save();
+-  process.exit(0);
+-}
+-
+-save();
+-process.stderr.write("Unexpected gh call: " + args.join(" ") + "\\n");
+-process.exit(1);
+-`,
+-        { mode: 0o755 },
+-      );
+-
+-      const sha = "1234567890abcdef1234567890abcdef12345678";
+-      const result = spawnSync("bash", ["-c", script], {
+-        cwd: directory,
+-        encoding: "utf8",
+-        env: {
+-          ...process.env,
+-          PATH: `${binDir}:${process.env.PATH}`,
+-          RUNNER_TEMP: runnerTemp,
+-          GITHUB_SHA: sha,
+-          GITHUB_RUN_ID: "42",
+-          GITHUB_RUN_ATTEMPT: "1",
+-          GH_TOKEN: "test-token",
+-          GH_TEST_STATE: statePath,
+-        },
+-        timeout: 10000,
+-      });
+-
+-      return {
+-        status: result.status,
+-        stdout: result.stdout,
+-        stderr: result.stderr,
+-        state: JSON.parse(readFileSync(statePath, "utf8")),
+-      };
+-    } finally {
+-      rmSync(directory, { recursive: true, force: true });
+-    }
+-  };
+-
+-  const expectedBodyPattern = new RegExp(
+-    [
+-      "^This build is the native desktop app for Paseo\\. It runs on GPUI instead of Electron\\.",
+-      "",
+-      "It is under heavy development and is not ready for daily use\\. It is not a Paseo beta\\.",
+-      "",
+-      "If you want to use Paseo normally, download the \\[latest release\\]\\(https://github\\.com/getpaseo/paseo/releases/latest\\)\\.",
+-      "",
+-      "This app connects to a running Paseo daemon\\. It does not bundle the daemon\\.",
+-      "",
+-      "- Commit: `1234567890abcdef1234567890abcdef12345678` \\(`123456789`\\)",
+-      "- Built: `\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC`",
+-      "",
+-      "### SHA-256 Checksums",
+-      "",
+-      "```",
+-      "ccc  paseo-gpui-experimental-linux-x64\\.tar\\.gz",
+-      "aaa  Paseo-GPUI-experimental-macos-arm64\\.dmg",
+-      "bbb  Paseo-GPUI-experimental-macos-arm64\\.zip",
+-      "```\\n$",
+-    ].join("\\n"),
+-  );
+-
+-  await t.test(
+-    "stages draft, verifies assets, tags timestamped release, and promotes prerelease",
+-    () => {
+-      const res = runPublishScript({ releases: {} });
+-      assert.equal(res.status, 0, res.stdout + res.stderr);
+-      const created = res.state.releases[500];
+-      assert.ok(created, "release created");
+-      assert.match(created.tag_name, /^gpui-experimental-\d{2}-\d{2}-\d{4}-\d{4}$/);
+-      assert.equal(created.draft, false);
+-      assert.equal(created.prerelease, true);
+-      assert.equal(created.make_latest, "false");
+-      assert.match(created.name, /^Paseo GPUI Experimental \d{2}-\d{2}-\d{4} \d{2}:\d{2} UTC$/);
+-      assert.match(created.body, expectedBodyPattern);
+-      assert.equal(res.state.tagSha, "1234567890abcdef1234567890abcdef12345678");
+-      assert.deepEqual(created.assets.map((a) => a.name).sort(), [
+-        "Paseo-GPUI-experimental-macos-arm64.dmg",
+-        "Paseo-GPUI-experimental-macos-arm64.zip",
+-        "SHA256SUMS-gpui-experimental.txt",
+-        "paseo-gpui-experimental-linux-x64.tar.gz",
+-      ]);
+-    },
+-  );
+-
+-  await t.test("cleans up staging draft if asset verification fails", () => {
+-    const res = runPublishScript({
+-      releases: {},
+-      omitAsset: "Paseo-GPUI-experimental-macos-arm64.dmg",
+-    });
+-    assert.notEqual(res.status, 0);
+-    assert.deepEqual(res.state.releases, {});
+-    assert.equal(res.state.tagSha, undefined);
+-  });
+-
+-  await t.test("cleans up staging draft and newly created tag if promotion fails", () => {
+-    const res = runPublishScript({
+-      releases: {},
+-      failPromote: true,
+-    });
+-    assert.notEqual(res.status, 0);
+-    assert.deepEqual(res.state.releases, {});
+-    assert.equal(res.state.tagSha, undefined);
+-  });
+-});
 diff --git a/scripts/dev-app.sh b/scripts/dev-app.sh
 index a594f344fd310c46383d187537e7fbfdd62ec249..9efa05219b223233c1fa3a4dc5624193e7b37693 100755
 --- a/scripts/dev-app.sh
@@ -2713,10 +3265,10 @@ index cd60f20c47ca9dbabd9761c6a901fb5683b8311b..650419bef22e40f8a00c37651446e15c
    };
  }
 diff --git a/scripts/release-version-utils.test.mjs b/scripts/release-version-utils.test.mjs
-index 99c30f52249c32c857ca6706aff26fe9a6491c14..79d471a31439406d9d31f54377549f1f53bdabcb 100644
+index 5df8f413935f1293c54cb9f2d598ccd5b93ddce8..de833b8a635a06388433705a3e373fb39b14a329 100644
 --- a/scripts/release-version-utils.test.mjs
 +++ b/scripts/release-version-utils.test.mjs
-@@ -36,6 +36,8 @@ test("parses beta release metadata", () => {
+@@ -38,6 +38,8 @@ test("parses beta release metadata", () => {
  test("emits beta release info from tags", () => {
    assert.deepEqual(getReleaseInfoFromSourceTag("v0.1.60-beta.1"), {
      sourceTag: "v0.1.60-beta.1",
@@ -2725,7 +3277,7 @@ index 99c30f52249c32c857ca6706aff26fe9a6491c14..79d471a31439406d9d31f54377549f1f
      releaseTag: "v0.1.60-beta.1",
      version: "0.1.60-beta.1",
      baseVersion: "0.1.60",
-@@ -49,8 +51,44 @@ test("emits beta release info from tags", () => {
+@@ -51,8 +53,44 @@ test("emits beta release info from tags", () => {
    });
  });
  

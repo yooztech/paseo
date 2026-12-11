@@ -6,6 +6,7 @@ const withAndroidIgnoreBoldText = require("./plugins/with-android-ignore-bold-te
 const withAndroidOptionalCamera = "./plugins/with-android-optional-camera";
 const withAndroidProfileable = "./plugins/with-android-profileable";
 const withAndroidSplashWindowBackground = require("./plugins/with-android-splash-window-background");
+const withAndroidTransparentNavigationBar = require("./plugins/with-android-transparent-navigation-bar");
 const withFdroidAutolinking = "./plugins/with-fdroid-autolinking";
 const withPasteInput = "./plugins/with-paste-input";
 const withAndroidScroll = "./modules/paseo-scroll/app.plugin";
@@ -178,6 +179,7 @@ module.exports = {
         },
       ],
       withAndroidSplashWindowBackground,
+      withAndroidTransparentNavigationBar,
       ...buildProfile.notificationPlugins,
       "expo-audio",
       [

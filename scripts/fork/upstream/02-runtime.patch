@@ -89,10 +89,10 @@ index ac860768d1aa233ff5c57ebedcf13c5b0c273740..c2b7af63eb7fdbe3cc3a3f4ed76eb84d
    ],
  };
 diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
-index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a8722a12f6a 100644
+index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a2e4e66d8 100644
 --- a/packages/client/src/daemon-client-core.ts
 +++ b/packages/client/src/daemon-client-core.ts
-@@ -40,6 +40,10 @@ import {
+@@ -42,6 +42,10 @@ import {
    SyncRpcError,
    type SyncStore,
  } from "./sync/index.js";
@@ -103,7 +103,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
  import type { JsonValue } from "@getpaseo/protocol/agent-types";
  import type { z } from "zod";
  import type { SessionEventSubscription, WSOutboundMessage } from "@getpaseo/protocol/messages";
-@@ -71,7 +75,10 @@ import type {
+@@ -73,7 +77,10 @@ import type {
    CreateAgentRequestMessage,
    CreatePaseoWorktreeRequest,
    FileDownloadTokenResponse,
@@ -114,7 +114,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    NetworkTunnelCreateTicketPayload,
    FileExplorerResponse,
    FileVersion,
-@@ -82,6 +89,10 @@ import type {
+@@ -84,6 +91,10 @@ import type {
    CheckoutStatusResponse,
    CheckoutCommit,
    CheckoutWorktree,
@@ -125,7 +125,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    ParsedDiffFile,
    CheckoutCommitResponse,
    CheckoutMergeResponse,
-@@ -95,6 +106,7 @@ import type {
+@@ -97,6 +108,7 @@ import type {
    CheckoutForgeSetAutoMergeResponse,
    CheckoutGithubSetAutoMergeResponse,
    CheckoutForgeGetCheckDetailsResponse,
@@ -133,7 +133,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    CheckoutGithubGetCheckDetailsResponse,
    CheckoutPrStatusResponse,
    PullRequestTimelineResponse,
-@@ -194,6 +206,7 @@ import {
+@@ -198,6 +210,7 @@ import {
    decodeFileTransferFrame,
    encodeFileTransferFrame,
    FileTransferOpcode,
@@ -141,7 +141,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    type FileTransferFrame,
  } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
  import {
-@@ -665,6 +678,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
+@@ -841,6 +854,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
  type CheckoutForgeSetAutoMergePayload = CheckoutForgeSetAutoMergeResponse["payload"];
  type CheckoutGithubSetAutoMergePayload = CheckoutGithubSetAutoMergeResponse["payload"];
  type CheckoutForgeGetCheckDetailsPayload = CheckoutForgeGetCheckDetailsResponse["payload"];
@@ -149,7 +149,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
  type CheckoutGithubGetCheckDetailsPayload = CheckoutGithubGetCheckDetailsResponse["payload"];
  type CheckoutPrStatusPayload = CheckoutPrStatusResponse["payload"];
  type PullRequestTimelinePayload = PullRequestTimelineResponse["payload"];
-@@ -709,6 +723,12 @@ export interface FileUploadInput {
+@@ -885,6 +899,12 @@ export interface FileUploadInput {
    chunkSize?: number;
  }
  export type FileUploadResult = FileUploadResponse["payload"];
@@ -162,7 +162,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
  type FileDownloadTokenPayload = FileDownloadTokenResponse["payload"];
  type ListProviderFeaturesPayload = ListProviderFeaturesResponseMessage["payload"];
  export type ListProviderControlsPayload = ProviderControlsListResponseMessage["payload"];
-@@ -1077,6 +1097,21 @@ export interface RenameBranchInput {
+@@ -1254,6 +1274,21 @@ export interface RenameBranchInput {
    branch: string;
    requestId?: string;
  }
@@ -184,7 +184,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
  export interface RenameTerminalInput {
    terminalId: string;
    title: string;
-@@ -5528,6 +5563,7 @@ export class DaemonClientCore {
+@@ -5765,6 +5800,7 @@ export class DaemonClientCore {
          addAll: input.addAll,
        },
        responseType: "checkout_commit_response",
@@ -192,7 +192,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
      });
    }
  
-@@ -5618,6 +5654,122 @@ export class DaemonClientCore {
+@@ -5855,6 +5891,122 @@ export class DaemonClientCore {
      return { baseRef: payload.baseRef, commits: payload.commits };
    }
  
@@ -315,7 +315,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    /** Every git worktree of the repository `cwd` is in, whoever created it. */
    async listCheckoutWorktrees(cwd: string, requestId?: string): Promise<CheckoutWorktree[]> {
      const payload =
-@@ -5753,6 +5905,26 @@ export class DaemonClientCore {
+@@ -5990,6 +6142,26 @@ export class DaemonClientCore {
      );
    }
  
@@ -342,7 +342,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
    async checkoutGithubGetCheckDetails(
      input: {
        cwd: string;
-@@ -6294,7 +6466,7 @@ export class DaemonClientCore {
+@@ -6532,7 +6704,7 @@ export class DaemonClientCore {
      requestId: string;
      uploadTransport: DaemonTransport | null;
      isSettled: () => boolean;
@@ -351,7 +351,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
      sendFrame: (frame: Uint8Array) => Promise<unknown>;
    }): Promise<boolean> {
      const { bytes, chunkSize, requestId, uploadTransport, isSettled, responsePromise, sendFrame } =
-@@ -6338,13 +6510,43 @@ export class DaemonClientCore {
+@@ -6576,13 +6748,43 @@ export class DaemonClientCore {
      return false;
    }
  
@@ -396,7 +396,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
      const uploadTransport = this.transport;
      const resolvedRequestId = this.createRequestId(input.requestId);
      const modifiedAt = input.modifiedAt ?? new Date().toISOString();
-@@ -6354,14 +6556,14 @@ export class DaemonClientCore {
+@@ -6592,14 +6794,14 @@ export class DaemonClientCore {
      const responsePromise = this.sendCorrelatedRequest({
        requestId: resolvedRequestId,
        message: {
@@ -413,7 +413,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
        timeout: 0,
        options: { skipQueue: true },
      });
-@@ -6424,7 +6626,7 @@ export class DaemonClientCore {
+@@ -6662,7 +6864,7 @@ export class DaemonClientCore {
      let responseDeadline: ReturnType<typeof setTimeout> | null = null;
      try {
        const timeoutError = new DaemonConnectionError(
@@ -423,10 +423,10 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a87
        );
        responseDeadline = setTimeout(() => {
 diff --git a/packages/client/src/daemon-client.test.ts b/packages/client/src/daemon-client.test.ts
-index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c0126d0557be 100644
+index 6317516d550f3e84ab7912519759b5f5726bb8a6..57c875c2bdc0c4a40f60ebb08d11cfa9b4b03e7a 100644
 --- a/packages/client/src/daemon-client.test.ts
 +++ b/packages/client/src/daemon-client.test.ts
-@@ -13,6 +13,7 @@ import {
+@@ -18,6 +18,7 @@ import {
    type PluginClientBundleStore,
  } from "./daemon-client";
  import { createHostChannelTransport } from "./hosts/index.js";
@@ -434,7 +434,7 @@ index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c012
  import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
  import { ChunkedTransport } from "@getpaseo/protocol/chunked-transport";
  import { BROWSER_AUTOMATION_COMMAND_NAMES } from "@getpaseo/protocol/browser-automation/rpc-schemas";
-@@ -21,6 +22,8 @@ import {
+@@ -26,6 +27,8 @@ import {
    encodeFileTransferFrame,
    FileTransferOpcode,
  } from "@getpaseo/protocol/binary-frames/index";
@@ -443,7 +443,7 @@ index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c012
  import {
    encodeTerminalSnapshotPayload,
    encodeTerminalStreamFrame,
-@@ -4330,7 +4333,7 @@ test("readFile drops an old daemon's over-budget binary chunks and reports the r
+@@ -4612,7 +4615,7 @@ test("readFile drops an old daemon's over-budget binary chunks and reports the r
    await expect(responsePromise).rejects.toThrow("File is too large to display");
  });
  
@@ -452,7 +452,7 @@ index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c012
    const mock = createMockTransport();
    const client = new DaemonClient({
      url: "ws://test",
-@@ -4341,7 +4344,7 @@ async function connectFileClient(clientId: string) {
+@@ -4623,7 +4626,7 @@ async function connectFileClient(clientId: string) {
    });
    clients.push(client);
    const connectPromise = client.connect();
@@ -461,7 +461,7 @@ index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c012
    await connectPromise;
    return { mock, client };
  }
-@@ -4541,6 +4544,152 @@ test("uploadFile sends metadata request and file bytes as binary chunks", async
+@@ -4823,6 +4826,152 @@ test("uploadFile sends metadata request and file bytes as binary chunks", async
    });
  });
  
@@ -821,18 +821,18 @@ index 2dc4690ae60529fa6f6bcb1ae3a1baf7b4b3f711..6d2ff9fb87d3afa55d175da48a144193
    expect("close" in paseo).toBe(false);
    expect("skills" in paseo.agents).toBe(false);
 diff --git a/packages/client/src/index.ts b/packages/client/src/index.ts
-index 3dc3ce0505837adac24c7695e8d0eb15bbbe9602..ccee25fd2ae568c2503b7a2a1adf94ec12ed9849 100644
+index cbf556f5933f465f2561960e630f2a82a249213e..9b9089eff4d46252ce9c104fc8f00a6834a9bf18 100644
 --- a/packages/client/src/index.ts
 +++ b/packages/client/src/index.ts
-@@ -48,6 +48,7 @@ import type {
-   WorkspaceCreateRequest,
+@@ -50,6 +50,7 @@ import type {
  } from "@getpaseo/protocol/messages";
  import { DaemonClient, type CreateAgentRequestOptions } from "./daemon-client.js";
+ export { DaemonRpcError } from "./daemon-client.js";
 +export type { WorkspaceFileUploadInput, WorkspaceFileUploadResult } from "./daemon-client.js";
  export { AgentQueueCollection } from "@getpaseo/protocol/sync/resources";
  export type {
    SyncCollectionDescriptor,
-@@ -667,6 +668,7 @@ export interface PaseoApi {
+@@ -670,6 +671,7 @@ export interface PaseoApi {
    readonly hosts: PaseoHostActions;
    dispose(): Promise<void>;
    observeEvents: DaemonClient["observeEvents"];
@@ -840,7 +840,7 @@ index 3dc3ce0505837adac24c7695e8d0eb15bbbe9602..ccee25fd2ae568c2503b7a2a1adf94ec
    readonly terminals: PaseoTerminalActions;
    readonly workspaces: PaseoWorkspaceActions;
    readonly projects: PaseoProjectActions;
-@@ -902,6 +904,10 @@ export function createPaseoApi(
+@@ -905,6 +907,10 @@ export function createPaseoApi(
      dispose,
      hosts: createHostActions(daemonClient, { own, signal: lifetime.signal, api: createPaseoApi }),
      observeEvents,
@@ -1365,7 +1365,7 @@ index 9e2c16d99bcb436ec34c7b7b064b82e2579aea03..23291b7a2325048cee884b230b50cacf
      expect(
        FileWriteRequestSchema.parse({
 diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
-index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07d8cafb01 100644
+index 63741ef59ab843972bf19437679b028a360f9e6f..5c7df0a006bec8e0c16531c287b4d63f5ed652b0 100644
 --- a/packages/protocol/src/messages.ts
 +++ b/packages/protocol/src/messages.ts
 @@ -156,6 +156,39 @@ import {
@@ -1436,7 +1436,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    })
    .passthrough();
  
-@@ -2927,6 +2969,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
+@@ -3029,6 +3071,13 @@ export const CheckoutGithubGetCheckDetailsRequestSchema =
    CheckoutCheckDetailsRequestPayloadSchema.extend({
      type: z.literal("checkout.github.get_check_details.request"),
    });
@@ -1450,7 +1450,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  
  export const CheckoutPrStatusRequestSchema = z.object({
    type: z.literal("checkout_pr_status_request"),
-@@ -3451,6 +3500,12 @@ export const FileUploadRequestSchema = z.object({
+@@ -3553,6 +3602,12 @@ export const FileUploadRequestSchema = z.object({
    requestId: z.string(),
  });
  
@@ -1463,7 +1463,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  export const ClearAgentAttentionMessageSchema = z.object({
    type: z.literal("clear_agent_attention"),
    agentId: z.union([z.string(), z.array(z.string())]),
-@@ -3989,9 +4044,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+@@ -4096,9 +4151,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeRequestSchema,
    CheckoutCommitsListRequestSchema,
    CheckoutWorktreesListRequestSchema,
@@ -1478,7 +1478,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    CheckoutPrStatusRequestSchema,
    PullRequestTimelineRequestSchema,
    CheckoutSwitchBranchRequestSchema,
-@@ -4035,6 +4095,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+@@ -4142,6 +4202,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
    ProjectIconGetRequestSchema,
    FileDownloadTokenRequestSchema,
    FileUploadRequestSchema,
@@ -1486,7 +1486,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    ClearAgentAttentionMessageSchema,
    ClientHeartbeatMessageSchema,
    PingMessageSchema,
-@@ -4314,6 +4375,8 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4429,6 +4490,8 @@ export const ServerInfoStatusPayloadSchema = z
          // gate and githubCheckDetails fallback after 2027-01-17 once the
          // supported daemon floor is >= v0.2.0.
          forgeCheckDetails: z.boolean().optional(),
@@ -1495,15 +1495,15 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and github_search fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
-@@ -4413,6 +4476,7 @@ export const ServerInfoStatusPayloadSchema = z
-         workspaceArchiveUndo: z.boolean().optional(),
+@@ -4536,6 +4599,7 @@ export const ServerInfoStatusPayloadSchema = z
+         workspaceArchiveList: z.boolean().optional(),
          // COMPAT(workspaceFileEditing): added in v0.2.0, remove after 2027-01-18 once daemon floor >= v0.2.0.
          workspaceFileEditing: z.boolean().optional(),
 +        workspaceFileUpload: z.boolean().optional(),
          // COMPAT(fileByteWrites): added in v0.13.0, remove gate after 2027-04-20.
          fileByteWrites: z.boolean().optional(),
          // COMPAT(providerUsageList): added in v0.1.98, drop the gate when daemon floor >= v0.1.98.
-@@ -4465,6 +4529,15 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4588,6 +4652,15 @@ export const ServerInfoStatusPayloadSchema = z
          commitsList: z.boolean().optional(),
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: z.boolean().optional(),
@@ -1519,7 +1519,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: z.boolean().optional(),
          // COMPAT(hopliteProvider): added after v0.11.2, remove after 2027-04-15 once host floor includes the bundled adapter.
-@@ -4779,8 +4852,10 @@ const WorkspaceGitRuntimePayloadSchema = z
+@@ -4904,8 +4977,10 @@ const WorkspaceGitRuntimePayloadSchema = z
        })
        .nullable()
        .optional(),
@@ -1530,7 +1530,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    })
    .optional()
    .nullable();
-@@ -6282,8 +6357,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
+@@ -6457,8 +6532,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.null(),
    baseRef: z.null(),
    aheadBehind: z.null(),
@@ -1541,7 +1541,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    hasRemote: z.boolean(),
    remoteUrl: z.null(),
  });
-@@ -6297,8 +6374,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6472,8 +6549,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string().nullable(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -1552,7 +1552,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6312,8 +6391,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6487,8 +6566,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -1563,7 +1563,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6760,6 +6841,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
+@@ -6935,6 +7016,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
      requestId: z.string(),
    }),
  });
@@ -1582,7 +1582,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  
  export const CheckoutPrStatusResponseSchema = z.object({
    type: z.literal("checkout_pr_status_response"),
-@@ -7219,6 +7312,15 @@ export const FileUploadResponseSchema = z.object({
+@@ -7394,6 +7487,15 @@ export const FileUploadResponseSchema = z.object({
    }),
  });
  
@@ -1598,7 +1598,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  export const ListProviderModelsResponseMessageSchema = z.object({
    type: z.literal("list_provider_models_response"),
    payload: z.object({
-@@ -8383,9 +8485,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+@@ -8586,9 +8688,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeResponseSchema,
    CheckoutCommitsListResponseSchema,
    CheckoutWorktreesListResponseSchema,
@@ -1613,7 +1613,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    CheckoutPrStatusResponseSchema,
    PullRequestTimelineResponseSchema,
    CheckoutSwitchBranchResponseSchema,
-@@ -8414,6 +8521,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+@@ -8617,6 +8724,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
    ProjectIconGetResponseSchema,
    FileDownloadTokenResponseSchema,
    FileUploadResponseSchema,
@@ -1621,7 +1621,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
    ListProviderModelsResponseMessageSchema,
    ListProviderModesResponseMessageSchema,
    ListProviderFeaturesResponseMessageSchema,
-@@ -8812,6 +8920,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
+@@ -9022,6 +9130,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
  export type CheckoutWorktree = z.infer<typeof CheckoutWorktreeSchema>;
  export type CheckoutWorktreesListRequest = z.infer<typeof CheckoutWorktreesListRequestSchema>;
  export type CheckoutWorktreesListResponse = z.infer<typeof CheckoutWorktreesListResponseSchema>;
@@ -1652,7 +1652,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  export type CheckoutCommitFileDiffRequest = z.infer<typeof CheckoutCommitFileDiffRequestSchema>;
  export type CheckoutCommitFileDiffResponse = z.infer<typeof CheckoutCommitFileDiffResponseSchema>;
  export type ParsedDiffFile = z.infer<typeof ParsedDiffFileSchema>;
-@@ -8838,6 +8970,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
+@@ -9048,6 +9180,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
  export type CheckoutGithubGetCheckDetailsRequest = z.infer<
    typeof CheckoutGithubGetCheckDetailsRequestSchema
  >;
@@ -1662,7 +1662,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  export type CheckoutCheckDetails = z.infer<typeof CheckoutCheckDetailsSchema>;
  export type CheckoutGithubCheckDetails = z.infer<typeof CheckoutGithubCheckDetailsSchema>;
  export type CheckoutPipeline = z.infer<typeof CheckoutPipelineSchema>;
-@@ -8849,6 +8984,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
+@@ -9059,6 +9194,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
  export type CheckoutGithubGetCheckDetailsResponse = z.infer<
    typeof CheckoutGithubGetCheckDetailsResponseSchema
  >;
@@ -1672,7 +1672,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07
  export type PullRequestMergeable = z.infer<typeof CheckoutPrStatusSchema>["mergeable"];
  export type CheckoutPrStatusRequest = z.infer<typeof CheckoutPrStatusRequestSchema>;
  export type CheckoutPrStatusResponse = z.infer<typeof CheckoutPrStatusResponseSchema>;
-@@ -8939,6 +9077,8 @@ export type NetworkTunnelCreateTicketResponse = z.infer<
+@@ -9149,6 +9287,8 @@ export type NetworkTunnelCreateTicketResponse = z.infer<
  export type NetworkTunnelCreateTicketPayload = NetworkTunnelCreateTicketResponse["payload"];
  export type FileUploadRequest = z.infer<typeof FileUploadRequestSchema>;
  export type FileUploadResponse = z.infer<typeof FileUploadResponseSchema>;
@@ -1920,10 +1920,10 @@ index 463eba4482bcd9fec56c4ec361c0ef68ffe13ce9..32dec98803e3570b62f32a380e4ac1cf
        recordDeadlineSkip(candidate, true);
        continue;
 diff --git a/packages/server/src/server/authorization/operation-permissions.ts b/packages/server/src/server/authorization/operation-permissions.ts
-index cb56a34a61f82bcaf217cefe060729ede6a682ff..13c19a6aa45f0cc062d30554cb305b952264aa90 100644
+index 11d03de0779d8bcdd5c57ce65a43d863e1b597ea..12fa03362da0721fd40b150998a2e6ca9fbf22dd 100644
 --- a/packages/server/src/server/authorization/operation-permissions.ts
 +++ b/packages/server/src/server/authorization/operation-permissions.ts
-@@ -63,6 +63,11 @@ const INBOUND_PERMISSION = {
+@@ -67,6 +67,11 @@ const INBOUND_PERMISSION = {
    "checkout.commits.list.request": "workspace.read",
    "checkout.worktrees.list.request": "workspace.read",
    "checkout.discard_changes.request": "workspace.write",
@@ -1935,7 +1935,7 @@ index cb56a34a61f82bcaf217cefe060729ede6a682ff..13c19a6aa45f0cc062d30554cb305b95
    "checkout.forge.get_check_details.request": "workspace.read",
    "checkout.forge.set_auto_merge.request": "workspace.write",
    "checkout.github.get_check_details.request": "workspace.read",
-@@ -116,6 +121,7 @@ const INBOUND_PERMISSION = {
+@@ -122,6 +127,7 @@ const INBOUND_PERMISSION = {
    "fs.entry.rename.request": "workspace.write",
    "fs.file.subscribe.request": "workspace.read",
    "fs.file.unsubscribe.request": "workspace.read",
@@ -1943,7 +1943,7 @@ index cb56a34a61f82bcaf217cefe060729ede6a682ff..13c19a6aa45f0cc062d30554cb305b95
    "fs.file.write.request": "workspace.write",
    get_daemon_config_request: "daemon.read",
    get_providers_snapshot_request: ["daemon.read", "hub.execute"],
-@@ -335,6 +341,11 @@ const OUTBOUND_PERMISSION = {
+@@ -343,6 +349,11 @@ const OUTBOUND_PERMISSION = {
    "checkout.commits.list.response": "workspace.read",
    "checkout.worktrees.list.response": "workspace.read",
    "checkout.discard_changes.response": "workspace.write",
@@ -1955,7 +1955,7 @@ index cb56a34a61f82bcaf217cefe060729ede6a682ff..13c19a6aa45f0cc062d30554cb305b95
    "checkout.forge.get_check_details.response": "workspace.read",
    "checkout.forge.set_auto_merge.response": "workspace.write",
    "checkout.github.get_check_details.response": "workspace.read",
-@@ -389,6 +400,7 @@ const OUTBOUND_PERMISSION = {
+@@ -399,6 +410,7 @@ const OUTBOUND_PERMISSION = {
    "fs.file.subscribe.response": "workspace.read",
    "fs.file.unsubscribe.response": "workspace.read",
    "fs.file.update": "workspace.read",
@@ -1986,18 +1986,16 @@ index 185840414ae67de80b1eec37ec8e3c7c21dd576f..4f780fb14ad2f2dda3f1c3a5f5041410
      const harness = createHarness({
        snapshot: createSnapshot({ git: { aheadOfOrigin: null, behindOfOrigin: null } }),
 diff --git a/packages/server/src/server/bootstrap-auth.test.ts b/packages/server/src/server/bootstrap-auth.test.ts
-index 4046bd6747d977a38e3fbd0a7010f0d733b7e3ef..8e9c3d41608c86d912e45c8a2bfc36d99f31f693 100644
+index 8ee5d8afd697d0fce6c8b574f93f03834c0b92f0..a4170535b98b563d3d46d05a4e6998f900c8ab57 100644
 --- a/packages/server/src/server/bootstrap-auth.test.ts
 +++ b/packages/server/src/server/bootstrap-auth.test.ts
-@@ -1,6 +1,7 @@
+@@ -1,4 +1,4 @@
+-import http from "node:http";
++import http, { type IncomingMessage } from "node:http";
+ import os from "node:os";
  import { WebSocket } from "ws";
  import { hash } from "bcryptjs";
- import { readFile, stat, writeFile } from "node:fs/promises";
-+import { get, type IncomingMessage } from "node:http";
- import { join } from "node:path";
- import { beforeEach, describe, expect, test, vi } from "vitest";
- 
-@@ -118,6 +119,36 @@ describe("daemon bearer auth", () => {
+@@ -175,6 +175,36 @@ describe("daemon bearer auth", () => {
      }
    });
  
@@ -2011,7 +2009,7 @@ index 4046bd6747d977a38e3fbd0a7010f0d733b7e3ef..8e9c3d41608c86d912e45c8a2bfc36d9
 +      const url = `http://127.0.0.1:${daemonHandle.port}/api/files/download`;
 +      const download = async (host: string) => {
 +        const { promise, resolve, reject } = Promise.withResolvers<IncomingMessage>();
-+        get(url, { headers: { Host: host } }, resolve).once("error", reject);
++        http.get(url, { headers: { Host: host } }, resolve).once("error", reject);
 +        const response = await promise;
 +        let body = "";
 +        response.setEncoding("utf8");
@@ -2035,7 +2033,7 @@ index 4046bd6747d977a38e3fbd0a7010f0d733b7e3ef..8e9c3d41608c86d912e45c8a2bfc36d9
      const daemonHandle = await createTestPaseoDaemon({
        auth: { password: CORRECT_PASSWORD_HASH },
 diff --git a/packages/server/src/server/bootstrap.smoke.test.ts b/packages/server/src/server/bootstrap.smoke.test.ts
-index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cdedcef30a5a 100644
+index 6ae4adf70991f50b4eee2d20abb5dc5f4531a935..25a3abd63b288fbade426a41300e930ffcfdda93 100644
 --- a/packages/server/src/server/bootstrap.smoke.test.ts
 +++ b/packages/server/src/server/bootstrap.smoke.test.ts
 @@ -1,4 +1,4 @@
@@ -2053,7 +2051,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
  
  import { createPaseoDaemon, parseListenString, type PaseoDaemonConfig } from "./bootstrap.js";
  import { BuiltinPluginLoader } from "./plugins/builtin/index.js";
-@@ -678,68 +678,84 @@ describe("paseo daemon bootstrap", () => {
+@@ -683,68 +683,84 @@ describe("paseo daemon bootstrap", () => {
      });
    }
  
@@ -2196,7 +2194,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
      }
    });
  
-@@ -755,7 +771,9 @@ describe("paseo daemon bootstrap", () => {
+@@ -760,7 +776,9 @@ describe("paseo daemon bootstrap", () => {
        "utf-8",
      );
  
@@ -2207,7 +2205,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
      const client = new DaemonClient({
        url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
        appVersion: "0.18.2",
-@@ -842,6 +860,14 @@ describe("paseo daemon bootstrap", () => {
+@@ -847,6 +865,14 @@ describe("paseo daemon bootstrap", () => {
          exitCode: null,
          port: servicePort,
        });
@@ -2222,7 +2220,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
  
        const exposureId = buildServiceTunnelExposureId(workspaceId, "web");
        const opening = client.openWorkspaceScriptTunnel({
-@@ -864,7 +890,8 @@ describe("paseo daemon bootstrap", () => {
+@@ -869,7 +895,8 @@ describe("paseo daemon bootstrap", () => {
        });
        await vi.waitFor(() => {
          expect(scriptUpdates.at(-1)?.scripts[0]).toMatchObject({
@@ -2232,7 +2230,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
            tunnel: {
              state: "ready",
              url: "https://live-demo.trycloudflare.com",
-@@ -880,7 +907,8 @@ describe("paseo daemon bootstrap", () => {
+@@ -885,7 +912,8 @@ describe("paseo daemon bootstrap", () => {
        emitTunnelEvent?.({ type: "reconnecting", reason: "network switch" });
        await vi.waitFor(() => {
          expect(scriptUpdates.at(-1)?.scripts[0]).toMatchObject({
@@ -2242,7 +2240,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
            tunnel: {
              state: "reconnecting",
              url: "https://live-demo.trycloudflare.com",
-@@ -900,6 +928,7 @@ describe("paseo daemon bootstrap", () => {
+@@ -905,6 +933,7 @@ describe("paseo daemon bootstrap", () => {
        await vi.waitFor(() => {
          expect(closedExposureIds).toContain(exposureId);
          expect(daemonHandle.daemon.tunnelManager.getExposure(exposureId)).toBeNull();
@@ -2250,7 +2248,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
        });
      } finally {
        unsubscribeScripts?.();
-@@ -1152,7 +1181,7 @@ describe("paseo daemon bootstrap", () => {
+@@ -1157,7 +1186,7 @@ describe("paseo daemon bootstrap", () => {
          path.join(pluginDirectory, "paseo-plugin.json"),
          JSON.stringify({
            id: "startup-rollback",
@@ -2259,7 +2257,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
          }),
        );
        await writeFile(
-@@ -1559,6 +1588,14 @@ async function beginDaemonShutdownWithAgentClosing(): Promise<BlockedDaemonShutd
+@@ -1566,6 +1595,14 @@ async function beginDaemonShutdownWithAgentClosing(): Promise<BlockedDaemonShutd
    };
  }
  
@@ -2274,7 +2272,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
  function probeWebSocketConnection(
    url: string,
    headers?: { host?: string; origin?: string },
-@@ -1868,7 +1905,7 @@ process.on("SIGTERM", () => {
+@@ -1875,7 +1912,7 @@ process.on("SIGTERM", () => {
      path.join(pluginDirectory, "paseo-plugin.json"),
      JSON.stringify({
        id: pluginId,
@@ -2284,7 +2282,7 @@ index 8ce78af07b72cdc7f5ef849e401a7965630b8c94..e70ebd572166579c0143025c5e92cded
    );
    await writeFile(
 diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
-index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490b93b7d07 100644
+index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f35050e8eb 100644
 --- a/packages/server/src/server/bootstrap.ts
 +++ b/packages/server/src/server/bootstrap.ts
 @@ -178,7 +178,7 @@ import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
@@ -2304,7 +2302,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
  import { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
  import { createWorkspaceScriptsService } from "./session/workspace-scripts/workspace-scripts-service.js";
  import {
-@@ -403,7 +404,10 @@ export interface PaseoDaemonConfig {
+@@ -411,7 +412,10 @@ export interface PaseoDaemonConfig {
    relayPublicEndpoint?: string;
    relayUseTls?: boolean;
    relayPublicUseTls?: boolean;
@@ -2316,7 +2314,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    webUi?: {
      enabled: boolean;
      distDir: string | null;
-@@ -429,6 +433,10 @@ export interface PaseoDaemonConfig {
+@@ -437,6 +441,10 @@ export interface PaseoDaemonConfig {
        thinkingOptionId?: string;
      }>;
      instructions?: string;
@@ -2327,7 +2325,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    };
    providerOverrides?: Record<string, ProviderOverride>;
    log?: PersistedConfig["log"];
-@@ -451,6 +459,7 @@ export interface PaseoDaemon {
+@@ -459,6 +467,7 @@ export interface PaseoDaemon {
    agentStorage: AgentStorage;
    terminalManager: TerminalManager;
    tunnelManager: TunnelManager;
@@ -2335,7 +2333,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    scriptRuntimeStore: WorkspaceScriptRuntimeStore;
    browserToolsBroker: BrowserToolsBroker;
    start(): Promise<void>;
-@@ -531,9 +540,11 @@ function createInitialMetadataGenerationConfig(
+@@ -539,9 +548,11 @@ function createInitialMetadataGenerationConfig(
    config: ResolvedDaemonSettings,
  ): MutableDaemonConfig["metadataGeneration"] {
    const instructions = config.metadataGeneration?.instructions?.trim();
@@ -2347,7 +2345,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    };
  }
  
-@@ -589,13 +600,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
+@@ -597,13 +608,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
      skills: { selection: config.skillSelection },
    };
  
@@ -2363,7 +2361,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
  
    return initialConfig;
  }
-@@ -610,9 +617,6 @@ export async function createPaseoDaemon(
+@@ -619,9 +626,6 @@ export async function createPaseoDaemon(
    const hostMachineKindReady = primeHostMachineKind();
    configureGitProcessPolicy(config.git ?? resolveGitProcessPolicy({ env: process.env }));
    const logger = rootLogger.child({ module: "bootstrap" });
@@ -2373,7 +2371,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    const obsoleteTimelineDirectory = path.join(config.paseoHome, "agent-timelines");
    await rm(obsoleteTimelineDirectory, { recursive: true, force: true }).catch((error) => {
      logger.warn(
-@@ -667,7 +671,7 @@ async function assemblePaseoDaemon({
+@@ -676,7 +680,7 @@ async function assemblePaseoDaemon({
  }: PaseoDaemonAssembly): Promise<PaseoDaemon> {
    const bootstrapStart = performance.now();
    const elapsed = () => `${(performance.now() - bootstrapStart).toFixed(0)}ms`;
@@ -2382,8 +2380,8 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    const initialMutableConfig = createInitialMutableDaemonConfig(config);
    const speechService =
      dependencies.speechService ??
-@@ -755,6 +759,13 @@ async function assemblePaseoDaemon({
-   const agentMcpAuthToken = randomUUID();
+@@ -775,6 +779,13 @@ async function assemblePaseoDaemon({
+   const agentMcpTokens = new AgentMcpTokenRegistry();
  
    const listenTarget = parseListenString(splitListen(config.listen)[0]);
 +  const serviceProxyListenTarget = config.serviceProxy?.standaloneListen
@@ -2396,7 +2394,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
  
    const app = express();
    app.set("trust proxy", resolveExpressTrustProxySetting(config));
-@@ -762,6 +773,8 @@ async function assemblePaseoDaemon({
+@@ -782,6 +793,8 @@ async function assemblePaseoDaemon({
      app.set("trust proxy", value ?? ["loopback"]);
    });
    let boundListenTarget: ListenTarget | null = null;
@@ -2405,7 +2403,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    let loopbackAgentEndpoint: LoopbackAgentEndpoint | null = null;
    let workspaceRegistry: FileBackedWorkspaceRegistry | null = null;
    const terminalManager = withTerminalCreateHook(
-@@ -796,6 +809,8 @@ async function assemblePaseoDaemon({
+@@ -816,6 +829,8 @@ async function assemblePaseoDaemon({
        })) ?? [],
      runtimeStore: scriptRuntimeStore,
      tunnelManager,
@@ -2414,7 +2412,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
      resolveWorkspaceDirectory: async (workspaceId) =>
        (await workspaceRegistry?.get(workspaceId))?.cwd ?? null,
      resolveHealth: (workspaceId, scriptName) =>
-@@ -814,6 +829,10 @@ async function assemblePaseoDaemon({
+@@ -834,6 +849,10 @@ async function assemblePaseoDaemon({
      }
    });
  
@@ -2425,7 +2423,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
    // Host allowlist / DNS rebinding protection (vite-like semantics).
    // Validate the accepted connection so extra TCP listeners also enforce the allowlist.
    app.use((req, res, next) => {
-@@ -1139,6 +1158,7 @@ async function assemblePaseoDaemon({
+@@ -1176,6 +1195,7 @@ async function assemblePaseoDaemon({
    await workspaceLabelService.initialize();
    logger.info({ elapsed: elapsed() }, "Workspace registries bootstrapped");
    const teardownArchivedWorkspaceRuntime = (workspaceId: string): void => {
@@ -2433,7 +2431,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
      void closeWorkspaceServiceTunnels(tunnelManager, workspaceId);
      scriptRuntimeStore.removeForWorkspace(workspaceId);
      releaseWorkspaceServicePortPlan(workspaceId);
-@@ -1701,6 +1721,9 @@ async function assemblePaseoDaemon({
+@@ -1755,6 +1775,9 @@ async function assemblePaseoDaemon({
        scriptRuntimeStore,
        terminalManager,
        tunnelManager,
@@ -2443,7 +2441,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
        workspaceRegistry,
        workspaceRuntimeStore,
        getDaemonTcpHost: () => (boundListenTarget?.type === "tcp" ? boundListenTarget.host : null),
-@@ -1905,6 +1928,12 @@ async function assemblePaseoDaemon({
+@@ -1978,6 +2001,12 @@ async function assemblePaseoDaemon({
          }),
        ]);
        localCredential = nextLocalCredential;
@@ -2456,7 +2454,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
  
        // Start main HTTP server
        await new Promise<void>((resolve, reject) => {
-@@ -2000,6 +2029,7 @@ async function assemblePaseoDaemon({
+@@ -2073,6 +2102,7 @@ async function assemblePaseoDaemon({
                  getAllowedOrigins: () => allowedOrigins,
                  getHostnames: () => configuredHostnames,
                  daemonStatusRpc: dependencies.serverFeatureOverrides?.daemonStatusRpc,
@@ -2464,7 +2462,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
                  relayConfig: dependencies.serverFeatureOverrides?.relayConfig,
                  startPaused: true,
                },
-@@ -2024,8 +2054,19 @@ async function assemblePaseoDaemon({
+@@ -2097,8 +2127,19 @@ async function assemblePaseoDaemon({
                scheduleService,
                checkoutDiffManager,
                scriptRuntimeStore,
@@ -2486,7 +2484,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
                () => (boundListenTarget?.type === "tcp" ? boundListenTarget.host : null),
                (workspaceId, scriptName) =>
                  scriptHealthMonitor.getHealthForScript(workspaceId, scriptName),
-@@ -2141,6 +2182,7 @@ async function assemblePaseoDaemon({
+@@ -2220,6 +2261,7 @@ async function assemblePaseoDaemon({
        await deleteLocalCredential(config.paseoHome);
        unsubscribePluginProviders();
        unsubscribeServiceTunnelStatus();
@@ -2494,7 +2492,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
        await tunnelManager.closeAll().catch(() => undefined);
        unsubscribeObservedUsage();
        await pluginRuntime.stopAllPlugins().catch(() => undefined);
-@@ -2178,6 +2220,7 @@ async function assemblePaseoDaemon({
+@@ -2258,6 +2300,7 @@ async function assemblePaseoDaemon({
        await idleRuntimeCleanup.close();
        // Freeze both ingress and registration before taking the agent closure snapshot.
        wsServer?.prepareForShutdown();
@@ -2502,7 +2500,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
        await changeRequestWatches.close();
        await finishSubscriptions.close();
        // Queued messages stay saved. Only a dispatch already in flight is given time to commit.
-@@ -2252,10 +2295,8 @@ async function assemblePaseoDaemon({
+@@ -2332,10 +2375,8 @@ async function assemblePaseoDaemon({
        // Force-drop remaining sockets so httpServer.close() resolves promptly.
        // We've already closed wsServer (which sent ws-layer close frames) and
        // stopped every other service, so anything still attached is a TCP
@@ -2515,7 +2513,7 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
        httpServer.closeAllConnections();
        await new Promise<void>((resolve) => {
          httpServer.close(() => resolve());
-@@ -2280,6 +2321,7 @@ async function assemblePaseoDaemon({
+@@ -2360,6 +2401,7 @@ async function assemblePaseoDaemon({
      agentStorage,
      terminalManager,
      tunnelManager,
@@ -2523,8 +2521,51 @@ index 179279adbbf3d6bb684d3880ee4a4f837eb82fc2..999bf8c1e0b49e50de3c41fa08bd1490
      scriptRuntimeStore,
      browserToolsBroker,
      start,
+diff --git a/packages/server/src/server/checkout/status-projection.test.ts b/packages/server/src/server/checkout/status-projection.test.ts
+index 792e35fca2d13a00a86835073fdc41244e899452..1cc73f6a31b65249ac28cb85ccab54c6d1c48e74 100644
+--- a/packages/server/src/server/checkout/status-projection.test.ts
++++ b/packages/server/src/server/checkout/status-projection.test.ts
+@@ -21,10 +21,16 @@ describe("checkout status projection", () => {
+         isPaseoOwnedWorktree: false,
+         isDirty: false,
+         baseRef: "main",
++        defaultBaseRef: "refs/heads/main",
++        baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+         aheadBehind: null,
+         upstreamRef: null,
+         aheadOfOrigin: null,
+         behindOfOrigin: null,
++        upstreamState: "none",
++        pullRemote: null,
++        pushRemote: null,
++        firstPushRemote: null,
+         hasRemote: true,
+         diffStat: null,
+       },
+@@ -66,6 +72,12 @@ describe("checkout status projection", () => {
+         upstreamRef: "refs/remotes/origin/main",
+         aheadOfOrigin: 0,
+         behindOfOrigin: 0,
++        upstreamState: "tracked",
++        hasChangesFromBase: false,
++        hasChangesFromOrigin: false,
++        pullRemote: "origin",
++        pushRemote: "origin",
++        firstPushRemote: "origin",
+         hasRemote: true,
+         diffStat: null,
+       },
+@@ -83,6 +95,8 @@ describe("checkout status projection", () => {
+     ).toMatchObject({
+       defaultBaseRef: "refs/remotes/origin/main",
+       baseRefBranch: { branch: "main", remote: "origin", isCurrent: true },
++      hasChangesFromBase: false,
++      hasChangesFromOrigin: false,
+     });
+   });
+ 
 diff --git a/packages/server/src/server/checkout/status-projection.ts b/packages/server/src/server/checkout/status-projection.ts
-index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc51546639b 100644
+index 027fae3e323f1bc6aba874c9c0452074248e4e93..0fd451a38bd070d04a14cbbac47e27f7f96cac9e 100644
 --- a/packages/server/src/server/checkout/status-projection.ts
 +++ b/packages/server/src/server/checkout/status-projection.ts
 @@ -15,6 +15,10 @@ type CheckoutPrStatusWireStatus = Omit<CheckoutPrStatusPayloadStatus, "forge"> &
@@ -2547,7 +2588,7 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
        hasRemote: false,
        remoteUrl: null,
        isPaseoOwnedWorktree: false,
-@@ -58,16 +64,18 @@ export function buildCheckoutStatusPayloadFromSnapshot({
+@@ -58,18 +64,20 @@ export function buildCheckoutStatusPayloadFromSnapshot({
        isGit: true,
        repoRoot: snapshot.git.repoRoot,
        mainRepoRoot: snapshot.git.mainRepoRoot,
@@ -2557,12 +2598,14 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
        baseRef: snapshot.git.baseRef,
 -      baseRefExact: snapshot.git.baseRefExact,
 -      comparisonBaseRef: snapshot.git.comparisonBaseRef,
++      baseRefExact: toWireNullable(snapshot.git.baseRefExact),
++      comparisonBaseRef: toWireNullable(snapshot.git.comparisonBaseRef),
+       defaultBaseRef: snapshot.git.defaultBaseRef,
+       baseRefBranch: snapshot.git.baseRefBranch,
 -      aheadBehind: snapshot.git.aheadBehind ?? null,
 -      upstreamRef: snapshot.git.upstreamRef ?? null,
 -      aheadOfOrigin: snapshot.git.aheadOfOrigin ?? null,
 -      behindOfOrigin: snapshot.git.behindOfOrigin ?? null,
-+      baseRefExact: toWireNullable(snapshot.git.baseRefExact),
-+      comparisonBaseRef: toWireNullable(snapshot.git.comparisonBaseRef),
 +      aheadBehind: toWireNullable(snapshot.git.aheadBehind),
 +      upstreamRef: toWireNullable(snapshot.git.upstreamRef),
 +      aheadOfOrigin: toWireNullable(snapshot.git.aheadOfOrigin),
@@ -2573,7 +2616,7 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
        hasRemote: snapshot.git.hasRemote,
        pullRemote: snapshot.git.pullRemote,
        pushRemote: snapshot.git.pushRemote,
-@@ -85,16 +93,18 @@ export function buildCheckoutStatusPayloadFromSnapshot({
+@@ -87,18 +95,20 @@ export function buildCheckoutStatusPayloadFromSnapshot({
      isGit: true,
      repoRoot: snapshot.git.repoRoot,
      mainRepoRoot: snapshot.git.mainRepoRoot,
@@ -2583,13 +2626,15 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
 -    baseRef: snapshot.git.baseRef ?? null,
 -    baseRefExact: snapshot.git.baseRefExact,
 -    comparisonBaseRef: snapshot.git.comparisonBaseRef,
++    baseRef: toWireNullable(snapshot.git.baseRef),
++    baseRefExact: toWireNullable(snapshot.git.baseRefExact),
++    comparisonBaseRef: toWireNullable(snapshot.git.comparisonBaseRef),
+     defaultBaseRef: snapshot.git.defaultBaseRef,
+     baseRefBranch: snapshot.git.baseRefBranch,
 -    aheadBehind: snapshot.git.aheadBehind ?? null,
 -    upstreamRef: snapshot.git.upstreamRef ?? null,
 -    aheadOfOrigin: snapshot.git.aheadOfOrigin ?? null,
 -    behindOfOrigin: snapshot.git.behindOfOrigin ?? null,
-+    baseRef: toWireNullable(snapshot.git.baseRef),
-+    baseRefExact: toWireNullable(snapshot.git.baseRefExact),
-+    comparisonBaseRef: toWireNullable(snapshot.git.comparisonBaseRef),
 +    aheadBehind: toWireNullable(snapshot.git.aheadBehind),
 +    upstreamRef: toWireNullable(snapshot.git.upstreamRef),
 +    aheadOfOrigin: toWireNullable(snapshot.git.aheadOfOrigin),
@@ -2601,7 +2646,7 @@ index 7a8a8008267207ec497d3c3d47702b47f621e468..150e848f4f7da461584a38b803793dc5
      pullRemote: snapshot.git.pullRemote,
      pushRemote: snapshot.git.pushRemote,
 diff --git a/packages/server/src/server/config-environment.ts b/packages/server/src/server/config-environment.ts
-index b252c4daa43f1aebe974a065d97bd3b353b04dfa..20442c3fa87943a4ded61d14773b7c9b1c50c0f1 100644
+index 0a90aa38c022a6f4d6d9abc6f11a26cb82a643b1..601935dde82d95c487dca9f5391c67f6ff466123 100644
 --- a/packages/server/src/server/config-environment.ts
 +++ b/packages/server/src/server/config-environment.ts
 @@ -37,8 +37,6 @@ export const DAEMON_SETTING_ENV_KEYS = [
@@ -2705,7 +2750,7 @@ index d3722bd89ec3795c78707d7fbdd40933201ed898..220335fb3ba4068c2a732e6f2e86f54d
  });
  
 diff --git a/packages/server/src/server/config.ts b/packages/server/src/server/config.ts
-index 3d130fd08ad63b10d014eea75a526259c6cd9763..629253a0632b937fe2af8cf379caaec3e9eba673 100644
+index 1dc39c29792742e3f6b14b74b4a58d78fd9cdafc..1d03fd0d5876411df35f0be66e99ced1364d76b1 100644
 --- a/packages/server/src/server/config.ts
 +++ b/packages/server/src/server/config.ts
 @@ -351,31 +351,36 @@ interface ResolvedVoiceLlm {
@@ -2793,10 +2838,10 @@ index 3d130fd08ad63b10d014eea75a526259c6cd9763..629253a0632b937fe2af8cf379caaec3
      paths.push("features.webUi.enabled");
    }
 diff --git a/packages/server/src/server/connected-hosts/hosts.e2e.test.ts b/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
-index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d84a6edd0 100644
+index 3c85bf7e9256230eaeaefbf443e3a53cafe4f300..a75e069a49aa43a61175a1552edf019a5d752495 100644
 --- a/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
 +++ b/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
-@@ -210,6 +210,27 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
+@@ -225,6 +225,27 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
    });
    const remote = await viewer.hosts.client(serverId);
    expect((await remote.workspaces.list()).entries).toEqual([]);
@@ -2824,7 +2869,7 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
    await expect(
      remote.workspaces.create({ source: { kind: "directory", path: b.paseoHome } }),
    ).rejects.toMatchObject({ code: "access_denied" });
-@@ -223,6 +244,7 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
+@@ -238,6 +259,7 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
      reconnect: { enabled: false },
    });
    await directClient.connect();
@@ -2832,7 +2877,7 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
    const direct = createPaseoApi(directClient);
    cleanup.push(async () => {
      await direct.dispose();
-@@ -276,12 +298,16 @@ test("distinct origin sessions cannot collide through a caller-selected route sc
+@@ -291,12 +313,16 @@ test("distinct origin sessions cannot collide through a caller-selected route sc
    expect(second.output()).not.toContain("FIRST_ONLY");
    const firstBytes = new Uint8Array([0, 255, 128, 173]);
    const secondBytes = new Uint8Array([173, 128, 255, 0]);
@@ -2851,9 +2896,9 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
 +  expect(first.messages.some((message) => message.type === "fs.file.upload.response")).toBe(false);
 +  expect(second.messages.some((message) => message.type === "file.upload.response")).toBe(false);
  
-   const binary = wire.frames.filter((frame) => frame.binary);
-   expect(binary.length).toBeGreaterThan(0);
-@@ -387,6 +413,14 @@ class RoutePeer {
+   const unwrapped = wire.frames.map((frame) => {
+     if (
+@@ -416,6 +442,14 @@ class RoutePeer {
      expect(info.payload).not.toHaveProperty("principalId");
      return peer;
    }
@@ -2868,7 +2913,7 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
    send(message: SessionInboundMessage) {
      this.origin.sendHostFrame(this.routeId, JSON.stringify({ type: "session", message }));
    }
-@@ -415,17 +449,21 @@ class RoutePeer {
+@@ -444,17 +478,21 @@ class RoutePeer {
        }),
      );
    }
@@ -2894,7 +2939,7 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
      for (const frame of [
        encodeFileTransferFrame({
          opcode: FileTransferOpcode.FileBegin,
-@@ -442,6 +480,12 @@ class RoutePeer {
+@@ -471,6 +509,12 @@ class RoutePeer {
        encodeFileTransferFrame({ opcode: FileTransferOpcode.FileEnd, requestId }),
      ])
        this.origin.sendHostFrame(this.routeId, frame);
@@ -2908,7 +2953,7 @@ index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d
        .poll(() => this.messages.some((message) => message.type === "file.upload.response"))
        .toBe(true);
 diff --git a/packages/server/src/server/daemon-config-store.test.ts b/packages/server/src/server/daemon-config-store.test.ts
-index 5b40f61eac110a9cbc63d46f4601680e5ab24c31..b82a3bc4baf64b4dad5981b3fe7fdf980dd5bc97 100644
+index 5e47fafafe97b4a1cead0dd5ec0b8b627503100c..6a2362d0ab7800b8db64c989d969dd5d1af51ce6 100644
 --- a/packages/server/src/server/daemon-config-store.test.ts
 +++ b/packages/server/src/server/daemon-config-store.test.ts
 @@ -1528,6 +1528,214 @@ describe("DaemonConfigStore", () => {
@@ -3127,7 +3172,7 @@ index 5b40f61eac110a9cbc63d46f4601680e5ab24c31..b82a3bc4baf64b4dad5981b3fe7fdf98
    const tempDirs: string[] = [];
  
 diff --git a/packages/server/src/server/daemon-config-store.ts b/packages/server/src/server/daemon-config-store.ts
-index 72d791b4d08d344fbab5cedb5be785a793c84dc6..dab65af801b1a8c1b39ab489982cb47ce7547075 100644
+index 3263bbd2b851b55cd691360e5382f94f0b7c09dc..8eee8dfcab6614471a58cba6a8c6de4d7f3d53f2 100644
 --- a/packages/server/src/server/daemon-config-store.ts
 +++ b/packages/server/src/server/daemon-config-store.ts
 @@ -423,6 +423,7 @@ function pickRelayPatch(
@@ -3153,7 +3198,7 @@ index 72d791b4d08d344fbab5cedb5be785a793c84dc6..dab65af801b1a8c1b39ab489982cb47c
    };
    return Object.keys(picked).length > 0 ? { metadataGeneration: picked } : {};
  }
-@@ -1172,6 +1181,9 @@ function mergeMetadataGenerationPatch(
+@@ -1241,6 +1250,9 @@ function mergeMetadataGenerationPatch(
        delete next.instructions;
      }
    }
@@ -3289,7 +3334,7 @@ index 1e6a26e38e034c35e8ddd9935997ecd06605959a..1acb005138dec5a3b0d57c71ab2398b2
      (prefix) => normalized === prefix || normalized.startsWith(`${prefix}.`),
    );
 diff --git a/packages/server/src/server/daemon-worker.ts b/packages/server/src/server/daemon-worker.ts
-index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be84c5d0e3f 100644
+index 16aa70559fe7b5e9be5b34551449a6c0b1a2723b..2af004e1cf0919bd2e15dbf20816558295220ab5 100644
 --- a/packages/server/src/server/daemon-worker.ts
 +++ b/packages/server/src/server/daemon-worker.ts
 @@ -1,5 +1,6 @@
@@ -3299,7 +3344,7 @@ index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be8
  import { initializeEnvironmentProxy } from "./network/index.js";
  import { createPaseoDaemon, formatListenTarget } from "./bootstrap.js";
  import { loadConfig } from "./config.js";
-@@ -29,7 +30,7 @@ type SupervisorLifecycleMessage =
+@@ -34,7 +35,7 @@ type SupervisorLifecycleMessage =
  
  interface BootstrapResult {
    paseoHome: string;
@@ -3308,7 +3353,7 @@ index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be8
    config: ReturnType<typeof loadConfig>;
  }
  
-@@ -70,11 +71,11 @@ function writeWorkerLifecycleLog(
+@@ -75,11 +76,11 @@ function writeWorkerLifecycleLog(
    }
  }
  
@@ -3322,7 +3367,7 @@ index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be8
      return { paseoHome, logger, config };
    } catch (err) {
      const message = err instanceof Error ? err.message : String(err);
-@@ -134,7 +135,7 @@ function applyCliFlagOverrides(config: ReturnType<typeof loadConfig>): void {
+@@ -139,7 +140,7 @@ function applyCliFlagOverrides(config: ReturnType<typeof loadConfig>): void {
  }
  
  async function main() {
@@ -3332,7 +3377,7 @@ index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be8
      writeWorkerLifecycleLog(paseoHome, "Ignoring invalid or unsupported HTTP proxy variable", {
        variable,
 diff --git a/packages/server/src/server/file-observer/index.test.ts b/packages/server/src/server/file-observer/index.test.ts
-index 3568a7048cc087f1fa5ccc2b891e900549011f0e..6f925dc33460b3ae2cc10a1a8fbc1ff77d31ca05 100644
+index a09a2843fe8769edd45781016b56efc163662f63..c0f3822772f1db88900579d9cbbb0d5513e20c7a 100644
 --- a/packages/server/src/server/file-observer/index.test.ts
 +++ b/packages/server/src/server/file-observer/index.test.ts
 @@ -90,11 +90,17 @@ test("covers files populated immediately inside a newly created directory", asyn
@@ -3355,28 +3400,33 @@ index 3568a7048cc087f1fa5ccc2b891e900549011f0e..6f925dc33460b3ae2cc10a1a8fbc1ff7
    await subscription.unsubscribe();
  });
  
-@@ -212,6 +218,35 @@ test("classifies a removed file as deleted", async () => {
-   await subscription.unsubscribe();
- });
+@@ -267,6 +273,40 @@ test.skipIf(process.platform !== "linux")(
+   },
+ );
  
 +test("classifies a newly observed file as deleted after its creation settles", async () => {
 +  const root = await createRoot();
 +  const target = join(root, "removed.txt");
++  const canary = createWatcherLivenessCanary(root);
 +  const events: FileChange[] = [];
 +  const observer = createObserver();
 +  const subscription = await observer.subscribe(root, (error, batch) => {
 +    expect(error).toBeNull();
-+    events.push(...batch);
++    events.push(...canary.filterEvents(batch));
 +  });
 +
++  await canary.verify();
 +  await writeFile(target, "before");
-+  await expect.poll(() => events.some((event) => event.path === target)).toBe(true);
++  await expect
++    .poll(() => events.some((event) => event.path === target), { timeout: 10_000 })
++    .toBe(true);
 +  // Drain create classifications before starting the separate deletion phase.
 +  await expect
-+    .poll(() => observer.getDiagnostics())
++    .poll(() => observer.getDiagnostics(), { timeout: 10_000 })
 +    .toMatchObject({
 +      pendingEventCount: 0,
 +      pendingClassificationCount: 0,
++      pendingReconciliationWorkCount: 0,
 +      reconciliationInFlightCount: 0,
 +    });
 +  events.length = 0;
@@ -3386,13 +3436,13 @@ index 3568a7048cc087f1fa5ccc2b891e900549011f0e..6f925dc33460b3ae2cc10a1a8fbc1ff7
 +    .poll(() => events.findLast((event) => event.path === target)?.type, { timeout: 10_000 })
 +    .toBe("delete");
 +  await subscription.unsubscribe();
-+});
++}, 35_000);
 +
  test("observes files moved into the tree with their directory", async () => {
    const root = await createRoot();
    const outside = await createRoot();
 diff --git a/packages/server/src/server/file-upload/index.ts b/packages/server/src/server/file-upload/index.ts
-index 5d7b0a6bb1d31da3b139dd1e4a50a87d1aa61e30..8e97ff394c711997b9e595681329ca4ccaf9b6eb 100644
+index a57a07370c03881401a67964ed40db685ca36e49..62611d525b5f3e648fbcbaf82066a8e369bd9da2 100644
 --- a/packages/server/src/server/file-upload/index.ts
 +++ b/packages/server/src/server/file-upload/index.ts
 @@ -167,6 +167,10 @@ export class FileUploadStore {
@@ -8536,7 +8586,7 @@ index 0000000000000000000000000000000000000000..dc034db09521474f9b7f91e6449650ec
 +  return { type: "tcp", host: listenTarget.host, port: address.port };
 +}
 diff --git a/packages/server/src/server/session.test.ts b/packages/server/src/server/session.test.ts
-index 6f6e3cbd4b0e0029a9f31bd5451f7391f65b31f1..29ca6599f98375c618a9c30bf2d40a5e3f004109 100644
+index af58b4170a864bb37189c802fcd8f907028e983f..ad781256946a4bd981b6d8296b1cb7d716112921 100644
 --- a/packages/server/src/server/session.test.ts
 +++ b/packages/server/src/server/session.test.ts
 @@ -327,6 +327,7 @@ interface SessionForTestOptions {
@@ -8555,7 +8605,7 @@ index 6f6e3cbd4b0e0029a9f31bd5451f7391f65b31f1..29ca6599f98375c618a9c30bf2d40a5e
      suggestBranchesForCwd: vi.fn(),
      listStashes: vi.fn(),
  
-@@ -4284,10 +4286,14 @@ describe("session checkout status handling", () => {
+@@ -4295,10 +4297,14 @@ describe("session checkout status handling", () => {
          currentBranch: "feature/service",
          isDirty: true,
          baseRef: "main",
@@ -8570,11 +8620,31 @@ index 6f6e3cbd4b0e0029a9f31bd5451f7391f65b31f1..29ca6599f98375c618a9c30bf2d40a5e
          hasRemote: true,
          remoteUrl: "https://github.com/getpaseo/paseo.git",
          isPaseoOwnedWorktree: false,
+@@ -4381,6 +4387,8 @@ describe("session workspace descriptors", () => {
+               currentBranch: "main",
+               isPaseoOwnedWorktree: false,
+               mainRepoRoot: null,
++              hasChangesFromBase: true,
++              hasChangesFromOrigin: false,
+             },
+           }),
+         ),
+@@ -4411,6 +4419,10 @@ describe("session workspace descriptors", () => {
+           expect.objectContaining({
+             id: "ws-gh",
+             projectId: "prj_app",
++            gitRuntime: expect.objectContaining({
++              hasChangesFromBase: true,
++              hasChangesFromOrigin: false,
++            }),
+             project: expect.objectContaining({
+               projectKey: "prj_app",
+               projectName: "acme/app",
 diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
-index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9559f6331 100644
+index 138ea236cf4ab519d9886a935f1efda523eb504a..f5d375dad91ee08fd6bda8ec2ed3fb3ee8df70b6 100644
 --- a/packages/server/src/server/session.ts
 +++ b/packages/server/src/server/session.ts
-@@ -117,6 +117,7 @@ import {
+@@ -122,6 +122,7 @@ import {
  import { respondToAgentPermission } from "./agent/permission-response.js";
  import type { VoiceCallerContext, VoiceSpeakHandler } from "./voice-types.js";
  import type { ScriptHealthState } from "./script-health-monitor.js";
@@ -8582,7 +8652,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
  import { spawnWorkspaceScript } from "./worktree-bootstrap.js";
  import type { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
  import {
-@@ -664,6 +665,7 @@ export interface SessionOptions {
+@@ -675,6 +676,7 @@ export interface SessionOptions {
    hubExecutionAgents?: HubExecutionAgents;
    hubRelationships?: HubRelationshipManagement;
    scriptRuntimeStore?: WorkspaceScriptRuntimeStore;
@@ -8590,7 +8660,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
    workspaceSetupObservation?: WorkspaceSetupObservation;
    workspaceSetupRuntime?: WorkspaceSetupRuntime;
    /** Shared by every session so an undo from any connection reaches the archive it cancels. */
-@@ -964,6 +966,7 @@ export class Session {
+@@ -987,6 +989,7 @@ export class Session {
    private readonly providerSnapshotManager: ProviderSnapshotManager;
    private readonly tunnelManager: TunnelManager | null;
    private readonly scriptRuntimeStore: WorkspaceScriptRuntimeStore | null;
@@ -8598,7 +8668,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
    private readonly getDaemonTcpPort: (() => number | null) | null;
    private readonly getDaemonTcpHost: (() => string | null) | null;
    private readonly resolveScriptHealth:
-@@ -1044,6 +1047,7 @@ export class Session {
+@@ -1067,6 +1070,7 @@ export class Session {
        providerSnapshotManager,
        tunnelManager,
        scriptRuntimeStore,
@@ -8606,7 +8676,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        workspaceSetupObservation,
        workspaceSetupRuntime,
        workspaceArchiveOperations,
-@@ -1217,6 +1221,8 @@ export class Session {
+@@ -1240,6 +1244,8 @@ export class Session {
            logger: this.sessionLogger,
          }),
          logger: this.sessionLogger,
@@ -8615,7 +8685,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        }),
        paseoHome: this.paseoHome,
        worktreesRoot: this.worktreesRoot,
-@@ -1456,6 +1462,7 @@ export class Session {
+@@ -1487,6 +1493,7 @@ export class Session {
      this.providerSnapshotManager = providerSnapshotManager;
      this.tunnelManager = tunnelManager ?? null;
      this.scriptRuntimeStore = scriptRuntimeStore ?? null;
@@ -8623,7 +8693,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
      this.workspaceSetupObservation = workspaceSetupObservation ?? new WorkspaceSetupObservation();
      this.unsubscribeSetupObservation = this.workspaceSetupObservation.subscribe(
        (workspaceId, snapshot, statusChanged) => {
-@@ -1477,6 +1484,9 @@ export class Session {
+@@ -1508,6 +1515,9 @@ export class Session {
        scriptRuntimeStore: this.scriptRuntimeStore,
        terminalManager: this.terminalManager,
        tunnelManager: this.tunnelManager,
@@ -8633,15 +8703,15 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        workspaceRegistry: this.workspaceRegistry,
        workspaceRuntimeStore: this.workspaceRuntimeStore,
        getDaemonTcpHost: this.getDaemonTcpHost,
-@@ -2749,6 +2759,7 @@ export class Session {
-     this.authorization.replacePermissions(permissions);
+@@ -2809,6 +2819,7 @@ export class Session {
+     this.projectIcons.clear();
      this.connectedHostSession?.revoke();
      if (!this.authorization.allowsPermission("workspace.write")) {
 +      this.workspaceFilesSession.cancelWorkspaceUploads();
        void this.delivery
          .releaseFamily("browser-host")
          .catch((error) =>
-@@ -3649,6 +3660,15 @@ export class Session {
+@@ -3737,6 +3748,15 @@ export class Session {
          return this.checkoutSession.handleCommitsListRequest(msg);
        case "checkout.worktrees.list.request":
          return this.checkoutSession.handleWorktreesListRequest(msg);
@@ -8657,7 +8727,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        case "checkout.commits.file_diff.request":
          return this.checkoutSession.handleCommitFileDiffRequest(msg, this.delivery.requestSignal);
        case "validate_branch_request":
-@@ -3691,6 +3711,8 @@ export class Session {
+@@ -3779,6 +3799,8 @@ export class Session {
        case "checkout.forge.get_check_details.request":
        case "checkout.github.get_check_details.request":
          return this.checkoutSession.handleCheckoutForgeGetCheckDetailsRequest(msg);
@@ -8666,7 +8736,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        case "checkout_pr_status_request":
          return this.checkoutSession.handleCheckoutPrStatusRequest(msg);
        case "pull_request_timeline_request":
-@@ -3812,6 +3834,9 @@ export class Session {
+@@ -3902,6 +3924,9 @@ export class Session {
        case "file.upload.request":
          this.workspaceFilesSession.handleFileUploadRequest(msg, this.delivery);
          return undefined;
@@ -8676,18 +8746,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9
        default:
          return undefined;
      }
-@@ -6695,8 +6720,10 @@ export class Session {
-       isPaseoOwnedWorktree: snapshot.git.isPaseoOwnedWorktree,
-       isDirty: snapshot.git.isDirty,
-       aheadBehind: snapshot.git.aheadBehind,
-+      hasChangesFromBase: snapshot.git.hasChangesFromBase,
-       aheadOfOrigin: snapshot.git.aheadOfOrigin,
-       behindOfOrigin: snapshot.git.behindOfOrigin,
-+      hasChangesFromOrigin: snapshot.git.hasChangesFromOrigin,
-     };
-   }
- 
-@@ -7206,6 +7233,7 @@ export class Session {
+@@ -7370,6 +7395,7 @@ export class Session {
  
    private async teardownArchivedWorkspace(workspaceId: string): Promise<void> {
      this.workspaceGitObserver.removeForWorkspaceId(workspaceId);
@@ -9448,7 +9507,7 @@ index f6f3bbd594e9dccce5b4b3896caf92bcde7a4739..0d5d24f8abc63c49706673d658d14917
          persistSession: false,
          logger: deps.logger,
 diff --git a/packages/server/src/server/session/files/workspace-files-session.test.ts b/packages/server/src/server/session/files/workspace-files-session.test.ts
-index 7b004c24616a3a241c1b519229e45bb46972b8db..a53ad542f73a6d7a5bed6f957cd4b9e5fe0be8e7 100644
+index 15bafc306496400fedb4ab4178f5b3e1a8730ac3..b1578421f348aa5edb6364c66a244984c9c72c04 100644
 --- a/packages/server/src/server/session/files/workspace-files-session.test.ts
 +++ b/packages/server/src/server/session/files/workspace-files-session.test.ts
 @@ -4,7 +4,9 @@ import {
@@ -9724,7 +9783,7 @@ index 7b004c24616a3a241c1b519229e45bb46972b8db..a53ad542f73a6d7a5bed6f957cd4b9e5
      const machine = makeMachine();
      const { subsystem, emitted } = makeSubsystem({ paseoHome: machine.home });
 diff --git a/packages/server/src/server/session/files/workspace-files-session.ts b/packages/server/src/server/session/files/workspace-files-session.ts
-index 80cb308922219a6b60976dca85178c16c0fb6cc9..4612dff06862d084d26215583edcfbc6f174ceab 100644
+index 2bc0150384671614a51243db9ad32299c2f9d49a..ef147c33476f6c50087f4f0773573c8fed2eef9f 100644
 --- a/packages/server/src/server/session/files/workspace-files-session.ts
 +++ b/packages/server/src/server/session/files/workspace-files-session.ts
 @@ -21,8 +21,10 @@ import type {
@@ -9825,7 +9884,7 @@ index 80cb308922219a6b60976dca85178c16c0fb6cc9..4612dff06862d084d26215583edcfbc6
  
    async handleProjectIconRequest(
 diff --git a/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts b/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts
-index 174da0b02f52fd786277076fe35685e087cb7aee..67743418030bff2a99b5c9a89eb9459828147c5d 100644
+index fa9045df0424b0ef7b091cbdb0ebbd031f4e50aa..5e9076b527e13c050a21d4e51ad07649b356826f 100644
 --- a/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts
 +++ b/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts
 @@ -162,6 +162,12 @@ describe("workspace recovery", () => {
@@ -9941,7 +10000,7 @@ index 5eba8d9fe1213b580addfbecc4be09d238c263c7..a39a2ef48bf37876800298fcb0697628
        runtimeStore: available.runtimeStore,
        terminalManager: available.terminalManager,
 diff --git a/packages/server/src/server/test-utils/paseo-daemon.ts b/packages/server/src/server/test-utils/paseo-daemon.ts
-index 61342cee678fea472e8e19698d52e262afd7ab8e..d45b730dfa6eae7bbf9f3727160ca0180aa2d1ce 100644
+index 66978e4487add5565e1f662a90e606b19c3a559d..fae224b2bb2f385924f9714211d2ebe9c005110f 100644
 --- a/packages/server/src/server/test-utils/paseo-daemon.ts
 +++ b/packages/server/src/server/test-utils/paseo-daemon.ts
 @@ -53,6 +53,7 @@ interface TestPaseoDaemonOptions {
@@ -9952,7 +10011,7 @@ index 61342cee678fea472e8e19698d52e262afd7ab8e..d45b730dfa6eae7bbf9f3727160ca018
    trustedProxies?: PaseoDaemonConfig["trustedProxies"];
    agentProfiles?: AgentProfile[];
    autoArchiveAfterMerge?: boolean;
-@@ -219,6 +220,7 @@ async function prepareTestDaemonConfig(
+@@ -220,6 +221,7 @@ async function prepareTestDaemonConfig(
      pushNotificationSender: options.pushNotificationSender,
      pushNotifications: options.pushNotifications,
      webUi: options.webUi,
@@ -9961,11 +10020,20 @@ index 61342cee678fea472e8e19698d52e262afd7ab8e..d45b730dfa6eae7bbf9f3727160ca018
      openai: options.openai,
      speech: options.speech
 diff --git a/packages/server/src/server/test-utils/workspace-git-service-stub.ts b/packages/server/src/server/test-utils/workspace-git-service-stub.ts
-index 0027173ab78632fddbfe36d537d988c530821d61..48e9f5ab08a1970a54aba055d6723ea69aaa0604 100644
+index 8fd06577da0c46c5eb079ddbf4873eb0204c4995..857596c6bfed305dd7a60619a3e72aebee9dccd0 100644
 --- a/packages/server/src/server/test-utils/workspace-git-service-stub.ts
 +++ b/packages/server/src/server/test-utils/workspace-git-service-stub.ts
-@@ -65,6 +65,7 @@ export function createNoopWorkspaceGitService(
-     resolveDefaultBranch: async () => "main",
+@@ -14,6 +14,8 @@ export function createNoGitWorkspaceRuntimeSnapshot(cwd: string): WorkspaceGitRu
+       isPaseoOwnedWorktree: false,
+       isDirty: null,
+       baseRef: null,
++      defaultBaseRef: null,
++      baseRefBranch: null,
+       aheadBehind: null,
+       aheadOfOrigin: null,
+       behindOfOrigin: null,
+@@ -64,6 +66,7 @@ export function createNoopWorkspaceGitService(
+     resolveRepoRoot: async (cwd: string) => cwd,
      resolveRepoRemoteUrl: async () => null,
      refresh: async () => {},
 +    requestFetch: async () => {},
@@ -9973,10 +10041,10 @@ index 0027173ab78632fddbfe36d537d988c530821d61..48e9f5ab08a1970a54aba055d6723ea6
        repoRoot: null,
        unsubscribe: () => {},
 diff --git a/packages/server/src/server/websocket-server.notifications.test.ts b/packages/server/src/server/websocket-server.notifications.test.ts
-index df75ba73d548b7942ff1f5d3a37c813b03a63fcd..604ae79eb70887536e7c813151b455898471fc93 100644
+index 743e882d3b64775e516556bd1143dfb7e00b7d2f..62e369796e698e72a87f05f8e7212293e6bb9c59 100644
 --- a/packages/server/src/server/websocket-server.notifications.test.ts
 +++ b/packages/server/src/server/websocket-server.notifications.test.ts
-@@ -36,6 +36,11 @@ const wsModuleMock = vi.hoisted(() => {
+@@ -37,6 +37,11 @@ const wsModuleMock = vi.hoisted(() => {
        return this;
      }
  
@@ -9988,7 +10056,7 @@ index df75ba73d548b7942ff1f5d3a37c813b03a63fcd..604ae79eb70887536e7c813151b45589
      close() {
        // no-op
      }
-@@ -125,7 +130,7 @@ function createServer(
+@@ -122,7 +127,7 @@ function createServer(
    };
  
    const server = new VoiceAssistantWebSocketServer(
@@ -9998,7 +10066,7 @@ index df75ba73d548b7942ff1f5d3a37c813b03a63fcd..604ae79eb70887536e7c813151b45589
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.relay-reconnect.test.ts b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
-index 704dad952bd9d7ccf03f956a1f234addb085b1c0..f4d84da2daab6770b175958e9e707ee8b59570df 100644
+index e4a92fc16eb4df6ab024390fae4993bc5e1a283f..dbb133f707b9e3cf30780975fff37d4f12761e28 100644
 --- a/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 +++ b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 @@ -37,6 +37,11 @@ const wsModuleMock = vi.hoisted(() => {
@@ -10013,17 +10081,70 @@ index 704dad952bd9d7ccf03f956a1f234addb085b1c0..f4d84da2daab6770b175958e9e707ee8
      close() {
        // no-op
      }
-@@ -264,7 +269,7 @@ function createServer(options?: {
+@@ -265,7 +270,7 @@ function createServer(options?: {
    };
    const logger = options?.logger ?? createLogger();
    return new VoiceAssistantWebSocketServer(
--    createStub<HTTPServer>({}),
-+    createStub<HTTPServer>({ on: vi.fn(), off: vi.fn() }),
+-    options?.httpServer ?? createStub<HTTPServer>({}),
++    options?.httpServer ?? createStub<HTTPServer>({ on: vi.fn(), off: vi.fn() }),
      createStub<pino.Logger>(logger),
      "srv_test",
      createStub<AgentManager>({
+@@ -607,6 +612,8 @@ describe("relay external socket reconnect behavior", () => {
+     });
+     const tcpProtectedServer = createServer({
+       httpServer: createStub<HTTPServer>({
++        on: vi.fn(),
++        off: vi.fn(),
+         address: () => ({ address: "127.0.0.1", family: "IPv4", port: 6767 }),
+       }),
+       auth: {
+diff --git a/packages/server/src/server/websocket-server.slow-request.test.ts b/packages/server/src/server/websocket-server.slow-request.test.ts
+index 2ce55e04715b5cd28c830c3a8e1c22cccc5343df..b088338512cda530fbd6513be4b44debac3b8759 100644
+--- a/packages/server/src/server/websocket-server.slow-request.test.ts
++++ b/packages/server/src/server/websocket-server.slow-request.test.ts
+@@ -1,4 +1,4 @@
+-import type { Server as HTTPServer } from "node:http";
++import { createServer } from "node:http";
+ import pino from "pino";
+ import { afterEach, describe, expect, it, vi } from "vitest";
+ import type { AgentManager } from "./agent/agent-manager.js";
+@@ -12,24 +12,6 @@ import { createProviderSnapshotManagerStub } from "./test-utils/session-stubs.js
+ import type { WorkspaceAutoName } from "./workspace-auto-name.js";
+ import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
+ 
+-const wsModuleMock = vi.hoisted(() => {
+-  class MockWebSocketServer {
+-    on() {
+-      return this;
+-    }
+-
+-    close() {
+-      // no-op
+-    }
+-  }
+-
+-  return { MockWebSocketServer };
+-});
+-
+-vi.mock("ws", () => ({
+-  WebSocketServer: wsModuleMock.MockWebSocketServer,
+-}));
+-
+ import { VoiceAssistantWebSocketServer } from "./websocket-server.js";
+ import { SuspendGapDetector } from "../utils/suspend-gap-detector.js";
+ 
+@@ -89,7 +71,7 @@ function createSlowRequestHarness(options?: {
+   };
+ 
+   const server = new VoiceAssistantWebSocketServer(
+-    createStub<HTTPServer>({}),
++    createServer(),
+     logger,
+     "srv-test",
+     createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.terminal-notifications.test.ts b/packages/server/src/server/websocket-server.terminal-notifications.test.ts
-index bca3e1a85fd4b94ee8e7089116d7fec68401f346..7939063963f767626b332fe7c18264b462024479 100644
+index 87823d4bc2359a35ad8f17a8aade89679208026c..16c73a7a817ad2872b40135d31bb6ceb567ae790 100644
 --- a/packages/server/src/server/websocket-server.terminal-notifications.test.ts
 +++ b/packages/server/src/server/websocket-server.terminal-notifications.test.ts
 @@ -40,6 +40,11 @@ const wsModuleMock = vi.hoisted(() => {
@@ -10038,7 +10159,7 @@ index bca3e1a85fd4b94ee8e7089116d7fec68401f346..7939063963f767626b332fe7c18264b4
      close() {
        // no-op
      }
-@@ -157,7 +162,7 @@ function createServer(
+@@ -159,7 +164,7 @@ function createServer(
    };
  
    const server = new VoiceAssistantWebSocketServer(
@@ -10048,10 +10169,10 @@ index bca3e1a85fd4b94ee8e7089116d7fec68401f346..7939063963f767626b332fe7c18264b4
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145aefa1d27c6 100644
+index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8ec78318eb 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
-@@ -38,6 +38,8 @@ import { CreationService } from "./creation/index.js";
+@@ -45,6 +45,8 @@ import { CreationService } from "./creation/index.js";
  import { MessageReceipts } from "./message-receipts/index.js";
  import { WebSocket, WebSocketServer } from "ws";
  import type { IncomingMessage, Server as HTTPServer } from "http";
@@ -10060,23 +10181,23 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
  import { join } from "path";
  import { getCachedHostMachineKind } from "./host-machine-kind.js";
  import { getHostName } from "./host-name.js";
-@@ -225,6 +227,7 @@ interface WebSocketServerConfig {
+@@ -259,6 +261,7 @@ interface WebSocketServerConfig {
    daemonStatusRpc?: boolean;
    relayConfig?: boolean;
    startPaused?: boolean;
 +  serviceProxy?: ServiceProxySubsystem;
+   monotonicNow?: () => number;
+   suspendGapDetector?: SuspendGapDetector;
  }
- 
- type WebSocketRuntimeMetrics = SessionRuntimeMetrics & CheckoutDiffMetrics;
-@@ -323,6 +326,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
-     resolveDefaultBranch: async () => "main",
+@@ -375,6 +378,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
+     resolveRepoRoot: async (cwd: string) => cwd,
      resolveRepoRemoteUrl: async () => null,
      refresh: async () => {},
 +    requestFetch: async () => {},
      requestWorkingTreeWatch: async () => ({
        repoRoot: null,
        unsubscribe: () => {},
-@@ -677,6 +681,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -797,6 +801,7 @@ export class VoiceAssistantWebSocketServer {
    private speech!: SpeechService | null;
    private terminalManager!: TerminalManager | null;
    private scriptRuntimeStore!: WorkspaceScriptRuntimeStore | null;
@@ -10084,24 +10205,24 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
    private getDaemonTcpPort!: (() => number | null) | null;
    private getDaemonTcpHost!: (() => string | null) | null;
    private resolveScriptHealth!:
-@@ -789,6 +794,7 @@ export class VoiceAssistantWebSocketServer {
-     this.logger = logger.child({ module: "websocket-server" });
+@@ -916,6 +921,7 @@ export class VoiceAssistantWebSocketServer {
+     this.httpServer = server;
      this.workspaceSetupRuntime = workspaceSetupRuntime;
      this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
 +    this.serviceProxy = wsConfig.serviceProxy;
      this.advertiseDaemonStatusRpc = wsConfig.daemonStatusRpc !== false;
      this.advertiseRelayConfig = wsConfig.relayConfig !== false;
      this.connectionLifecycle = wsConfig.startPaused === true ? "starting" : "accepting";
-@@ -1049,7 +1055,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -1190,7 +1196,7 @@ export class VoiceAssistantWebSocketServer {
+     _auth: DaemonAuthConfig | undefined,
    ): WebSocketServer {
-     const password = auth?.password;
      const wss = new WebSocketServer({
 -      server,
 +      noServer: true,
        path: "/ws",
        maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
-       handleProtocols: (protocols) => selectWebSocketProtocol(protocols, password),
-@@ -1062,6 +1068,15 @@ export class VoiceAssistantWebSocketServer {
+       handleProtocols: (protocols) =>
+@@ -1204,6 +1210,15 @@ export class VoiceAssistantWebSocketServer {
          );
        },
      });
@@ -10116,8 +10237,8 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
 +    wss.once("close", () => server.off("upgrade", handleUpgrade));
      wss.on("connection", (ws, request) => {
        const socket = Object.assign(ws, { maxFrameBytes: DIRECT_WEBSOCKET_FRAME_BYTES });
-       void this.attachAuthenticatedSocket(socket, request, password);
-@@ -1303,11 +1318,15 @@ export class VoiceAssistantWebSocketServer {
+       void this.attachAuthenticatedSocket(socket, request);
+@@ -1465,11 +1480,15 @@ export class VoiceAssistantWebSocketServer {
      }
      for (const connection of new Set(this.externalSessionsByKey.values())) {
        if (connection.principalId === principalId) {
@@ -10133,7 +10254,7 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
        }
      }
      this.connectedClientsNotifier.notify();
-@@ -1908,6 +1927,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -2112,6 +2131,7 @@ export class VoiceAssistantWebSocketServer {
        hubExecutionAgents: options.hubExecutionAgents,
        hubRelationships: options.hubRelationships,
        scriptRuntimeStore: this.scriptRuntimeStore ?? undefined,
@@ -10141,15 +10262,15 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
        workspaceSetupObservation: this.workspaceSetupObservation,
        workspaceSetupRuntime: this.workspaceSetupRuntime,
        workspaceArchiveOperations: this.workspaceArchiveOperations,
-@@ -2311,6 +2331,7 @@ export class VoiceAssistantWebSocketServer {
-         binaryChunkingV1: true,
+@@ -2570,6 +2590,7 @@ export class VoiceAssistantWebSocketServer {
+           : {}),
          agentRequestReceipts: true,
          workspaceRequestReceipts: true,
 +        ...(session.allowsPermission("workspace.write") ? { workspaceFileUpload: true } : {}),
          creationLifecycle: true,
          hubAgentRpc: true,
-         backgroundWorkspaces: true,
-@@ -2350,6 +2371,8 @@ export class VoiceAssistantWebSocketServer {
+         // COMPAT(toolPolicyEvaluation): added in v0.21.0; remove gate after 2027-06-08.
+@@ -2613,6 +2634,8 @@ export class VoiceAssistantWebSocketServer {
          // gate and legacy fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
          forgeCheckDetails: true,
@@ -10158,7 +10279,7 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2490,6 +2513,14 @@ export class VoiceAssistantWebSocketServer {
+@@ -2759,6 +2782,14 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
@@ -10173,9 +10294,9 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: true,
          hopliteProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hoplite"),
-@@ -2572,19 +2603,23 @@ export class VoiceAssistantWebSocketServer {
+@@ -2843,19 +2874,23 @@ export class VoiceAssistantWebSocketServer {
  
-   private broadcastCapabilitiesUpdate(): void {
+   private broadcastServerInfoUpdate(): void {
      for (const connection of new Set(this.sessions.values())) {
 -      if (
 -        ![...connection.sockets].some((socket) =>
@@ -10185,7 +10306,7 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
 -        continue;
 -      connection.session.publish({
 -        type: "status",
--        payload: this.buildServerInfoStatusPayload(connection.session),
+-        payload: this.buildServerInfoStatusPayload(connection),
 -      });
 +      this.publishServerInfo(connection);
      }
@@ -10200,18 +10321,85 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145ae
 +      return;
 +    connection.session.publish({
 +      type: "status",
-+      payload: this.buildServerInfoStatusPayload(connection.session),
++      payload: this.buildServerInfoStatusPayload(connection),
 +    });
 +  }
 +
-   private broadcastDaemonConfigChanged(config: MutableDaemonConfig): void {
-     this.broadcast(this.createDaemonConfigChangedMessage(config));
+   private broadcastCapabilitiesUpdate(): void {
+     this.broadcastServerInfoUpdate();
    }
+diff --git a/packages/server/src/server/workspace-directory.ts b/packages/server/src/server/workspace-directory.ts
+index 4263935c83857eb5c723db31d700869c64c50b94..c581153ba03ccdc2b6f21d3e50eeb6143bb4ebba 100644
+--- a/packages/server/src/server/workspace-directory.ts
++++ b/packages/server/src/server/workspace-directory.ts
+@@ -1464,8 +1464,10 @@ export function buildWorkspaceGitRuntimePayload(
+     isPaseoOwnedWorktree: snapshot.git.isPaseoOwnedWorktree,
+     isDirty: snapshot.git.isDirty,
+     aheadBehind: snapshot.git.aheadBehind,
++    hasChangesFromBase: snapshot.git.hasChangesFromBase,
+     aheadOfOrigin: snapshot.git.aheadOfOrigin,
+     behindOfOrigin: snapshot.git.behindOfOrigin,
++    hasChangesFromOrigin: snapshot.git.hasChangesFromOrigin,
+   };
+ }
+ 
+diff --git a/packages/server/src/server/workspace-git-service.observation.integration.test.ts b/packages/server/src/server/workspace-git-service.observation.integration.test.ts
+index 18cf006d604c80ad4fd7a0a002b0369cf72a359a..3a27d61c49af55fe175e81bbb3274c4cf9f44cb7 100644
+--- a/packages/server/src/server/workspace-git-service.observation.integration.test.ts
++++ b/packages/server/src/server/workspace-git-service.observation.integration.test.ts
+@@ -39,6 +39,8 @@ function createFacts(cwd: string): CheckoutSnapshotFacts {
+     paseoWorktree: { isPaseoOwnedWorktree: false },
+     storedBaseRef: null,
+     resolvedBaseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+     mainRepoRoot: null,
+     comparisonBaseRef: null,
+     branchRemoteName: null,
+@@ -57,6 +59,10 @@ function createStatus(cwd: string): CheckoutStatusGit {
+     currentBranch: "main",
+     isDirty: false,
+     baseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++    hasChangesFromBase: null,
++    hasChangesFromOrigin: null,
+     aheadBehind: { ahead: 0, behind: 0 },
+     aheadOfOrigin: null,
+     behindOfOrigin: null,
 diff --git a/packages/server/src/server/workspace-git-service.observation.test.ts b/packages/server/src/server/workspace-git-service.observation.test.ts
-index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f8828a09f5e6 100644
+index 88e23bd00999397258c5bb1b5d4bf8d2c8c0470b..4ebfd390f696d1890162defd124f9020bfd52bcf 100644
 --- a/packages/server/src/server/workspace-git-service.observation.test.ts
 +++ b/packages/server/src/server/workspace-git-service.observation.test.ts
-@@ -219,6 +219,7 @@ function createService(
+@@ -68,6 +68,8 @@ function createCheckoutFacts(cwd: string): CheckoutSnapshotFacts {
+     paseoWorktree: { isPaseoOwnedWorktree: false },
+     storedBaseRef: null,
+     resolvedBaseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+     mainRepoRoot: null,
+     comparisonBaseRef: null,
+     branchRemoteName: null,
+@@ -86,6 +88,7 @@ function createLinkedCheckoutFacts(cwd: string): CheckoutSnapshotFacts {
+     absoluteGitDir: path.join(GIT_DIR, "worktrees", worktreeName),
+     gitCommonDir: GIT_DIR,
+     resolvedBaseRef: "main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: false },
+     pullRequestLookupTarget: { headRef: worktreeName },
+   };
+ }
+@@ -101,6 +104,10 @@ function createCheckoutStatus(
+     currentBranch: "main",
+     isDirty: false,
+     baseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++    hasChangesFromBase: null,
++    hasChangesFromOrigin: null,
+     aheadBehind: { ahead: 0, behind: 0 },
+     aheadOfOrigin: null,
+     behindOfOrigin: null,
+@@ -219,6 +226,7 @@ function createService(
        getCheckoutSnapshotFacts: vi.fn(async (cwd: string) => createCheckoutFacts(cwd)),
        getCheckoutRefDerivedState: vi.fn(async (_cwd, facts, current) => ({
          ...current,
@@ -10219,7 +10407,7 @@ index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f882
          upstreamStatus: facts.upstreamStatus,
        })),
        getCheckoutStatus,
-@@ -576,9 +577,15 @@ describe("WorkspaceGitService checkout observation", () => {
+@@ -988,9 +996,15 @@ describe("WorkspaceGitService checkout observation", () => {
        resolvedBaseRef: "main",
        comparisonBaseRef: "origin/main",
      }));
@@ -10237,7 +10425,7 @@ index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f882
      }));
      const runGitFetch = vi.fn(async (_cwd, observer) => {
        observer?.onRefSnapshot("before");
-@@ -595,6 +602,8 @@ describe("WorkspaceGitService checkout observation", () => {
+@@ -1007,6 +1021,8 @@ describe("WorkspaceGitService checkout observation", () => {
        getCheckoutStatus: vi.fn(async (cwd: string) =>
          createCheckoutStatus(cwd, {
            currentBranch: "feature",
@@ -10246,7 +10434,7 @@ index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f882
            baseRef: "main",
            hasRemote: true,
            remoteUrl: REMOTE_URL,
-@@ -629,6 +638,14 @@ describe("WorkspaceGitService checkout observation", () => {
+@@ -1041,6 +1057,14 @@ describe("WorkspaceGitService checkout observation", () => {
  
      expect(getCheckoutSnapshotFacts).toHaveBeenCalledTimes(2);
      expect(listener).toHaveBeenCalledTimes(1);
@@ -10262,10 +10450,39 @@ index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f882
      subscription.unsubscribe();
      service.dispose();
 diff --git a/packages/server/src/server/workspace-git-service.primitive.test.ts b/packages/server/src/server/workspace-git-service.primitive.test.ts
-index fdf115d279d87b70b6b3643a593b9cfc276cc8ea..d5d053cf480d92ad212e90e5a7e1d197136bc990 100644
+index 565d16efe285eef82ac104ec874817852b58fd7a..d0f83eeea28e3833c2f04a51eae0cbe15049779f 100644
 --- a/packages/server/src/server/workspace-git-service.primitive.test.ts
 +++ b/packages/server/src/server/workspace-git-service.primitive.test.ts
-@@ -349,6 +349,7 @@ function buildDefaultServiceDeps() {
+@@ -77,6 +77,8 @@ function createCheckoutFacts(
+     paseoWorktree: { isPaseoOwnedWorktree: false },
+     storedBaseRef: null,
+     resolvedBaseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+     mainRepoRoot: null,
+     comparisonBaseRef: null,
+     branchRemoteName: null,
+@@ -99,6 +101,10 @@ function createCheckoutStatus(
+     currentBranch: "main",
+     isDirty: false,
+     baseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++    hasChangesFromBase: null,
++    hasChangesFromOrigin: null,
+     aheadBehind: { ahead: 0, behind: 0 },
+     aheadOfOrigin: 0,
+     behindOfOrigin: 0,
+@@ -177,6 +183,8 @@ function createBaseSnapshot(cwd: string): WorkspaceGitRuntimeSnapshot {
+       isPaseoOwnedWorktree: false,
+       isDirty: false,
+       baseRef: "main",
++      defaultBaseRef: "refs/heads/main",
++      baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+       aheadBehind: { ahead: 0, behind: 0 },
+       aheadOfOrigin: 0,
+       behindOfOrigin: 0,
+@@ -349,6 +357,7 @@ function buildDefaultServiceDeps() {
      getCheckoutSnapshotFacts: vi.fn(async (cwd: string) => createCheckoutFacts(cwd)),
      getCheckoutRefDerivedState: vi.fn(async (_cwd, facts, current) => ({
        ...current,
@@ -10273,7 +10490,7 @@ index fdf115d279d87b70b6b3643a593b9cfc276cc8ea..d5d053cf480d92ad212e90e5a7e1d197
        upstreamStatus: facts.upstreamStatus,
      })),
      getCheckoutStatus: vi.fn(async (cwd: string) => createCheckoutStatus(cwd)),
-@@ -585,6 +586,10 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
+@@ -584,6 +593,10 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
      await expect(service.getSnapshot(REPO_CWD)).resolves.toEqual(createSnapshot(REPO_CWD));
      expect(listener.mock.lastCall?.[0] ?? null).toEqual(createSnapshot(REPO_CWD));
  
@@ -10285,10 +10502,41 @@ index fdf115d279d87b70b6b3643a593b9cfc276cc8ea..d5d053cf480d92ad212e90e5a7e1d197
      service.dispose();
    });
 diff --git a/packages/server/src/server/workspace-git-service.test.ts b/packages/server/src/server/workspace-git-service.test.ts
-index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10bdc6b018f 100644
+index 4601989bd72f48729e57e8943bf29221ab95f62a..cd487b615e52920e0dd9dcf88effa48daa4d3c4d 100644
 --- a/packages/server/src/server/workspace-git-service.test.ts
 +++ b/packages/server/src/server/workspace-git-service.test.ts
-@@ -289,6 +289,7 @@ function buildDefaultTestServiceDeps() {
+@@ -59,6 +59,10 @@ function createSnapshot(
+       isPaseoOwnedWorktree: false,
+       isDirty: false,
+       baseRef: "main",
++      defaultBaseRef: "refs/heads/main",
++      baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++      hasChangesFromBase: null,
++      hasChangesFromOrigin: null,
+       aheadBehind: { ahead: 0, behind: 0 },
+       aheadOfOrigin: 0,
+       behindOfOrigin: 0,
+@@ -151,6 +155,10 @@ function createCheckoutStatus(
+     currentBranch: "main",
+     isDirty: false,
+     baseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
++    hasChangesFromBase: null,
++    hasChangesFromOrigin: null,
+     aheadBehind: { ahead: 0, behind: 0 },
+     aheadOfOrigin: 0,
+     behindOfOrigin: 0,
+@@ -172,6 +180,8 @@ function createCheckoutSnapshotFacts(cwd: string): CheckoutSnapshotFacts {
+     paseoWorktree: { isPaseoOwnedWorktree: false },
+     storedBaseRef: null,
+     resolvedBaseRef: "main",
++    defaultBaseRef: "refs/heads/main",
++    baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+     mainRepoRoot: null,
+     comparisonBaseRef: null,
+     branchRemoteName: "origin",
+@@ -292,6 +302,7 @@ function buildDefaultTestServiceDeps() {
      getCheckoutSnapshotFacts: vi.fn(async (cwd: string) => createCheckoutSnapshotFacts(cwd)),
      getCheckoutRefDerivedState: vi.fn(async (_cwd, facts, current) => ({
        ...current,
@@ -10296,7 +10544,7 @@ index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10b
        upstreamStatus: facts.upstreamStatus,
      })),
      getCheckoutStatus: vi.fn(async (cwd: string) => createCheckoutStatus(cwd)),
-@@ -1396,6 +1397,7 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1404,6 +1415,7 @@ describe("WorkspaceGitServiceImpl", () => {
      }));
      const getCheckoutRefDerivedState = vi.fn(async (_cwd, facts, current) => ({
        ...current,
@@ -10304,7 +10552,7 @@ index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10b
        upstreamStatus: facts.upstreamStatus,
      }));
      const resolveAbsoluteGitDir = vi.fn(async () => join(REPO_CWD, ".git"));
-@@ -1441,6 +1443,101 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1449,6 +1461,108 @@ describe("WorkspaceGitServiceImpl", () => {
      service.dispose();
    });
  
@@ -10354,13 +10602,20 @@ index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10b
 +    service.dispose();
 +  });
 +
-+  test("concurrent cold requests share a single fetch", async () => {
++  test("concurrent cold worktrees share one fetch across Windows repository path spellings", async () => {
 +    const pending = createDeferred<{ changes: []; error: null }>();
 +    const runGitFetch = vi.fn(() => pending.promise);
-+    const service = createService({ runGitFetch });
++    const secondCwd = join(REPO_CWD, "other-worktree");
++    const service = createService({
++      runGitFetch,
++      getCheckoutSnapshotFacts: async (cwd) => ({
++        ...createCheckoutSnapshotFacts(cwd),
++        gitCommonDir: cwd === REPO_CWD ? "D:\\Work\\Repo\\.git" : "d:\\work\\repo\\.git",
++      }),
++    });
 +
 +    const first = service.requestFetch(REPO_CWD);
-+    const second = service.requestFetch(REPO_CWD);
++    const second = service.requestFetch(secondCwd);
 +    await vi.waitFor(() => expect(runGitFetch).toHaveBeenCalledTimes(1));
 +    pending.resolve({ changes: [], error: null });
 +    await Promise.all([first, second]);
@@ -10406,7 +10661,7 @@ index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10b
    test("remote ref name drift outside the fetch interval takes the structural fallback", async () => {
      const runGitFetch = vi
        .fn()
-@@ -1612,7 +1709,6 @@ describe("WorkspaceGitServiceImpl", () => {
+@@ -1620,7 +1734,6 @@ describe("WorkspaceGitServiceImpl", () => {
        expect(getCheckoutShortstat).toHaveBeenCalledTimes(3);
      });
      expect(listener.mock.lastCall?.[0].git.diffStat).toEqual({ additions: 2, deletions: 0 });
@@ -10415,12 +10670,20 @@ index 58b3ced15c2ef1ee63e990052f6d179840d7b766..fa2f4deaae310faad5e79570ced1d10b
      service.dispose();
    });
 diff --git a/packages/server/src/server/workspace-git-service.ts b/packages/server/src/server/workspace-git-service.ts
-index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddadbce20882 100644
+index d5fac779b86a40c0b7901c31dc00b80a73cb3b60..2b505770e756d2a69875cbf06a80b54aa0732c3b 100644
 --- a/packages/server/src/server/workspace-git-service.ts
 +++ b/packages/server/src/server/workspace-git-service.ts
-@@ -201,10 +201,12 @@ export interface WorkspaceGitRuntimeSnapshot {
-     baseRefExact?: string | null;
-     comparisonBaseRef?: string | null;
+@@ -51,6 +51,7 @@ import {
+   createPathContainmentMatcher,
+   isPathInsideRoot,
+   looksLikeDefiniteWindowsPath,
++  normalizePathForComparison,
+ } from "../utils/path.js";
+ import {
+   createRunGitCommand,
+@@ -208,10 +209,12 @@ export interface WorkspaceGitRuntimeSnapshot {
+     defaultBaseRef: string | null;
+     baseRefBranch: CheckoutBaseBranch | null;
      aheadBehind: { ahead: number; behind: number } | null;
 +    hasChangesFromBase?: boolean | null;
      upstreamRef: string | null;
@@ -10431,15 +10694,15 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
      hasRemote: boolean;
      pullRemote: string | null;
      pushRemote: string | null;
-@@ -293,6 +295,7 @@ export interface WorkspaceGitService {
-   resolveDefaultBranch(cwdOrRepoRoot: string, options?: WorkspaceGitReadOptions): Promise<string>;
+@@ -299,6 +302,7 @@ export interface WorkspaceGitService {
+   resolveRepoRoot(cwd: string, options?: WorkspaceGitReadOptions): Promise<string>;
    resolveRepoRemoteUrl(cwd: string, options?: WorkspaceGitReadOptions): Promise<string | null>;
    refresh(cwd: string, options?: { priority?: "normal" | "high" }): Promise<void>;
 +  requestFetch(cwd: string): Promise<void>;
    requestWorkingTreeWatch(
      cwd: string,
      onChange: () => void,
-@@ -552,6 +555,7 @@ type RepoFetchState =
+@@ -701,6 +705,7 @@ type RepoFetchState =
        remoteUrl: string | null | undefined;
        consecutiveErrors: number;
        pendingRetry: "none" | "on-error" | "always";
@@ -10447,7 +10710,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
      }
    | { kind: "paused-auth"; remoteUrl: string | undefined };
  
-@@ -566,6 +570,7 @@ interface RepoGitTarget {
+@@ -715,6 +720,7 @@ interface RepoGitTarget {
    fallbackPollQuietTickCount: number;
    recovery: WatchRecoveryState;
    fetchState: RepoFetchState;
@@ -10455,7 +10718,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
    bufferedFetchMetadataEvents: FileChange[];
    recentFetchRemoteRefChanges: Map<
      string,
-@@ -742,6 +747,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -913,6 +919,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
    private readonly snapshotUpdatedListeners = new Set<WorkspaceGitSnapshotUpdatedListener>();
    private readonly workspaceTargets = new Map<string, WorkspaceGitTarget>();
    private readonly repoTargets = new Map<string, RepoGitTarget>();
@@ -10463,14 +10726,22 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
    private readonly workingTreeWatchTargets = new Map<string, WorkingTreeWatchTarget>();
    private readonly workingTreeWatchSetups = new Map<string, Promise<WorkingTreeWatchTarget>>();
    private readonly workingTreeWatchResolutions = new Map<string, Promise<WorkingTreeWatchTarget>>();
-@@ -1176,6 +1182,52 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
-     this.scheduleWorkspaceObservationSetup(target);
+@@ -1382,6 +1389,62 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+     }
    }
  
 +  async requestFetch(cwd: string): Promise<void> {
 +    this.assertNotDisposed();
-+    cwd = resolve(cwd);
-+    const workspace = this.ensureWorkspaceTarget(cwd);
++    const workspace = this.ensureWorkspaceTarget(resolve(cwd));
++    try {
++      await this.fetchWorkspaceRepository(workspace);
++    } finally {
++      this.scheduleOrphanWorkspaceRelease(workspace);
++    }
++  }
++
++  private async fetchWorkspaceRepository(workspace: WorkspaceGitTarget): Promise<void> {
++    const { cwd } = workspace;
 +    if (workspace.observationSetupPromise) {
 +      await workspace.observationSetupPromise;
 +    }
@@ -10480,18 +10751,20 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
 +    }
 +    const repoGitRoot =
 +      facts.gitCommonDir ?? (await this.resolveWorkspaceGitRefsRoot(facts.absoluteGitDir));
-+    const pending = this.coldFetches.get(repoGitRoot);
++    const fetchKey = this.coldFetchKey(repoGitRoot);
++    const pending = this.coldFetches.get(fetchKey);
 +    if (pending) {
 +      return pending;
 +    }
 +    if (facts.remoteUrl === null && !(await this.deps.hasOriginRemote(cwd))) {
 +      return;
 +    }
-+    const startedWhileProbing = this.coldFetches.get(repoGitRoot);
++    this.assertNotDisposed();
++    const startedWhileProbing = this.coldFetches.get(fetchKey);
 +    if (startedWhileProbing) {
 +      return startedWhileProbing;
 +    }
-+    const existing = this.repoTargets.get(repoGitRoot);
++    const existing = this.findRepoTarget(repoGitRoot);
 +    if (existing) {
 +      return this.runExplicitRepoFetch(existing);
 +    }
@@ -10507,19 +10780,38 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
 +        return undefined;
 +      })
 +      .finally(() => {
-+        this.coldFetches.delete(repoGitRoot);
++        this.coldFetches.delete(fetchKey);
 +      });
-+    this.coldFetches.set(repoGitRoot, fetch);
++    this.coldFetches.set(fetchKey, fetch);
 +    return fetch;
 +  }
 +
    async requestWorkingTreeWatch(
      cwd: string,
      onChange: () => void,
-@@ -2600,6 +2652,25 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
-     return gitDir;
+@@ -1475,7 +1538,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+     // Unsubscribing can remove a target while its Git command still owns the cwd.
+     // Stop admission first, then drain those refreshes and the parent lookups they start.
+     this.disposePromise = (async () => {
+-      await Promise.all([this.fileObserver.close(), Promise.allSettled(this.pendingRefreshes)]);
++      await Promise.all([
++        this.fileObserver.close(),
++        Promise.allSettled(this.pendingRefreshes),
++        Promise.allSettled(this.coldFetches.values()),
++      ]);
+       await Promise.allSettled(this.pendingForgeWebLookups);
+     })();
+     return this.disposePromise;
+@@ -2877,6 +2944,31 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+     repoTarget.workspaceKeys.add(workspaceTarget.cwd);
    }
  
++  private coldFetchKey(repoGitRoot: string): string {
++    return looksLikeDefiniteWindowsPath(repoGitRoot)
++      ? normalizePathForComparison(repoGitRoot, true)
++      : repoGitRoot;
++  }
++
 +  private runExplicitRepoFetch(target: RepoGitTarget): Promise<void> {
 +    if (target.explicitFetchPromise) {
 +      return target.explicitFetchPromise;
@@ -10542,7 +10834,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
    private async ensureRepoTarget(workspaceTarget: WorkspaceGitTarget): Promise<void> {
      const repoGitRoot = workspaceTarget.repoGitRoot;
      if (!repoGitRoot || !this.isActiveObservedWorkspaceTarget(workspaceTarget)) {
-@@ -2635,6 +2706,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -2912,6 +3004,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
          setupKey: `repository-metadata:${paths.identity}`,
        },
        fetchState: { kind: "idle", remoteUrl: undefined },
@@ -10550,19 +10842,19 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
        bufferedFetchMetadataEvents: [],
        recentFetchRemoteRefChanges: new Map(),
        knownRemoteRefs: null,
-@@ -2669,6 +2741,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -2950,6 +3043,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      repoTarget: RepoGitTarget,
      fetchWorkspaceTarget: WorkspaceGitTarget,
    ): Promise<void> {
 +    // A manual fetch can start before observation is established. Let it finish before polling.
-+    const coldFetch = this.coldFetches.get(repoTarget.repoGitRoot);
++    const coldFetch = this.coldFetches.get(this.coldFetchKey(repoTarget.repoGitRoot));
 +    if (coldFetch) {
 +      await coldFetch.catch(() => {});
 +    }
      const facts = fetchWorkspaceTarget.latestFacts;
      const hasOrigin =
        facts?.isGit === true
-@@ -3849,7 +3926,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4191,7 +4289,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      const derived = await this.deps.getCheckoutRefDerivedState(
        target.cwd,
        facts,
@@ -10575,7 +10867,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
        movedRemoteRefs,
        {
          paseoHome: this.paseoHome,
-@@ -3863,6 +3944,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4205,6 +4307,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      target.latestGit = {
        ...latestGit,
        aheadBehind: derived.aheadBehind,
@@ -10583,9 +10875,9 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
        diffStat: derived.diffStat,
        ...projectUpstreamStatus(derived.upstreamStatus),
      };
-@@ -3959,10 +4041,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
-       baseRefExact: checkoutStatus.baseRefExact,
-       comparisonBaseRef: checkoutStatus.comparisonBaseRef,
+@@ -4303,10 +4406,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+       defaultBaseRef: checkoutStatus.defaultBaseRef,
+       baseRefBranch: checkoutStatus.baseRefBranch,
        aheadBehind: checkoutStatus.aheadBehind,
 +      hasChangesFromBase: checkoutStatus.hasChangesFromBase,
        upstreamRef: checkoutStatus.upstreamRef,
@@ -10596,7 +10888,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
        hasRemote: checkoutStatus.hasRemote,
        pullRemote: checkoutStatus.pullRemote,
        pushRemote: checkoutStatus.pushRemote,
-@@ -4222,7 +4306,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4716,7 +4821,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      }
      if (!target.closed && target.fetchState.kind === "in-flight") {
        target.fetchState = {
@@ -10605,7 +10897,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
          remoteUrl: null,
          consecutiveErrors: 0,
          pendingRetry: "none",
-@@ -4247,7 +4331,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4741,7 +4846,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
            ? "always"
            : "on-error";
        target.fetchState = {
@@ -10614,7 +10906,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
          remoteUrl,
          consecutiveErrors: 0,
          pendingRetry,
-@@ -4368,36 +4452,51 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4862,36 +4967,52 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      this.armRepoFetchTimer(target, remoteUrl, 0, BACKGROUND_GIT_FETCH_INTERVAL_MS);
    }
  
@@ -10627,7 +10919,8 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
 -      this.repoTargets.get(target.repoGitRoot) !== target
 +      this.repoTargets.get(target.repoGitRoot) !== target ||
 +      (!explicit &&
-+        (target.explicitFetchPromise !== null || this.coldFetches.has(target.repoGitRoot)))
++        (target.explicitFetchPromise !== null ||
++          this.coldFetches.has(this.coldFetchKey(target.repoGitRoot))))
      ) {
        return;
      }
@@ -10675,7 +10968,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
        try {
          result = await this.deps.runGitFetch(
            target.cwd,
-@@ -4409,19 +4508,21 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4903,19 +5024,21 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
                }
              },
            },
@@ -10704,7 +10997,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
      }
    }
  
-@@ -4442,7 +4543,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4936,7 +5059,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      this.scheduleNextRepoFetch(target, state.remoteUrl, state.consecutiveErrors, fetchError);
    }
  
@@ -10713,7 +11006,7 @@ index da8a9ca4ba7dcbbf9382f5c1e04fe39f5ef110f1..db47dacfa252a1868d84ac2b9e99ddad
      if (target.fetchState.kind !== "in-flight") {
        return;
      }
-@@ -4451,10 +4552,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
+@@ -4945,10 +5068,12 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
      if (
        remoteUrl !== null &&
        pendingRetry !== "none" &&
@@ -11128,7 +11421,7 @@ index 4b01f5e4e6a1450e182144a9c732adf974055632..1c1d55be5524db40092cc037104532ad
      },
    ],
 diff --git a/packages/server/src/services/forge-resolver.test.ts b/packages/server/src/services/forge-resolver.test.ts
-index a07b9e9cd9b8832101b170690a35cae46289bc16..f5ebda90817d815367dd8722fc10a6d8552e8f8e 100644
+index 4cdcd4ab04b71095fdc50aa0f0f761351b2323c3..ddf45f9e32ef200157174654bc071763225e04b4 100644
 --- a/packages/server/src/services/forge-resolver.test.ts
 +++ b/packages/server/src/services/forge-resolver.test.ts
 @@ -18,6 +18,9 @@ describe("parseRemoteHost", () => {
@@ -11149,7 +11442,7 @@ index a07b9e9cd9b8832101b170690a35cae46289bc16..f5ebda90817d815367dd8722fc10a6d8
      expect(forgeForHost("gitea.com")).toBe("gitea");
      expect(forgeForHost("codeberg.org")).toBe("codeberg");
    });
-@@ -335,11 +339,12 @@ describe("createForgeResolver", () => {
+@@ -342,11 +346,12 @@ describe("createForgeResolver", () => {
    it.each([
      ["github", "git@github.com:owner/repo.git", "github.com"],
      ["gitlab", "git@gitlab.com:group/repo.git", "gitlab.com"],
@@ -11165,7 +11458,7 @@ index a07b9e9cd9b8832101b170690a35cae46289bc16..f5ebda90817d815367dd8722fc10a6d8
      const resolver = createForgeResolver({
        resolveRemoteUrl: async () => remoteUrl,
 diff --git a/packages/server/src/services/forge-service.ts b/packages/server/src/services/forge-service.ts
-index ae410e075e090c44c870cf12fef17600b2e14721..4b632cb217208ddd70b2d3de0d33465ebcf3e31a 100644
+index 57e812ef4c27b85085f1d22dce77eb1fedbbb579..db1c4a0abeb1bd79582cf5a000c310a0a00e7a31 100644
 --- a/packages/server/src/services/forge-service.ts
 +++ b/packages/server/src/services/forge-service.ts
 @@ -197,6 +197,8 @@ export interface PullRequestCreateResult {
@@ -11177,7 +11470,7 @@ index ae410e075e090c44c870cf12fef17600b2e14721..4b632cb217208ddd70b2d3de0d33465e
    mergeable?: PullRequestMergeable;
    forgeSpecific?: ForgeSpecificStatusFacts;
  }
-@@ -496,6 +498,12 @@ export interface ForgeService {
+@@ -498,6 +500,12 @@ export interface ForgeService {
    ): Promise<CurrentPullRequestStatus | null>;
    getPullRequestTimeline(options: GetPullRequestTimelineOptions): Promise<PullRequestTimeline>;
    getCheckDetails(options: GetCheckDetailsOptions): Promise<CheckDetails>;
@@ -11191,7 +11484,7 @@ index ae410e075e090c44c870cf12fef17600b2e14721..4b632cb217208ddd70b2d3de0d33465e
    createPullRequest(options: CreatePullRequestOptions): Promise<PullRequestCreateResult>;
    mergePullRequest(options: MergePullRequestOptions): Promise<PullRequestMergeResult>;
 diff --git a/packages/server/src/services/github-service.test.ts b/packages/server/src/services/github-service.test.ts
-index fef8b59767125bae3e0a5687e06006997810f2ae..f9f6b0af52835839107fab3bc8efdf61af5e93a8 100644
+index da9ae5eabd12ad519f5614d8904e5e5bd1d14119..b0b2adfbd97524faf0684e83782eb7be98f1de2d 100644
 --- a/packages/server/src/services/github-service.test.ts
 +++ b/packages/server/src/services/github-service.test.ts
 @@ -595,9 +595,9 @@ describe("ForgeService", () => {
@@ -11475,7 +11768,34 @@ index fef8b59767125bae3e0a5687e06006997810f2ae..f9f6b0af52835839107fab3bc8efdf61
    it("loads GitHub merge, auto-merge, permission, policy, and queue facts for PR 993 shape", async () => {
      const runner = createScriptedRunner([
        currentPullRequestJson({
-@@ -4843,9 +4981,10 @@ describe("ForgeService", () => {
+@@ -3741,6 +3879,7 @@ describe("ForgeService", () => {
+     const service = createGitHubService({
+       runner: runner.runner,
+       resolveGhPath: async () => "/usr/bin/gh",
++      resolveRepoSlug: async () => "forkOwner/parentRepo",
+       now: () => 100,
+     });
+ 
+@@ -3757,8 +3896,16 @@ describe("ForgeService", () => {
+       headRefName: "feature/fork",
+     });
+     expect(runner.calls.slice(0, 5).map((call) => call.args)).toEqual([
+-      ["pr", "view", "--json", CURRENT_PR_STATUS_FIELDS],
+-      ["repo", "view", "--json", "owner,name,parent,defaultBranchRef"],
++      [
++        "pr",
++        "view",
++        "feature/fork",
++        "--repo",
++        "forkOwner/parentRepo",
++        "--json",
++        CURRENT_PR_STATUS_FIELDS,
++      ],
++      ["repo", "view", "forkOwner/parentRepo", "--json", "owner,name,parent,defaultBranchRef"],
+       ["api", `repos/parentOwner/parentRepo/pulls?${FORK_PR_QUERY}`],
+       ["pr", "view", "41", "--repo", "parentOwner/parentRepo", "--json", CURRENT_PR_STATUS_FIELDS],
+       ["pr", "view", "42", "--repo", "parentOwner/parentRepo", "--json", CURRENT_PR_STATUS_FIELDS],
+@@ -4843,9 +4990,10 @@ describe("ForgeService", () => {
  
      const first = service.getCurrentPullRequestStatus({ cwd: "/repo", headRef: "feature/fork" });
      const second = service.getCurrentPullRequestStatus({ cwd: "/repo", headRef: "feature/fork" });
@@ -11489,10 +11809,10 @@ index fef8b59767125bae3e0a5687e06006997810f2ae..f9f6b0af52835839107fab3bc8efdf61
      for (let i = 0; i < 10 && runner.calls.length < 2; i += 1) {
        await Promise.resolve();
 diff --git a/packages/server/src/services/github-service.ts b/packages/server/src/services/github-service.ts
-index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f50616a85a 100644
+index 3964787be0bd71d9dc18076f127fa666ee92ad1f..ec1741195bb6bfc3982eb4376dd066e0688c816e 100644
 --- a/packages/server/src/services/github-service.ts
 +++ b/packages/server/src/services/github-service.ts
-@@ -21,6 +21,7 @@ import {
+@@ -22,6 +22,7 @@ import {
  } from "../utils/change-request-checkout.js";
  import { execCommand } from "../utils/spawn.js";
  import { resolveSshHostname } from "../utils/ssh-hostname.js";
@@ -11500,7 +11820,15 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
  import {
    type CachedCliPathResolver,
    CLI_AUTH_PROBE_TIMEOUT_MS,
-@@ -1120,10 +1121,10 @@ interface GitHubPollTarget extends CurrentPullRequestLookup {
+@@ -144,7 +145,6 @@ const FROZEN_PR_CHECKS_CACHE_MAX_ENTRIES = 512;
+ const GITHUB_CACHE_MAX_ENTRIES = 1024;
+ const GITHUB_REPO_VIEW_CACHE_MAX_ENTRIES = 512;
+ const GITHUB_CWD_CACHE_MAX_ENTRIES = 512;
+-const GITHUB_POLL_REDIRECTS_MAX_ENTRIES = 512;
+ const GITHUB_ENV = {
+   GIT_TERMINAL_PROMPT: "0",
+ } as const;
+@@ -1124,10 +1124,10 @@ interface GitHubPollTarget extends CurrentPullRequestLookup {
  interface GitHubBatchPollEntry {
    target: GitHubPollTarget;
    host: string;
@@ -11513,18 +11841,18 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
    headRepositoryOwner?: string;
  }
  
-@@ -1190,10 +1191,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -1207,10 +1207,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
    // Rollup nodes for merged/closed PRs keyed by repo#number@headOid: their
    // checks can no longer change, so each is fetched at most once per daemon run.
    const frozenPullRequestChecksCache = new Map<string, unknown[]>();
--  const pollRepositoryRedirects = new Map<
+-  const pollRepositoryRedirects = new LRUCache<
 -    string,
 -    { owner: string; name: string; headRepositoryOwner: string }
--  >();
+-  >({ max: GITHUB_POLL_REDIRECTS_MAX_ENTRIES });
    const pollPausedUntilByHost = new Map<string, number>();
    const hostQueries = new Map<string, Promise<unknown>>();
-   const authenticatedWatchHosts = new Set<string>();
-@@ -1584,10 +1581,10 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+   const activePollWaveHosts = new Set<string>();
+@@ -1728,10 +1724,10 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
        group.push({
          target,
          host: key,
@@ -11537,7 +11865,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        });
        batchGroups.set(key, group);
      }
-@@ -1904,16 +1901,15 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -2059,16 +2055,15 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
      startedAt: number,
      read: GitHubPollReader,
    ): Promise<void> {
@@ -11557,7 +11885,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        selections: () => selections,
        fragments: BATCH_PR_STATUS_FRAGMENT,
      };
-@@ -1924,20 +1920,17 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -2079,20 +2074,17 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
        `query=${renderGitHubPollQuery(document.name, selections, document.fragments)}`,
      ];
      const response = await read(document).catch((error) => {
@@ -11581,7 +11909,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        aliases: response.aliases,
        args,
        startedAt,
-@@ -1983,17 +1976,12 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -2138,17 +2130,12 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
          );
          continue;
        }
@@ -11603,7 +11931,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        if (!node) {
          // Legacy fallback covers the two ways "no match" can be wrong: a fork
          // whose PR lives in the parent repository, and a full candidate page —
-@@ -2069,22 +2057,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -2224,22 +2211,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
      return isOnDefaultBranch(entry.target, origin?.defaultBranchRef?.name);
    }
  
@@ -11626,7 +11954,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
    function selectBatchPollNode(
      entry: GitHubBatchPollEntry,
      repository: BatchPollRepository,
-@@ -2823,28 +2795,59 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -2986,28 +2957,59 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
  
      async mergePullRequest(input) {
        assertDirectPullRequestMergeReady(input);
@@ -11698,7 +12026,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        return { success: true };
      },
  
-@@ -2915,7 +2918,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -3100,7 +3102,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
          void resolveRepoHostCached(input.cwd).catch(() => {});
          void resolveRepoSlugCached(input.cwd);
        }
@@ -11706,15 +12034,15 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
        const isNewlyRetained = target.retainCount === 0;
        target.retainCount += 1;
        if (input.onStatus) {
-@@ -3010,7 +3012,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
+@@ -3233,7 +3234,6 @@ export function createGitHubService(options: CreateGitHubServiceOptions = {}): G
        }
        pollTargets.clear();
        watchedRequests.clear();
 -      pollRepositoryRedirects.clear();
        pollPausedUntilByHost.clear();
        rateLimitResetLoads.clear();
-     },
-@@ -3026,6 +3027,13 @@ function getGithubStatusFacts(
+       cache.clear();
+@@ -3257,6 +3257,13 @@ function getGithubStatusFacts(
    return isGitHubPullRequestStatusFacts(forgeSpecific) ? forgeSpecific : null;
  }
  
@@ -11728,22 +12056,40 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
  function assertDirectPullRequestMergeReady(input: MergePullRequestOptions): void {
    const github = getGithubStatusFacts(input.status);
    if (!github) {
-@@ -3319,12 +3327,12 @@ async function loadCurrentPullRequestView(
+@@ -3547,36 +3554,35 @@ function isGitHubRateLimitError(error: unknown): boolean {
+ async function loadCurrentPullRequestView(
+   options: CurrentPullRequestLookup & {
+     resolveOriginRepo(): Promise<string | null>;
+-    readRepoView?(repo?: string): Promise<z.infer<typeof GitHubRepoViewSchema> | null>;
++    readRepoView(repo?: string): Promise<z.infer<typeof GitHubRepoViewSchema> | null>;
+     run: (args: string[], options: GitHubCommandRunnerOptions) => Promise<string>;
+   },
  ): Promise<CurrentPullRequestStatus | null> {
-   let repoRead: ReturnType<typeof getGitHubRepoView> | undefined;
-   const readRepo = () => (repoRead ??= getGitHubRepoView(options));
+-  const fetchRepoView =
+-    options.readRepoView ?? ((repo?: string) => getGitHubRepoView({ ...options, repo }));
+-  let repoRead: ReturnType<typeof getGitHubRepoView> | undefined;
+-  const readRepo = () => (repoRead ??= fetchRepoView());
 -  const status = await resolveCurrentPullRequestView({ ...options, readRepo });
 +  const originRepo = await options.resolveOriginRepo();
++  // Use the origin's metadata for both parent fallback and the default branch.
++  // Explicit reads also share the upstream repo-view cache with forge-web.
++  let repoRead: Promise<z.infer<typeof GitHubRepoViewSchema> | null> | undefined;
++  const readRepo = () => (repoRead ??= options.readRepoView(originRepo ?? undefined));
 +  const status = await resolveCurrentPullRequestView({ ...options, originRepo, readRepo });
    if (!status || status.state === "open") {
      return status;
    }
  
 -  const originRepo = await options.resolveOriginRepo();
-   const repo = await repoRead;
-   const repoName = repo?.owner?.login && repo.name ? `${repo.owner.login}/${repo.name}` : null;
-   const origin =
-@@ -3336,11 +3344,15 @@ async function loadCurrentPullRequestView(
+-  const repo = await repoRead;
+-  const repoName = repo?.owner?.login && repo.name ? `${repo.owner.login}/${repo.name}` : null;
+-  const origin =
+-    originRepo && originRepo.toLowerCase() !== repoName?.toLowerCase()
+-      ? await fetchRepoView(originRepo)
+-      : await readRepo();
++  const origin = await readRepo();
+   return isOnDefaultBranch(options, origin?.defaultBranchRef?.name) ? null : status;
+ }
  
  async function resolveCurrentPullRequestView(
    options: CurrentPullRequestLookup & {
@@ -11760,7 +12106,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
    const viewMatch = viewCandidate
      ? pickPullRequestCandidate({
          candidates: [viewCandidate],
-@@ -3352,40 +3364,78 @@ async function resolveCurrentPullRequestView(
+@@ -3588,40 +3594,75 @@ async function resolveCurrentPullRequestView(
    if (viewMatch?.status.state === "open") {
      return viewMatch.status;
    }
@@ -11809,9 +12155,6 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
  
 -  const candidates = await listCurrentPullRequestCandidates({
 -    cwd: options.cwd,
-+  // Read the checkout's own repository rather than naming the origin: this is
-+  // metadata about the cwd, and `gh repo view --repo <origin>` would both
-+  // duplicate the forge-web parent lookup and count as one.
 +  const repo = await options.readRepo();
 +  const forkOwner = repo?.owner?.login;
 +  if (!forkOwner) {
@@ -11865,7 +12208,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
  }
  
  // A fork checkout's pull request lives in the parent repository, where only
-@@ -3524,8 +3574,13 @@ async function tryCurrentPullRequestView(options: {
+@@ -3760,8 +3801,13 @@ async function tryCurrentPullRequestView(options: {
    headRef: string;
    args?: string[];
    run: (args: string[], options: GitHubCommandRunnerOptions) => Promise<string>;
@@ -11880,7 +12223,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
    try {
      const stdout = await runCurrentPullRequestStatusCommand({
        cwd: options.cwd,
-@@ -3548,8 +3603,12 @@ async function listCurrentPullRequestCandidates(options: {
+@@ -3784,8 +3830,12 @@ async function listCurrentPullRequestCandidates(options: {
    cwd: string;
    headRef: string;
    run: (args: string[], options: GitHubCommandRunnerOptions) => Promise<string>;
@@ -11894,7 +12237,7 @@ index 3006b4b8d18a34a095b7fcd20eb05fdc57e8017f..b107f55e9b8769fd4e07658cca4707f5
      const stdout = await runCurrentPullRequestStatusCommand({
        cwd: options.cwd,
 diff --git a/packages/server/src/services/gitlab-service.test.ts b/packages/server/src/services/gitlab-service.test.ts
-index 78bb8bb7f321dc08f03a72ee4bd418eb0da83696..f49ff57be077c7694021b4d87815644c1c518795 100644
+index 114fe709eed77b709924df8c9e028e70132437e7..7f90244dd723e6fa97f58a21e5b4910095af4d6c 100644
 --- a/packages/server/src/services/gitlab-service.test.ts
 +++ b/packages/server/src/services/gitlab-service.test.ts
 @@ -29,6 +29,8 @@ function makeService(responder: Responder, overrides: Partial<CreateGitLabServic
@@ -11976,7 +12319,7 @@ index 78bb8bb7f321dc08f03a72ee4bd418eb0da83696..f49ff57be077c7694021b4d87815644c
    it("selects a terminal merge request only when its head SHA matches the checkout", async () => {
      const branch = "dev";
      const checkoutSha = "2222222222222222222222222222222222222222";
-@@ -1031,18 +1096,27 @@ describe("createGitLabService", () => {
+@@ -1052,18 +1117,27 @@ describe("createGitLabService", () => {
        },
      ];
  
@@ -12016,7 +12359,7 @@ index 78bb8bb7f321dc08f03a72ee4bd418eb0da83696..f49ff57be077c7694021b4d87815644c
  
      const status = await service.getCurrentPullRequestStatus({
        cwd: "/repo",
-@@ -1151,6 +1225,111 @@ describe("createGitLabService", () => {
+@@ -1172,6 +1246,111 @@ describe("createGitLabService", () => {
      },
    );
  
@@ -12128,7 +12471,7 @@ index 78bb8bb7f321dc08f03a72ee4bd418eb0da83696..f49ff57be077c7694021b4d87815644c
    it("populates approval counts from the approvals endpoint", async () => {
      const { service, calls } = makeService((args) => {
        if (args[0] === "mr" && args[1] === "list") return ok(JSON.stringify([OPEN_MR]));
-@@ -1517,12 +1696,18 @@ describe("createGitLabService", () => {
+@@ -1538,12 +1717,18 @@ describe("createGitLabService", () => {
    });
  
    it("reports authentication via a host-scoped glab auth status", async () => {
@@ -12153,7 +12496,7 @@ index 78bb8bb7f321dc08f03a72ee4bd418eb0da83696..f49ff57be077c7694021b4d87815644c
  
    it("reports unauthenticated when glab auth status fails", async () => {
 diff --git a/packages/server/src/services/gitlab-service.ts b/packages/server/src/services/gitlab-service.ts
-index 54cbef5ea207bfea6e0ba85a740113e87be9c660..28ce2e969e3d01c7ac50391fbb3037bad7221086 100644
+index 496a11fe109ecd14ee8c8c06c6256b440a063f38..8c607bcdf0b9f08b12361641573ef0fad4e68288 100644
 --- a/packages/server/src/services/gitlab-service.ts
 +++ b/packages/server/src/services/gitlab-service.ts
 @@ -1,6 +1,7 @@
@@ -12271,7 +12614,7 @@ index 54cbef5ea207bfea6e0ba85a740113e87be9c660..28ce2e969e3d01c7ac50391fbb3037ba
  function mapGlabTimelineError(error: unknown): PullRequestTimelineError {
    if (error instanceof GlabAuthenticationError) {
      return { kind: "forbidden", message: error.stderr || error.message };
-@@ -954,6 +1034,8 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
+@@ -955,6 +1035,8 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
    const runner = options.runner ?? runGlabCommand;
    const resolveGlab = createCachedCliPathResolver(options.resolveGlabPath ?? resolveGlabPath);
    const resolveRemoteUrl = options.resolveRemoteUrl ?? defaultResolveRemoteUrl;
@@ -12280,7 +12623,7 @@ index 54cbef5ea207bfea6e0ba85a740113e87be9c660..28ce2e969e3d01c7ac50391fbb3037ba
  
    async function runRaw(
      args: string[],
-@@ -1005,6 +1087,35 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
+@@ -1006,6 +1088,35 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
      });
    }
  
@@ -12316,7 +12659,7 @@ index 54cbef5ea207bfea6e0ba85a740113e87be9c660..28ce2e969e3d01c7ac50391fbb3037ba
    async function viewMergeRequest(cwd: string, ref: string): Promise<GitLabMergeRequest> {
      assertSafeGlabPositional(ref);
      return runJson(["mr", "view", ref, "-F", "json"], { cwd }, GitLabMergeRequestSchema);
-@@ -1040,8 +1151,16 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
+@@ -1041,8 +1152,16 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
      headRef: string,
      headSha?: string,
    ): Promise<GitLabMergeRequest | null> {
@@ -12335,7 +12678,7 @@ index 54cbef5ea207bfea6e0ba85a740113e87be9c660..28ce2e969e3d01c7ac50391fbb3037ba
      const match =
        candidates.find((mr) => mapMergeRequestState(mr.state) === "open") ??
        candidates.find(
-@@ -1471,6 +1590,78 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
+@@ -1472,6 +1591,78 @@ export function createGitLabService(options: CreateGitLabServiceOptions = {}): F
        return toCheckDetails(pipeline);
      },
  
@@ -12462,10 +12805,25 @@ index 06bbe8db43f92762da1f89df458ed900ac8df14a..131859a72d17217a33d96dc0c0195291
      : "Additional instructions";
    return `${label}:\n${hostInstructions.trim()}`;
 diff --git a/packages/server/src/utils/checkout-git-ref-derived.test.ts b/packages/server/src/utils/checkout-git-ref-derived.test.ts
-index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93faccfbf5 100644
+index 872991706ee6056c5f196f24b5669ce5a6e2e294..0ebec32e76c4ba649e23e1d34ecbb0ad6b4f2a9d 100644
 --- a/packages/server/src/utils/checkout-git-ref-derived.test.ts
 +++ b/packages/server/src/utils/checkout-git-ref-derived.test.ts
-@@ -66,6 +66,7 @@ function seedFeatureCheckout(): {
+@@ -60,16 +60,19 @@ function seedFeatureCheckout(): {
+       absoluteGitDir: join(cwd, ".git"),
+       gitCommonDir: join(cwd, ".git"),
+       paseoWorktree: { isPaseoOwnedWorktree: false },
+-      storedBaseRef: null,
+-      resolvedBaseRef: "main",
++      storedBaseRef: "refs/remotes/origin/main",
++      resolvedBaseRef: "refs/remotes/origin/main",
++      defaultBaseRef: "refs/remotes/origin/main",
++      baseRefBranch: { branch: "main", remote: "origin", isCurrent: false },
+       mainRepoRoot: null,
+-      comparisonBaseRef: "origin/main",
++      comparisonBaseRef: "refs/remotes/origin/main",
+       branchRemoteName: "origin",
+       branchMergeRef: "refs/heads/main",
+       upstreamStatus: {
          state: "tracked",
          ref: "refs/remotes/origin/main",
          aheadBehind: { ahead: 0, behind: 0 },
@@ -12473,7 +12831,16 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
        },
        pushTarget: { kind: "upstream", remoteName: "origin", headRef: "main" },
        pullRequestLookupTarget: { headRef: "feature" },
-@@ -110,6 +111,7 @@ function seedMainCheckout(): {
+@@ -106,6 +109,8 @@ function seedMainCheckout(): {
+       paseoWorktree: { isPaseoOwnedWorktree: false },
+       storedBaseRef: null,
+       resolvedBaseRef: "main",
++      defaultBaseRef: "refs/remotes/origin/main",
++      baseRefBranch: { branch: "main", remote: null, isCurrent: true },
+       mainRepoRoot: null,
+       comparisonBaseRef: null,
+       branchRemoteName: "origin",
+@@ -114,6 +119,7 @@ function seedMainCheckout(): {
          state: "tracked",
          ref: "refs/remotes/origin/main",
          aheadBehind: { ahead: 1, behind: 0 },
@@ -12481,7 +12848,7 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
        },
        pushTarget: { kind: "upstream", remoteName: "origin", headRef: "main" },
        pullRequestLookupTarget: { headRef: "main" },
-@@ -123,21 +125,24 @@ test("one comparison refresh updates a shared base and upstream ref", async () =
+@@ -127,21 +133,24 @@ test("one comparison refresh updates a shared base and upstream ref", async () =
    const result = await getCheckoutRefDerivedState(
      cwd,
      facts,
@@ -12507,7 +12874,7 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
      "ls-files",
      "merge-base",
      "rev-list",
-@@ -151,17 +156,19 @@ test("an upstream move refreshes the main checkout shortstat", async () => {
+@@ -155,17 +164,19 @@ test("an upstream move refreshes the main checkout shortstat", async () => {
    const result = await getCheckoutRefDerivedState(
      cwd,
      facts,
@@ -12528,7 +12895,7 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
      },
    });
  });
-@@ -184,8 +191,48 @@ test("an origin move refreshes an untracked main checkout shortstat", async () =
+@@ -188,10 +199,86 @@ test("an origin move refreshes an untracked main checkout shortstat", async () =
      await getCheckoutRefDerivedState(
        seeded.cwd,
        facts,
@@ -12567,6 +12934,42 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
 +  });
 +});
 +
++test("a ref move compares the update base separately when local main is further ahead", async () => {
++  const { cwd, facts } = seedFeatureCheckout();
++  const base = git(cwd, ["rev-parse", "refs/heads/main"]);
++  git(cwd, [
++    "update-ref",
++    "refs/heads/main",
++    git(cwd, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "local merge"]),
++  ]);
++  git(cwd, [
++    "update-ref",
++    "refs/remotes/origin/main",
++    git(cwd, ["commit-tree", `${base}^{tree}`, "-p", base, "-m", "remote update"]),
++  ]);
++
++  const result = await getCheckoutRefDerivedState(
++    cwd,
++    {
++      ...facts,
++      storedBaseRef: null,
++      resolvedBaseRef: "main",
++      baseRefBranch: { branch: "main", remote: null, isCurrent: false },
++    },
++    { aheadBehind: { ahead: 1, behind: 0 }, hasChangesFromBase: true, diffStat: null },
++    new Set(["origin/main"]),
++  );
++
++  expect(result.aheadBehind).toEqual({ ahead: 0, behind: 1 });
++  expect(result.hasChangesFromBase).toBe(false);
++  expect(result.upstreamStatus).toEqual({
++    state: "tracked",
++    ref: "refs/remotes/origin/main",
++    aheadBehind: { ahead: 1, behind: 1 },
++    hasChanges: true,
++  });
++});
++
 +test("unrelated ref moves preserve the current base tree comparison", async () => {
 +  const { cwd, facts } = seedFeatureCheckout();
 +  const current = {
@@ -12579,11 +12982,29 @@ index aa13dd91095b4f2772ca5987180355bbbb099c2c..853b95a3cd433af75cbaed738991ae93
 +    await getCheckoutRefDerivedState(cwd, facts, current, new Set(["origin/unrelated"])),
 +  ).toEqual({ ...current, upstreamStatus: facts.upstreamStatus });
  });
+ 
+ test("a fetch that moves the tracked default branch ahead makes the main checkout behind", async () => {
+@@ -210,7 +297,7 @@ test("a fetch that moves the tracked default branch ahead makes the main checkou
+   const result = await getCheckoutRefDerivedState(
+     cwd,
+     facts,
+-    { aheadBehind: null, diffStat: null },
++    { aheadBehind: null, hasChangesFromBase: null, diffStat: null },
+     new Set(["origin/main"]),
+   );
+ 
+@@ -219,5 +306,6 @@ test("a fetch that moves the tracked default branch ahead makes the main checkou
+     state: "tracked",
+     ref: "refs/remotes/origin/main",
+     aheadBehind: { ahead: 0, behind: 1 },
++    hasChanges: false,
+   });
+ });
 diff --git a/packages/server/src/utils/checkout-git.test.ts b/packages/server/src/utils/checkout-git.test.ts
-index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d533eabca0 100644
+index 8daa3083cdcf76f4c298ef920910a65a0f68bfe1..5c78c2cbe155d94b2faf497c699d9f992d53656f 100644
 --- a/packages/server/src/utils/checkout-git.test.ts
 +++ b/packages/server/src/utils/checkout-git.test.ts
-@@ -969,6 +969,7 @@ const x = 1;
+@@ -1032,6 +1032,7 @@ const x = 1;
      }
      expect(behindStatus.aheadOfOrigin).toBe(0);
      expect(behindStatus.behindOfOrigin).toBe(1);
@@ -12591,7 +13012,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
  
      commitFile(repoDir, "local-1.txt", "local 1\n", "local update 1");
      commitFile(repoDir, "local-2.txt", "local 2\n", "local update 2");
-@@ -993,6 +994,7 @@ const x = 1;
+@@ -1056,6 +1057,7 @@ const x = 1;
      expect(divergedStatus.upstreamRef).toBe("refs/remotes/origin/main");
      expect(divergedStatus.aheadOfOrigin).toBe(3);
      expect(divergedStatus.behindOfOrigin).toBe(2);
@@ -12599,7 +13020,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
      expect(upstreamCountCommands).toHaveLength(1);
      expect(upstreamCountCommands[0]?.args).toEqual([
        "for-each-ref",
-@@ -1001,6 +1003,26 @@ const x = 1;
+@@ -1064,6 +1066,26 @@ const x = 1;
      ]);
    });
  
@@ -12626,7 +13047,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
    it("reports the fork remote, not origin, when the branch tracks a second remote", async () => {
      setupRemoteTrackingMain(repoDir, tempDir);
      const forkDir = join(tempDir, "fork.git");
-@@ -1015,6 +1037,29 @@ const x = 1;
+@@ -1078,6 +1100,29 @@ const x = 1;
      }
      expect(status.upstreamRef).toBe("refs/remotes/upstream/main");
      expect(status.upstreamState).toBe("tracked");
@@ -12656,7 +13077,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
    });
  
    it("reports the upstream branch name when it differs from the local branch name", async () => {
-@@ -1061,6 +1106,8 @@ const x = 1;
+@@ -1124,6 +1169,8 @@ const x = 1;
        pullRemote: null,
        pushRemote: "origin",
        firstPushRemote: "origin",
@@ -12665,7 +13086,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
      });
    });
  
-@@ -1629,6 +1676,7 @@ const x = 1;
+@@ -1708,6 +1755,7 @@ const x = 1;
      expect(status.behindOfOrigin).toBeNull();
      expect(status.upstreamRef).toBeNull();
      expect(status.upstreamState).toBe("gone");
@@ -12673,7 +13094,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
    });
  
    it("does not report a published branch as never pushed when the clone fetches only main", async () => {
-@@ -1653,6 +1701,7 @@ const x = 1;
+@@ -1732,6 +1780,7 @@ const x = 1;
        upstreamRef: null,
        aheadOfOrigin: null,
        upstreamState: "unknown",
@@ -12681,7 +13102,7 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
      });
    });
  
-@@ -2685,6 +2734,23 @@ const x = 1;
+@@ -2775,6 +2824,23 @@ const x = 1;
      });
    });
  
@@ -12706,10 +13127,10 @@ index 0cbcde035be7ed1959eedd58195a50815bdc9aa6..ac514fb41d83aecf2d6a9034dca662d5
      writeFileSync(join(repoDir, "conflict.txt"), "base\n");
      execFileSync("git", ["add", "conflict.txt"], { cwd: repoDir });
 diff --git a/packages/server/src/utils/checkout-git.ts b/packages/server/src/utils/checkout-git.ts
-index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73ddb507fc 100644
+index 9047e854d38182ed1f00ebe7592072fee91ea882..ab205294a5367a7e5d1c3bd6634e88de7f78e172 100644
 --- a/packages/server/src/utils/checkout-git.ts
 +++ b/packages/server/src/utils/checkout-git.ts
-@@ -82,6 +82,8 @@ export type GitMutationRefreshReason =
+@@ -90,6 +90,8 @@ export type GitMutationRefreshReason =
    | "create-pr"
    | "switch-branch"
    | "rename-branch"
@@ -12718,7 +13139,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    | "create-branch"
    | "stash-push"
    | "stash-pop"
-@@ -894,6 +896,10 @@ export interface AheadBehind {
+@@ -875,6 +877,10 @@ export interface AheadBehind {
    behind: number;
  }
  
@@ -12729,15 +13150,15 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
  export interface CheckoutStatus {
    isGit: false;
  }
-@@ -908,6 +914,7 @@ export interface CheckoutStatusGitNonPaseo {
-   baseRefExact?: string | null;
-   comparisonBaseRef?: string | null;
+@@ -892,6 +898,7 @@ export interface CheckoutStatusGitNonPaseo {
+   defaultBaseRef: string | null;
+   baseRefBranch: CheckoutBaseBranch | null;
    aheadBehind: AheadBehind | null;
 +  hasChangesFromBase: boolean | null;
    // Remote-tracking ref for currentBranch, e.g. "refs/remotes/origin/main". Null when the
    // branch has no upstream or git could not resolve it. aheadOfOrigin/behindOfOrigin are
    // measured against exactly this ref.
-@@ -915,6 +922,7 @@ export interface CheckoutStatusGitNonPaseo {
+@@ -899,6 +906,7 @@ export interface CheckoutStatusGitNonPaseo {
    aheadOfOrigin: number | null;
    behindOfOrigin: number | null;
    upstreamState: UpstreamState;
@@ -12745,9 +13166,9 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    // Whether origin is configured. Pull and Push do not need it; see pullRemote and pushRemote.
    hasRemote: boolean;
    // The remote Pull fetches currentBranch from, as git names it: the remote of the branch's
-@@ -938,10 +946,12 @@ export interface CheckoutStatusGitPaseo {
-   baseRefExact?: string | null;
-   comparisonBaseRef?: string | null;
+@@ -924,10 +932,12 @@ export interface CheckoutStatusGitPaseo {
+   defaultBaseRef: string | null;
+   baseRefBranch: CheckoutBaseBranch | null;
    aheadBehind: AheadBehind | null;
 +  hasChangesFromBase: boolean | null;
    upstreamRef: string | null;
@@ -12758,16 +13179,18 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    hasRemote: boolean;
    pullRemote: string | null;
    pushRemote: string | null;
-@@ -1864,17 +1874,21 @@ async function resolveQualifiedComparisonBaseRef(
+@@ -1842,19 +1852,23 @@ async function resolveQualifiedComparisonBaseRef(
    return resolveCommitComparisonRef(cwd, ref, context);
  }
  
 -async function resolveMostAheadBaseRef(cwd: string, baseRef: string): Promise<string> {
+-  if (isExactCommitBaseRef(baseRef)) return resolveCommitComparisonRef(cwd, baseRef);
 +async function resolveMostAheadBaseRef(
 +  cwd: string,
 +  baseRef: string,
 +  context?: CheckoutContext,
 +): Promise<string> {
++  if (isExactCommitBaseRef(baseRef)) return resolveCommitComparisonRef(cwd, baseRef, context);
    if (isQualifiedBranchRef(baseRef)) {
 -    if (await doesGitRefExist(cwd, baseRef)) {
 +    if (await doesGitRefExist(cwd, baseRef, context)) {
@@ -12776,20 +13199,22 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
      throw new Error(`Base ref not found: ${baseRef}`);
    }
    const normalizedBaseRef = branchNameFromRef(baseRef);
-   const [hasLocal, hasOrigin] = await Promise.all([
+   const [tracked, hasLocal, hasOrigin] = await Promise.all([
+-    resolveBareBaseTrackedRef(cwd, baseRef),
 -    doesGitRefExist(cwd, `refs/heads/${normalizedBaseRef}`),
 -    doesGitRefExist(cwd, `refs/remotes/origin/${normalizedBaseRef}`),
++    resolveBareBaseTrackedRef(cwd, baseRef, context),
 +    doesGitRefExist(cwd, `refs/heads/${normalizedBaseRef}`, context),
 +    doesGitRefExist(cwd, `refs/remotes/origin/${normalizedBaseRef}`, context),
    ]);
- 
-   if (hasLocal && !hasOrigin) {
-@@ -1884,10 +1898,10 @@ async function resolveMostAheadBaseRef(cwd: string, baseRef: string): Promise<st
+   // Origin keeps the local-vs-origin choice below; another remote is the base the user tracks.
+   if (tracked && tracked !== `refs/remotes/origin/${normalizedBaseRef}`) {
+@@ -1868,10 +1882,10 @@ async function resolveMostAheadBaseRef(cwd: string, baseRef: string): Promise<st
      return `origin/${normalizedBaseRef}`;
    }
    if (!hasLocal && !hasOrigin) {
--    return resolveCommitComparisonRef(cwd, baseRef);
-+    return resolveCommitComparisonRef(cwd, baseRef, context);
+-    return resolveUnmatchedBareBaseRef(cwd, baseRef);
++    return resolveUnmatchedBareBaseRef(cwd, baseRef, context);
    }
  
 -  const { stdout } = await runGitCommand(
@@ -12797,16 +13222,28 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
      ["rev-list", "--left-right", "--count", `${normalizedBaseRef}...origin/${normalizedBaseRef}`],
      { cwd, envOverlay: READ_ONLY_GIT_ENV },
    );
-@@ -1909,7 +1923,7 @@ async function getAheadBehind(
-   baseRef: string,
-   currentBranch: string,
+@@ -1888,28 +1902,26 @@ async function resolveMostAheadBaseRef(cwd: string, baseRef: string): Promise<st
+   return normalizedBaseRef;
+ }
+ 
+-async function getAheadBehind(
++async function resolveBaseStatusComparisonRef(
+   cwd: string,
+-  baseRef: string,
+-  currentBranch: string,
++  facts: Extract<CheckoutSnapshotFacts, { isGit: true }>,
    context?: CheckoutContext,
 -): Promise<AheadBehind | null> {
-+): Promise<RefComparison | null> {
-   const normalizedBaseRef = branchNameFromRef(baseRef);
+-  const normalizedBaseRef = branchNameFromRef(baseRef);
++): Promise<string | null> {
++  const { resolvedBaseRef, currentBranch, comparisonBaseRef } = facts;
    if (
-     !normalizedBaseRef ||
-@@ -1918,10 +1932,7 @@ async function getAheadBehind(
+-    !normalizedBaseRef ||
++    !resolvedBaseRef ||
++    !comparisonBaseRef ||
+     !currentBranch ||
+-    (!isQualifiedBranchRef(baseRef) && normalizedBaseRef === currentBranch)
++    (!isQualifiedBranchRef(resolvedBaseRef) && branchNameFromRef(resolvedBaseRef) === currentBranch)
    ) {
      return null;
    }
@@ -12814,11 +13251,20 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
 -    context?.facts?.isGit && context.facts.resolvedBaseRef === baseRef
 -      ? context.facts.comparisonBaseRef
 -      : await resolveBestComparisonBaseRef(cwd, baseRef, context);
-+  const comparisonBaseRef = await resolveMostAheadBaseRef(cwd, baseRef, context);
-   if (!comparisonBaseRef) {
-     return null;
-   }
-@@ -1934,7 +1945,7 @@ async function getAheadBehind(
+-  if (!comparisonBaseRef) {
+-    return null;
+-  }
+-  return getAheadBehindForComparisonRef(cwd, comparisonBaseRef, currentBranch, context);
++  // Use the same base as Update from Base, without discarding the selected ref for
++  // a non-origin default or a worktree created from an exact ref.
++  const updateRef = updateBaseRef(facts, resolvedBaseRef);
++  return isQualifiedBranchRef(updateRef) || isExactCommitBaseRef(updateRef)
++    ? comparisonBaseRef
++    : resolveMostAheadBaseRef(cwd, updateRef, context);
+ }
+ 
+ // How the current branch relates to its upstream. "none" means no upstream is configured: the
+@@ -1918,7 +1930,7 @@ async function getAheadBehind(
  // "unknown" means git cannot say: the read failed, or an upstream is configured that this clone
  // keeps no remote-tracking ref for, as in a `--single-branch` or `--depth` clone.
  export type UpstreamStatus =
@@ -12827,7 +13273,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    | { state: "gone"; ref: string }
    | { state: "none" }
    | { state: "unknown" };
-@@ -1946,6 +1957,7 @@ export interface CheckoutUpstreamFields {
+@@ -1930,6 +1942,7 @@ export interface CheckoutUpstreamFields {
    aheadOfOrigin: number | null;
    behindOfOrigin: number | null;
    upstreamState: UpstreamState;
@@ -12835,7 +13281,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
  }
  
  // The status fields that describe the upstream. upstreamRef and the counts stay null unless the
-@@ -1957,6 +1969,7 @@ export function projectUpstreamStatus(status: UpstreamStatus): CheckoutUpstreamF
+@@ -1941,6 +1954,7 @@ export function projectUpstreamStatus(status: UpstreamStatus): CheckoutUpstreamF
        aheadOfOrigin: status.aheadBehind.ahead,
        behindOfOrigin: status.aheadBehind.behind,
        upstreamState: "tracked",
@@ -12843,7 +13289,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
      };
    }
    return {
-@@ -1964,6 +1977,7 @@ export function projectUpstreamStatus(status: UpstreamStatus): CheckoutUpstreamF
+@@ -1948,6 +1962,7 @@ export function projectUpstreamStatus(status: UpstreamStatus): CheckoutUpstreamF
      aheadOfOrigin: null,
      behindOfOrigin: null,
      upstreamState: status.state,
@@ -12851,7 +13297,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    };
  }
  
-@@ -1977,18 +1991,31 @@ async function getAheadBehindForComparisonRef(
+@@ -1961,18 +1976,31 @@ async function getAheadBehindForComparisonRef(
    comparisonRef: string,
    currentBranch: string,
    context?: CheckoutContext,
@@ -12889,7 +13335,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
  }
  
  // The name git stores a branch's settings and ref under. getCurrentBranch returns git's short
-@@ -2048,14 +2075,17 @@ async function readUpstreamTracking(
+@@ -2032,14 +2060,17 @@ async function readUpstreamTracking(
    }
  }
  
@@ -12910,7 +13356,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
      return hasConfiguredUpstream ? { state: "unknown" } : { state: "none" };
    }
    if (tracking.track === "gone") {
-@@ -2063,7 +2093,16 @@ function resolveUpstreamStatus(
+@@ -2047,7 +2078,16 @@ function resolveUpstreamStatus(
    }
    const ahead = Number.parseInt(tracking.track.match(/ahead (\d+)/)?.[1] ?? "0", 10);
    const behind = Number.parseInt(tracking.track.match(/behind (\d+)/)?.[1] ?? "0", 10);
@@ -12928,7 +13374,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
  }
  
  // The remote git pushes a branch to: branch.<name>.pushRemote, then remote.pushDefault, then the
-@@ -2410,9 +2449,12 @@ async function collectCheckoutSnapshotFacts(
+@@ -2398,9 +2438,12 @@ async function collectCheckoutSnapshotFacts(
      pullRequestLookupTarget,
      context,
    );
@@ -12942,7 +13388,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    );
  
    return {
-@@ -2640,20 +2682,15 @@ export async function getCheckoutStatus(
+@@ -2630,27 +2673,56 @@ export async function getCheckoutStatus(
      return { isGit: false };
    }
  
@@ -12960,11 +13406,14 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
      ? await resolveQualifiedComparisonBaseRef(cwd, baseRef, factsContext).catch(() => null)
      : null;
 -  const aheadBehind =
+-    baseRef && currentBranch
+-      ? await getAheadBehind(cwd, baseRef, currentBranch, factsContext)
++  const baseStatusRef = await resolveBaseStatusComparisonRef(cwd, facts, context);
 +  const baseComparison =
-     baseRef && currentBranch
-       ? await getAheadBehind(cwd, baseRef, currentBranch, factsContext)
++    baseStatusRef && currentBranch
++      ? await getAheadBehindForComparisonRef(cwd, baseStatusRef, currentBranch, context)
        : null;
-@@ -2661,6 +2698,39 @@ export async function getCheckoutStatus(
+   // The wire carries the display name: clients label the base with it and send it back to
    // request diffs and merges. The exact ref stays in worktree.json and in facts, where the
    // comparisons and actions read it.
    const displayBaseRef = baseRef ? branchNameFromRef(baseRef) : null;
@@ -13004,7 +13453,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    const upstream = projectUpstreamStatus(facts.upstreamStatus);
    const pushRemote = facts.pushTarget?.remoteName ?? null;
    const remotes = {
-@@ -2673,17 +2743,18 @@ export async function getCheckoutStatus(
+@@ -2663,19 +2735,20 @@ export async function getCheckoutStatus(
      firstPushRemote: pushRemote === PUBLISH_REMOTE ? pushRemote : null,
    };
  
@@ -13021,24 +13470,28 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
 +      baseRef: displayBaseRef ?? resolvedBaseRef,
 +      baseRefExact: resolvedBaseRef,
        comparisonBaseRef,
+       defaultBaseRef: facts.defaultBaseRef,
+       baseRefBranch: facts.baseRefBranch,
        aheadBehind,
 +      hasChangesFromBase,
        ...upstream,
        ...remotes,
        remoteUrl,
-@@ -2699,9 +2770,10 @@ export async function getCheckoutStatus(
+@@ -2691,11 +2764,12 @@ export async function getCheckoutStatus(
      currentBranch,
      isDirty,
      baseRef: displayBaseRef,
 -    baseRefExact: baseRef,
 +    baseRefExact: resolvedBaseRef,
      comparisonBaseRef,
+     defaultBaseRef: facts.defaultBaseRef,
+     baseRefBranch: facts.baseRefBranch,
      aheadBehind,
 +    hasChangesFromBase,
      ...upstream,
      ...remotes,
      remoteUrl,
-@@ -3052,16 +3124,8 @@ async function readCommitRenames(cwd: string, sha: string): Promise<ReadonlyMap<
+@@ -2993,16 +3067,8 @@ async function readCommitRenames(cwd: string, sha: string): Promise<ReadonlyMap<
  }
  
  /**
@@ -13057,7 +13510,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
   */
  // COMPAT(diffSubscription): added in v0.15.0, remove after 2027-05-06.
  export async function getCommitFileDiff({
-@@ -3095,7 +3159,6 @@ export async function getCommitFileDiff({
+@@ -3036,7 +3102,6 @@ export async function getCommitFileDiff({
        envOverlay: READ_ONLY_GIT_ENV,
      },
    );
@@ -13065,7 +13518,7 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    if (stdout.trim().length === 0) {
      return null;
    }
-@@ -3109,19 +3172,18 @@ export async function getCommitFileDiff({
+@@ -3050,19 +3115,17 @@ export async function getCommitFileDiff({
    // Including the rename source lets Git pair it with the destination. Select
    // the requested entry if another change also matches the source path.
    const file = parsedFiles.find((candidate) => candidate.path === path) ?? null;
@@ -13086,13 +13539,12 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
 +// FORK(repository-graph): expose existing Git primitives to the fork-only feature.
 +export const repositoryGraphGitPrimitives = {
 +  getCommitRecords: getCheckoutCommitRecords,
-+  readFileAtRef: readGitFileContentAtRef,
 +};
 +
  export interface CheckoutShortstat {
    additions: number;
    deletions: number;
-@@ -3334,6 +3396,7 @@ export async function getCheckoutShortstat(
+@@ -3284,6 +3347,7 @@ export async function getCheckoutShortstat(
  
  export interface CheckoutRefDerivedState {
    aheadBehind: AheadBehind | null;
@@ -13100,7 +13552,23 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    diffStat: CheckoutShortstat | null;
    upstreamStatus: UpstreamStatus;
  }
-@@ -3396,7 +3459,7 @@ function getCheckoutRefMovement(
+@@ -3308,7 +3372,6 @@ function getCheckoutRefMovement(
+   movedRemoteRefs: ReadonlySet<string>,
+ ): {
+   baseMoved: boolean;
+-  comparisonRef: string | null;
+   currentBranch: string | null;
+   normalizedResolvedBase: string | null;
+   upstreamMoved: boolean;
+@@ -3335,7 +3398,6 @@ function getCheckoutRefMovement(
+     : false;
+   return {
+     baseMoved,
+-    comparisonRef,
+     currentBranch,
+     normalizedResolvedBase,
+     upstreamMoved,
+@@ -3346,26 +3408,27 @@ function getCheckoutRefMovement(
  export async function getCheckoutRefDerivedState(
    cwd: string,
    facts: Extract<CheckoutSnapshotFacts, { isGit: true }>,
@@ -13109,33 +13577,32 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    movedRemoteRefs: ReadonlySet<string>,
    context?: CheckoutContext,
  ): Promise<CheckoutRefDerivedState> {
-@@ -3410,12 +3473,29 @@ export async function getCheckoutRefDerivedState(
-   } = getCheckoutRefMovement(facts, movedRemoteRefs);
+-  const {
+-    baseMoved,
+-    comparisonRef,
+-    currentBranch,
+-    normalizedResolvedBase,
+-    upstreamMoved,
+-    upstreamRef,
+-  } = getCheckoutRefMovement(facts, movedRemoteRefs);
++  const { baseMoved, currentBranch, normalizedResolvedBase, upstreamMoved, upstreamRef } =
++    getCheckoutRefMovement(facts, movedRemoteRefs);
  
    let aheadBehind = current.aheadBehind;
 +  let hasChangesFromBase = current.hasChangesFromBase;
++  let baseStatusRef: string | null = null;
 +  let baseComparison: RefComparison | null = null;
    let diffStat = current.diffStat;
-+  const normalizedComparison = comparisonRef ? normalizeRemoteTrackingRef(comparisonRef) : null;
-+  const normalizedUpstream = upstreamRef ? normalizeRemoteTrackingRef(upstreamRef) : null;
-+  const sharedComparisonRef = getSharedMovedComparisonRef({
-+    baseMoved,
-+    upstreamMoved,
-+    comparisonRef,
-+    normalizedComparison,
-+    normalizedUpstream,
-+  });
-   if (baseMoved && currentBranch && facts.resolvedBaseRef) {
+-  if (baseMoved && currentBranch && facts.resolvedBaseRef) {
 -    aheadBehind = await getAheadBehind(cwd, facts.resolvedBaseRef, currentBranch, {
 -      ...context,
 -      facts,
 -    });
-+    baseComparison = sharedComparisonRef
-+      ? await getAheadBehindForComparisonRef(cwd, sharedComparisonRef, currentBranch, context)
-+      : await getAheadBehind(cwd, facts.resolvedBaseRef, currentBranch, {
-+          ...context,
-+          facts,
-+        });
++  if (baseMoved && currentBranch) {
++    baseStatusRef = await resolveBaseStatusComparisonRef(cwd, facts, context);
++    baseComparison = baseStatusRef
++      ? await getAheadBehindForComparisonRef(cwd, baseStatusRef, currentBranch, context)
++      : null;
 +    aheadBehind = baseComparison
 +      ? { ahead: baseComparison.ahead, behind: baseComparison.behind }
 +      : null;
@@ -13143,20 +13610,23 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
    }
    if (baseMoved || (upstreamMoved && currentBranch === normalizedResolvedBase)) {
      diffStat = await getCheckoutShortstatUncached(
-@@ -3427,22 +3507,39 @@ export async function getCheckoutRefDerivedState(
- 
+@@ -3378,23 +3441,23 @@ export async function getCheckoutRefDerivedState(
    let upstreamStatus = facts.upstreamStatus;
    if (upstreamMoved && currentBranch && upstreamRef) {
--    const normalizedUpstream = normalizeRemoteTrackingRef(upstreamRef);
+     const normalizedUpstream = normalizeRemoteTrackingRef(upstreamRef);
 -    const normalizedComparison = comparisonRef ? normalizeRemoteTrackingRef(comparisonRef) : null;
+-    // The base count is null on the base branch itself, so it can only stand in for the
+-    // upstream count when the refresh produced one.
 -    const upstreamAheadBehind =
--      baseMoved && normalizedComparison === normalizedUpstream
+-      baseMoved && aheadBehind && normalizedComparison === normalizedUpstream
 -        ? aheadBehind
--        : await getAheadBehindForComparisonRef(cwd, upstreamRef, currentBranch, context);
++    const upstreamComparison =
++      baseComparison &&
++      baseStatusRef &&
++      normalizeRemoteTrackingRef(baseStatusRef) === normalizedUpstream
++        ? baseComparison
+         : await getAheadBehindForComparisonRef(cwd, upstreamRef, currentBranch, context);
 -    upstreamStatus = upstreamAheadBehind
-+    const upstreamComparison = sharedComparisonRef
-+      ? baseComparison
-+      : await getAheadBehindForComparisonRef(cwd, upstreamRef, currentBranch, context);
 +    upstreamStatus = upstreamComparison
        ? {
            state: "tracked",
@@ -13170,29 +13640,10 @@ index 5bf271795d5ac884a6e1375f0fd3b2393be3f360..b4d514ac9bf4f9c2ce10b4cbaf90dc73
  
 -  return { aheadBehind, diffStat, upstreamStatus };
 +  return { aheadBehind, hasChangesFromBase, diffStat, upstreamStatus };
-+}
-+
-+function getSharedMovedComparisonRef(input: {
-+  baseMoved: boolean;
-+  upstreamMoved: boolean;
-+  comparisonRef: string | null;
-+  normalizedComparison: string | null;
-+  normalizedUpstream: string | null;
-+}): string | null {
-+  if (
-+    input.baseMoved &&
-+    input.upstreamMoved &&
-+    input.comparisonRef !== null &&
-+    input.normalizedComparison !== null &&
-+    input.normalizedComparison === input.normalizedUpstream
-+  ) {
-+    return input.comparisonRef;
-+  }
-+  return null;
  }
  
  export interface CheckoutWorktreeState {
-@@ -4328,6 +4425,14 @@ export async function mergeFromBase(
+@@ -4280,6 +4343,14 @@ export async function mergeFromBase(
    if (bestBaseRef === currentBranch) {
      return;
    }

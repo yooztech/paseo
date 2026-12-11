@@ -1,6 +1,6 @@
 {
   "name": "paseo-downstream",
-  "version": "0.19.1",
+  "version": "0.21.0",
   "private": true,
   "scripts": {
     "dev": "node scripts/fork/upstream.mjs run -- npm run dev --",
@@ -94,6 +94,10 @@
     "release:ship": "node scripts/fork/upstream.mjs run -- npm run release:ship --",
     "release:ship:beta": "node scripts/fork/upstream.mjs run -- npm run release:ship:beta --",
     "release:reconcile": "node scripts/fork/upstream.mjs run -- npm run release:reconcile --",
+    "gpui:install": "node scripts/fork/upstream.mjs run -- npm run gpui:install --",
+    "gpui:bundle": "node scripts/fork/upstream.mjs run -- npm run gpui:bundle --",
+    "build:gpui": "node scripts/fork/upstream.mjs run -- npm run build:gpui --",
+    "dev:gpui": "node scripts/fork/upstream.mjs run -- npm run dev:gpui --",
     "release:fork:daemon": "node scripts/fork/upstream.mjs run -- npm run release:fork:daemon --",
     "release:fork:desktop": "node scripts/fork/upstream.mjs run -- npm run release:fork:desktop --",
     "release:fork:app": "node scripts/fork/upstream.mjs run -- npm run release:fork:app --",

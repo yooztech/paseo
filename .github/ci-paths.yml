@@ -62,6 +62,13 @@ sdk:
   - "packages/protocol/**"
   - "packages/workflows/**"
 
+nix_hash:
+  - "package-lock.json"
+  - "nix/**"
+  - "flake.lock"
+  - "scripts/fix-lockfile.mjs"
+  - "scripts/update-nix.sh"
+
 browser:
   - "packages/server/src/server/agent/provider-snapshot-manager.ts"
   - "packages/server/src/server/session/provider/provider-catalog-session.ts"
@@ -72,7 +79,7 @@ browser:
   - "packages/server/src/server/agent/providers/codex-app-server-agent.ts"
   - "packages/server/src/server/agent/providers/claude/agent.ts"
   - "packages/server/src/server/agent/plugin-provider.ts"
-  - "packages/server/src/server/plugins/{index,plugin-process,plugin-process-protocol,runtime}.ts"
+  - "packages/server/src/server/plugins/{index,managed-source,plugin-process,plugin-process-protocol,runtime}.ts"
   - "packages/server/src/executable-resolution/**"
   - "packages/plugin/src/server/provider.ts"
   - "packages/app/src/!(desktop)/**"
@@ -88,8 +95,19 @@ browser:
 relay:
   - "packages/relay/**"
 
+website:
+  - "packages/website/**"
+  - "packages/protocol/**"
+  - "public-docs/**"
+  - "CHANGELOG.md"
+  - "CHANGELOG.zh-CN.md"
+  - "README*.md"
+  - "assets/brand/**"
+  - "packages/app/assets/images/editor-apps/finder.png"
+
 # CLI tests also drive a real daemon, including built-in plugins.
 cli:
   - "packages/cli/**"
   - "packages/server/**"
+  - "packages/plugin/**"
   - "plugins/**"
