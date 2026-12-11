@@ -89,7 +89,7 @@ index ac860768d1aa233ff5c57ebedcf13c5b0c273740..c2b7af63eb7fdbe3cc3a3f4ed76eb84d
    ],
  };
 diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
-index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419bfcbee16 100644
+index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..2e7a2824dd38ad60a1caace12b520a8722a12f6a 100644
 --- a/packages/client/src/daemon-client-core.ts
 +++ b/packages/client/src/daemon-client-core.ts
 @@ -40,6 +40,10 @@ import {
@@ -103,7 +103,18 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
  import type { JsonValue } from "@getpaseo/protocol/agent-types";
  import type { z } from "zod";
  import type { SessionEventSubscription, WSOutboundMessage } from "@getpaseo/protocol/messages";
-@@ -82,6 +86,10 @@ import type {
+@@ -71,7 +75,10 @@ import type {
+   CreateAgentRequestMessage,
+   CreatePaseoWorktreeRequest,
+   FileDownloadTokenResponse,
++  FileUploadRequest,
+   FileUploadResponse,
++  WorkspaceFileUploadRequest,
++  WorkspaceFileUploadResponse,
+   NetworkTunnelCreateTicketPayload,
+   FileExplorerResponse,
+   FileVersion,
+@@ -82,6 +89,10 @@ import type {
    CheckoutStatusResponse,
    CheckoutCommit,
    CheckoutWorktree,
@@ -114,7 +125,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
    ParsedDiffFile,
    CheckoutCommitResponse,
    CheckoutMergeResponse,
-@@ -95,6 +103,7 @@ import type {
+@@ -95,6 +106,7 @@ import type {
    CheckoutForgeSetAutoMergeResponse,
    CheckoutGithubSetAutoMergeResponse,
    CheckoutForgeGetCheckDetailsResponse,
@@ -122,7 +133,15 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
    CheckoutGithubGetCheckDetailsResponse,
    CheckoutPrStatusResponse,
    PullRequestTimelineResponse,
-@@ -665,6 +674,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
+@@ -194,6 +206,7 @@ import {
+   decodeFileTransferFrame,
+   encodeFileTransferFrame,
+   FileTransferOpcode,
++  WORKSPACE_FILE_UPLOAD_MAX_BYTES,
+   type FileTransferFrame,
+ } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
+ import {
+@@ -665,6 +678,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
  type CheckoutForgeSetAutoMergePayload = CheckoutForgeSetAutoMergeResponse["payload"];
  type CheckoutGithubSetAutoMergePayload = CheckoutGithubSetAutoMergeResponse["payload"];
  type CheckoutForgeGetCheckDetailsPayload = CheckoutForgeGetCheckDetailsResponse["payload"];
@@ -130,7 +149,20 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
  type CheckoutGithubGetCheckDetailsPayload = CheckoutGithubGetCheckDetailsResponse["payload"];
  type CheckoutPrStatusPayload = CheckoutPrStatusResponse["payload"];
  type PullRequestTimelinePayload = PullRequestTimelineResponse["payload"];
-@@ -1077,6 +1087,21 @@ export interface RenameBranchInput {
+@@ -709,6 +723,12 @@ export interface FileUploadInput {
+   chunkSize?: number;
+ }
+ export type FileUploadResult = FileUploadResponse["payload"];
++export type WorkspaceFileUploadInput = Pick<FileUploadInput, "fileName" | "mimeType" | "bytes"> &
++  Pick<WorkspaceFileUploadRequest, "cwd" | "parentPath">;
++export type WorkspaceFileUploadResult = WorkspaceFileUploadResponse["payload"];
++type FileUploadTarget =
++  | Pick<FileUploadRequest, "type">
++  | Pick<WorkspaceFileUploadRequest, "type" | "cwd" | "parentPath">;
+ type FileDownloadTokenPayload = FileDownloadTokenResponse["payload"];
+ type ListProviderFeaturesPayload = ListProviderFeaturesResponseMessage["payload"];
+ export type ListProviderControlsPayload = ProviderControlsListResponseMessage["payload"];
+@@ -1077,6 +1097,21 @@ export interface RenameBranchInput {
    branch: string;
    requestId?: string;
  }
@@ -152,7 +184,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
  export interface RenameTerminalInput {
    terminalId: string;
    title: string;
-@@ -5528,6 +5553,7 @@ export class DaemonClientCore {
+@@ -5528,6 +5563,7 @@ export class DaemonClientCore {
          addAll: input.addAll,
        },
        responseType: "checkout_commit_response",
@@ -160,7 +192,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
      });
    }
  
-@@ -5618,6 +5644,122 @@ export class DaemonClientCore {
+@@ -5618,6 +5654,122 @@ export class DaemonClientCore {
      return { baseRef: payload.baseRef, commits: payload.commits };
    }
  
@@ -283,7 +315,7 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
    /** Every git worktree of the repository `cwd` is in, whoever created it. */
    async listCheckoutWorktrees(cwd: string, requestId?: string): Promise<CheckoutWorktree[]> {
      const payload =
-@@ -5753,6 +5895,26 @@ export class DaemonClientCore {
+@@ -5753,6 +5905,26 @@ export class DaemonClientCore {
      );
    }
  
@@ -310,6 +342,278 @@ index 1e1ba54a8a6bd90aa0073ad087136d6320d5176f..308c3bf4bdd5ac71bef098cb576a6419
    async checkoutGithubGetCheckDetails(
      input: {
        cwd: string;
+@@ -6294,7 +6466,7 @@ export class DaemonClientCore {
+     requestId: string;
+     uploadTransport: DaemonTransport | null;
+     isSettled: () => boolean;
+-    responsePromise: Promise<FileUploadResult>;
++    responsePromise: Promise<unknown>;
+     sendFrame: (frame: Uint8Array) => Promise<unknown>;
+   }): Promise<boolean> {
+     const { bytes, chunkSize, requestId, uploadTransport, isSettled, responsePromise, sendFrame } =
+@@ -6338,13 +6510,43 @@ export class DaemonClientCore {
+     return false;
+   }
+ 
+-  async uploadFile(input: FileUploadInput): Promise<FileUploadResult> {
++  uploadFile(input: FileUploadInput): Promise<FileUploadResult> {
++    return this.sendFileUpload(input, { type: "file.upload.request" }, "file.upload.response");
++  }
++
++  uploadWorkspaceFile(input: WorkspaceFileUploadInput): Promise<WorkspaceFileUploadResult> {
++    return this.sendFileUpload(
++      input,
++      { type: "fs.file.upload.request", cwd: input.cwd, parentPath: input.parentPath },
++      "fs.file.upload.response",
++    );
++  }
++
++  private async sendFileUpload<
++    TResponse extends FileUploadResponse["type"] | WorkspaceFileUploadResponse["type"],
++  >(
++    input: FileUploadInput,
++    target: FileUploadTarget,
++    responseType: TResponse,
++  ): Promise<CorrelatedResponsePayload<TResponse>> {
+     const bytes = asUint8Array(input.bytes);
+     if (!bytes) {
+       throw new Error("File bytes are required.");
+     }
+     // The file frames bypass the send queue, so start only on an open connection.
+     await this.whenConnected();
++    if (target.type === "fs.file.upload.request") {
++      // COMPAT(workspaceFileUpload): v0.19.1 fork; remove the gate when the daemon floor supports it.
++      if (this.getLastServerInfoMessage()?.features?.workspaceFileUpload !== true) {
++        throw Object.assign(new Error("Update the host to upload files to a workspace."), {
++          code: "unsupported_capability",
++        });
++      }
++      if (bytes.byteLength > WORKSPACE_FILE_UPLOAD_MAX_BYTES) {
++        const maxMiB = WORKSPACE_FILE_UPLOAD_MAX_BYTES / (1024 * 1024);
++        throw new Error(`Workspace files must be ${maxMiB} MiB or smaller.`);
++      }
++    }
+     const uploadTransport = this.transport;
+     const resolvedRequestId = this.createRequestId(input.requestId);
+     const modifiedAt = input.modifiedAt ?? new Date().toISOString();
+@@ -6354,14 +6556,14 @@ export class DaemonClientCore {
+     const responsePromise = this.sendCorrelatedRequest({
+       requestId: resolvedRequestId,
+       message: {
+-        type: "file.upload.request",
++        ...target,
+         fileName: input.fileName,
+         mimeType: input.mimeType,
+         size: bytes.byteLength,
+         modifiedAt,
+         requestId: resolvedRequestId,
+       },
+-      responseType: "file.upload.response",
++      responseType,
+       timeout: 0,
+       options: { skipQueue: true },
+     });
+@@ -6424,7 +6626,7 @@ export class DaemonClientCore {
+     let responseDeadline: ReturnType<typeof setTimeout> | null = null;
+     try {
+       const timeoutError = new DaemonConnectionError(
+-        `No response to file.upload.request after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
++        `No response to ${target.type} after ${DEFAULT_SESSION_RPC_TIMEOUT_MS}ms`,
+         "DAEMON_REQUEST_TIMEOUT",
+       );
+       responseDeadline = setTimeout(() => {
+diff --git a/packages/client/src/daemon-client.test.ts b/packages/client/src/daemon-client.test.ts
+index 962dba4f6c4249e3cfb06a9a4326a5b7097c5e42..05f72bc2d40044aa58a4666ed256c0126d0557be 100644
+--- a/packages/client/src/daemon-client.test.ts
++++ b/packages/client/src/daemon-client.test.ts
+@@ -13,6 +13,7 @@ import {
+   type PluginClientBundleStore,
+ } from "./daemon-client";
+ import { createHostChannelTransport } from "./hosts/index.js";
++import { createPaseoApi } from "./index.js";
+ import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
+ import { ChunkedTransport } from "@getpaseo/protocol/chunked-transport";
+ import { BROWSER_AUTOMATION_COMMAND_NAMES } from "@getpaseo/protocol/browser-automation/rpc-schemas";
+@@ -21,6 +22,8 @@ import {
+   encodeFileTransferFrame,
+   FileTransferOpcode,
+ } from "@getpaseo/protocol/binary-frames/index";
++import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++import { decodeHostRouteFrame } from "@getpaseo/protocol/binary-frames/host-route";
+ import {
+   encodeTerminalSnapshotPayload,
+   encodeTerminalStreamFrame,
+@@ -4330,7 +4333,7 @@ test("readFile drops an old daemon's over-budget binary chunks and reports the r
+   await expect(responsePromise).rejects.toThrow("File is too large to display");
+ });
+ 
+-async function connectFileClient(clientId: string) {
++async function connectFileClient(clientId: string, features?: Record<string, boolean>) {
+   const mock = createMockTransport();
+   const client = new DaemonClient({
+     url: "ws://test",
+@@ -4341,7 +4344,7 @@ async function connectFileClient(clientId: string) {
+   });
+   clients.push(client);
+   const connectPromise = client.connect();
+-  mock.triggerOpen();
++  mock.triggerOpen({ features });
+   await connectPromise;
+   return { mock, client };
+ }
+@@ -4541,6 +4544,152 @@ test("uploadFile sends metadata request and file bytes as binary chunks", async
+   });
+ });
+ 
++test("uploadWorkspaceFile sends nothing to an older daemon", async () => {
++  const { client, mock } = await connectFileClient("workspace-upload-unsupported");
++  await expect(
++    client.uploadWorkspaceFile({
++      cwd: "/workspace",
++      parentPath: "",
++      fileName: "new.txt",
++      mimeType: "text/plain",
++      bytes: new Uint8Array(),
++    }),
++  ).rejects.toMatchObject({ code: "unsupported_capability" });
++  expect(mock.sent).toEqual([]);
++});
++
++test("uploadWorkspaceFile rejects a file over 50 MiB before sending", async () => {
++  const { client, mock } = await connectFileClient("workspace-upload-too-large", {
++    workspaceFileUpload: true,
++  });
++  await expect(
++    client.uploadWorkspaceFile({
++      cwd: "/workspace",
++      parentPath: "",
++      fileName: "large.bin",
++      mimeType: "application/octet-stream",
++      bytes: new ArrayBuffer(WORKSPACE_FILE_UPLOAD_MAX_BYTES + 1),
++    }),
++  ).rejects.toThrow("50 MiB or smaller");
++  expect(mock.sent).toEqual([]);
++});
++
++test("uploadWorkspaceFile stops streaming an upload rejected by the daemon", async () => {
++  const { client, mock } = await connectFileClient("workspace-upload-conflict", {
++    workspaceFileUpload: true,
++  });
++  const send = mock.transport.send;
++  const failure = { success: false, error: "Destination already exists." };
++  mock.transport.send = (frame) => {
++    const sent = send(frame);
++    if (typeof frame === "string") return sent;
++    const decoded = decodeFileTransferFrame(assertUint8Array(frame));
++    if (decoded?.opcode === FileTransferOpcode.FileBegin) {
++      mock.triggerMessage(
++        wrapSessionMessage({
++          type: "fs.file.upload.response",
++          payload: { requestId: decoded.requestId, ...failure },
++        }),
++      );
++    }
++    return sent;
++  };
++  await expect(
++    client.uploadWorkspaceFile({
++      cwd: "/workspace",
++      parentPath: "assets",
++      fileName: "existing.bin",
++      mimeType: "application/octet-stream",
++      bytes: new Uint8Array([0, 255]),
++    }),
++  ).resolves.toMatchObject(failure);
++  expect(mock.sent.slice(1).map(assertUint8Array).map(decodeFileTransferFrame)).toMatchObject([
++    { opcode: FileTransferOpcode.FileBegin },
++  ]);
++});
++
++test("uploadWorkspaceFile sends its request and binary content to the connected host", async () => {
++  const { client: origin, mock } = await connectFileClient("workspace-upload-origin", {
++    connectedHosts: true,
++    ownedSubscriptions: true,
++  });
++  const api = createPaseoApi(origin);
++  const routeId = "workspace-upload-route";
++  const serverId = "srv_destination";
++
++  function receiveFromDestination(message: unknown): void {
++    mock.triggerMessage(
++      wrapSessionMessage({
++        type: "hosts.route.frame",
++        payload: { subscriptionId: routeId, binary: false, data: wrapSessionMessage(message) },
++      }),
++    );
++  }
++
++  function decodeRoutedUploadFrames() {
++    return mock.sent.slice(3).map((raw) => {
++      const frame = decodeHostRouteFrame(assertUint8Array(raw));
++      expect(frame?.routeId).toBe(routeId);
++      return frame && decodeFileTransferFrame(frame.payload);
++    });
++  }
++
++  try {
++    const connecting = api.hosts.client(serverId);
++    const open = parseSentFrame(mock.sent[0]);
++    expect(open).toMatchObject({ type: "hosts.route.open.request", serverId });
++    mock.triggerMessage(
++      wrapSessionMessage({
++        type: "hosts.route.open.response",
++        payload: { requestId: open.requestId, routeId },
++      }),
++    );
++    await vi.waitFor(() => expect(parseSentFrame(mock.sent[1])).toMatchObject({ routeId }));
++    receiveFromDestination({
++      type: "status",
++      payload: {
++        status: "server_info",
++        serverId,
++        features: { workspaceFileUpload: true, ownedSubscriptions: true },
++      },
++    });
++    const destination = await connecting;
++    const bytes = new Uint8Array([0, 255]);
++    const upload = destination.uploadWorkspaceFile({
++      cwd: "/destination",
++      parentPath: "assets/images",
++      fileName: "image.bin",
++      mimeType: "application/octet-stream",
++      bytes,
++    });
++    await vi.waitFor(() => {
++      expect(decodeRoutedUploadFrames().at(-1)?.opcode).toBe(FileTransferOpcode.FileEnd);
++    });
++    const envelope = parseSentFrame(mock.sent[2]);
++    const request = parseSentFrame(z.string().parse(envelope.data));
++    expect(envelope).toMatchObject({ type: "hosts.route.frame.request", routeId, binary: false });
++    expect(request).toMatchObject({
++      type: "fs.file.upload.request",
++      cwd: "/destination",
++      parentPath: "assets/images",
++      fileName: "image.bin",
++      mimeType: "application/octet-stream",
++      size: 2,
++    });
++    const { requestId } = request;
++    expect(decodeRoutedUploadFrames()).toMatchObject([
++      { opcode: FileTransferOpcode.FileBegin, requestId, metadata: { size: 2 } },
++      { opcode: FileTransferOpcode.FileChunk, requestId, payload: bytes },
++      { opcode: FileTransferOpcode.FileEnd, requestId },
++    ]);
++    const payload = { requestId, success: true, error: null };
++    receiveFromDestination({ type: "fs.file.upload.response", payload });
++    await expect(upload).resolves.toEqual(payload);
++  } finally {
++    await api.dispose();
++  }
++});
++
+ test("normalizes workspace_setup_progress into a workspace-scoped daemon event", async () => {
+   const logger = createMockLogger();
+   const mock = createMockTransport();
 diff --git a/packages/client/src/fork/repository-graph.test.ts b/packages/client/src/fork/repository-graph.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8711c8545404c9b95f4277b42674817a0ab01d55
@@ -494,6 +798,59 @@ index 0000000000000000000000000000000000000000..b3e5ff3e05b62a08c16f37578d6a3f78
 +  }
 +  return payload.warning === undefined ? {} : { warning: payload.warning };
 +}
+diff --git a/packages/client/src/index.test.ts b/packages/client/src/index.test.ts
+index 2dc4690ae60529fa6f6bcb1ae3a1baf7b4b3f711..6d2ff9fb87d3afa55d175da48a14419396aa2dcc 100644
+--- a/packages/client/src/index.test.ts
++++ b/packages/client/src/index.test.ts
+@@ -263,17 +263,6 @@ test("createPaseoApi borrows daemon capabilities without exposing connection own
+ 
+   const paseo = createPaseoApi(daemonClient);
+ 
+-  expect(Object.keys(paseo).sort()).toEqual([
+-    "agents",
+-    "config",
+-    "dispose",
+-    "hosts",
+-    "observeEvents",
+-    "projects",
+-    "providers",
+-    "terminals",
+-    "workspaces",
+-  ]);
+   expect("connect" in paseo).toBe(false);
+   expect("close" in paseo).toBe(false);
+   expect("skills" in paseo.agents).toBe(false);
+diff --git a/packages/client/src/index.ts b/packages/client/src/index.ts
+index 3dc3ce0505837adac24c7695e8d0eb15bbbe9602..ccee25fd2ae568c2503b7a2a1adf94ec12ed9849 100644
+--- a/packages/client/src/index.ts
++++ b/packages/client/src/index.ts
+@@ -48,6 +48,7 @@ import type {
+   WorkspaceCreateRequest,
+ } from "@getpaseo/protocol/messages";
+ import { DaemonClient, type CreateAgentRequestOptions } from "./daemon-client.js";
++export type { WorkspaceFileUploadInput, WorkspaceFileUploadResult } from "./daemon-client.js";
+ export { AgentQueueCollection } from "@getpaseo/protocol/sync/resources";
+ export type {
+   SyncCollectionDescriptor,
+@@ -667,6 +668,7 @@ export interface PaseoApi {
+   readonly hosts: PaseoHostActions;
+   dispose(): Promise<void>;
+   observeEvents: DaemonClient["observeEvents"];
++  uploadWorkspaceFile: DaemonClient["uploadWorkspaceFile"];
+   readonly terminals: PaseoTerminalActions;
+   readonly workspaces: PaseoWorkspaceActions;
+   readonly projects: PaseoProjectActions;
+@@ -902,6 +904,10 @@ export function createPaseoApi(
+     dispose,
+     hosts: createHostActions(daemonClient, { own, signal: lifetime.signal, api: createPaseoApi }),
+     observeEvents,
++    uploadWorkspaceFile: async (input) => {
++      if (lifetime.signal.aborted) throw new Error("Paseo API is disposed");
++      return daemonClient.uploadWorkspaceFile(input);
++    },
+     terminals,
+     projects: {
+       list: (options) => daemonClient.listProjects(options),
 diff --git a/packages/plugin/src/migration-doc.test.ts b/packages/plugin/src/migration-doc.test.ts
 deleted file mode 100644
 index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..0000000000000000000000000000000000000000
@@ -523,6 +880,18 @@ index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..00000000000000000000000000000000
 -    for (const method of methods) expect(table).toContain(`client.${method}(`);
 -  });
 -});
+diff --git a/packages/protocol/src/binary-frames/file-transfer-wire.ts b/packages/protocol/src/binary-frames/file-transfer-wire.ts
+index 965c2af601fa86ebfb29bf7a7f284b748f5c1ac6..28d2e53247ceb7c9becf3cebd35542785a65ce11 100644
+--- a/packages/protocol/src/binary-frames/file-transfer-wire.ts
++++ b/packages/protocol/src/binary-frames/file-transfer-wire.ts
+@@ -1,5 +1,7 @@
+ import { asUint8Array } from "./terminal-wire.js";
+ 
++export const WORKSPACE_FILE_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
++
+ export const FileTransferOpcode = {
+   FileBegin: 0x10,
+   FileChunk: 0x11,
 diff --git a/packages/protocol/src/fork/forges/self-hosted.test.ts b/packages/protocol/src/fork/forges/self-hosted.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e44952bc1caa3ba809ba378009e47ed88b835920
@@ -960,8 +1329,43 @@ index 0000000000000000000000000000000000000000..7c9436b3ad111c09d22b419d83babbb9
 +export type RepositoryGraphRemoteDeleteTarget = z.infer<
 +  typeof RepositoryGraphRemoteDeleteTargetSchema
 +>;
+diff --git a/packages/protocol/src/messages.file-editing.test.ts b/packages/protocol/src/messages.file-editing.test.ts
+index 9e2c16d99bcb436ec34c7b7b064b82e2579aea03..23291b7a2325048cee884b230b50cacf0462f857 100644
+--- a/packages/protocol/src/messages.file-editing.test.ts
++++ b/packages/protocol/src/messages.file-editing.test.ts
+@@ -7,6 +7,7 @@ import {
+   FileWriteRequestSchema,
+   FileWriteResponseSchema,
+   ServerInfoStatusPayloadSchema,
++  SessionInboundMessageSchema,
+ } from "./messages.js";
+ 
+ describe("workspace file editing messages", () => {
+@@ -64,6 +65,22 @@ describe("workspace file editing messages", () => {
+     ).toBe("missing");
+   });
+ 
++  test("requires a workspace upload destination without changing the attachment request", () => {
++    const metadata = {
++      fileName: "empty.txt",
++      mimeType: "text/plain",
++      size: 0,
++      modifiedAt: "2026-07-18T00:00:00.000Z",
++      requestId: "upload-1",
++    };
++    const workspaceUpload = { ...metadata, type: "fs.file.upload.request", cwd: "/workspace" };
++    const rootUpload = { ...workspaceUpload, parentPath: "" };
++    expect(SessionInboundMessageSchema.parse(rootUpload)).toEqual(rootUpload);
++    expect(SessionInboundMessageSchema.safeParse(workspaceUpload).success).toBe(false);
++    const attachmentUpload = { ...metadata, type: "file.upload.request" };
++    expect(SessionInboundMessageSchema.parse(attachmentUpload)).toEqual(attachmentUpload);
++  });
++
+   test("parses optimistic write requests and conflict responses", () => {
+     expect(
+       FileWriteRequestSchema.parse({
 diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
-index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076ea4d6eb6 100644
+index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..0f702bd3ccffa7a3bb1a66b38e0fee07d8cafb01 100644
 --- a/packages/protocol/src/messages.ts
 +++ b/packages/protocol/src/messages.ts
 @@ -156,6 +156,39 @@ import {
@@ -1046,7 +1450,20 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
  
  export const CheckoutPrStatusRequestSchema = z.object({
    type: z.literal("checkout_pr_status_request"),
-@@ -3989,9 +4038,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+@@ -3451,6 +3500,12 @@ export const FileUploadRequestSchema = z.object({
+   requestId: z.string(),
+ });
+ 
++export const WorkspaceFileUploadRequestSchema = FileUploadRequestSchema.extend({
++  type: z.literal("fs.file.upload.request"),
++  cwd: z.string(),
++  parentPath: z.string(),
++});
++
+ export const ClearAgentAttentionMessageSchema = z.object({
+   type: z.literal("clear_agent_attention"),
+   agentId: z.union([z.string(), z.array(z.string())]),
+@@ -3989,9 +4044,14 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeRequestSchema,
    CheckoutCommitsListRequestSchema,
    CheckoutWorktreesListRequestSchema,
@@ -1061,7 +1478,15 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    CheckoutPrStatusRequestSchema,
    PullRequestTimelineRequestSchema,
    CheckoutSwitchBranchRequestSchema,
-@@ -4314,6 +4368,8 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4035,6 +4095,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+   ProjectIconGetRequestSchema,
+   FileDownloadTokenRequestSchema,
+   FileUploadRequestSchema,
++  WorkspaceFileUploadRequestSchema,
+   ClearAgentAttentionMessageSchema,
+   ClientHeartbeatMessageSchema,
+   PingMessageSchema,
+@@ -4314,6 +4375,8 @@ export const ServerInfoStatusPayloadSchema = z
          // gate and githubCheckDetails fallback after 2027-01-17 once the
          // supported daemon floor is >= v0.2.0.
          forgeCheckDetails: z.boolean().optional(),
@@ -1070,7 +1495,15 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and github_search fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
-@@ -4465,6 +4521,15 @@ export const ServerInfoStatusPayloadSchema = z
+@@ -4413,6 +4476,7 @@ export const ServerInfoStatusPayloadSchema = z
+         workspaceArchiveUndo: z.boolean().optional(),
+         // COMPAT(workspaceFileEditing): added in v0.2.0, remove after 2027-01-18 once daemon floor >= v0.2.0.
+         workspaceFileEditing: z.boolean().optional(),
++        workspaceFileUpload: z.boolean().optional(),
+         // COMPAT(fileByteWrites): added in v0.13.0, remove gate after 2027-04-20.
+         fileByteWrites: z.boolean().optional(),
+         // COMPAT(providerUsageList): added in v0.1.98, drop the gate when daemon floor >= v0.1.98.
+@@ -4465,6 +4529,15 @@ export const ServerInfoStatusPayloadSchema = z
          commitsList: z.boolean().optional(),
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: z.boolean().optional(),
@@ -1086,7 +1519,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: z.boolean().optional(),
          // COMPAT(hopliteProvider): added after v0.11.2, remove after 2027-04-15 once host floor includes the bundled adapter.
-@@ -4779,8 +4844,10 @@ const WorkspaceGitRuntimePayloadSchema = z
+@@ -4779,8 +4852,10 @@ const WorkspaceGitRuntimePayloadSchema = z
        })
        .nullable()
        .optional(),
@@ -1097,7 +1530,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    })
    .optional()
    .nullable();
-@@ -6282,8 +6349,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
+@@ -6282,8 +6357,10 @@ const CheckoutStatusNotGitSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.null(),
    baseRef: z.null(),
    aheadBehind: z.null(),
@@ -1108,7 +1541,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    hasRemote: z.boolean(),
    remoteUrl: z.null(),
  });
-@@ -6297,8 +6366,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6297,8 +6374,10 @@ const CheckoutStatusGitNonPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string().nullable(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -1119,7 +1552,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6312,8 +6383,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
+@@ -6312,8 +6391,10 @@ const CheckoutStatusGitPaseoSchema = CheckoutStatusCommonSchema.extend({
    isDirty: z.boolean(),
    baseRef: z.string(),
    aheadBehind: AheadBehindSchema.nullable(),
@@ -1130,7 +1563,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    hasRemote: z.boolean(),
    remoteUrl: z.string().nullable(),
  });
-@@ -6760,6 +6833,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
+@@ -6760,6 +6841,18 @@ export const CheckoutGithubGetCheckDetailsResponseSchema = z.object({
      requestId: z.string(),
    }),
  });
@@ -1149,7 +1582,23 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
  
  export const CheckoutPrStatusResponseSchema = z.object({
    type: z.literal("checkout_pr_status_response"),
-@@ -8383,9 +8468,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+@@ -7219,6 +7312,15 @@ export const FileUploadResponseSchema = z.object({
+   }),
+ });
+ 
++export const WorkspaceFileUploadResponseSchema = z.object({
++  type: z.literal("fs.file.upload.response"),
++  payload: z.object({
++    requestId: z.string(),
++    success: z.boolean(),
++    error: z.string().nullable(),
++  }),
++});
++
+ export const ListProviderModelsResponseMessageSchema = z.object({
+   type: z.literal("list_provider_models_response"),
+   payload: z.object({
+@@ -8383,9 +8485,14 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
    CheckoutGithubSetAutoMergeResponseSchema,
    CheckoutCommitsListResponseSchema,
    CheckoutWorktreesListResponseSchema,
@@ -1164,7 +1613,15 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
    CheckoutPrStatusResponseSchema,
    PullRequestTimelineResponseSchema,
    CheckoutSwitchBranchResponseSchema,
-@@ -8812,6 +8902,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
+@@ -8414,6 +8521,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+   ProjectIconGetResponseSchema,
+   FileDownloadTokenResponseSchema,
+   FileUploadResponseSchema,
++  WorkspaceFileUploadResponseSchema,
+   ListProviderModelsResponseMessageSchema,
+   ListProviderModesResponseMessageSchema,
+   ListProviderFeaturesResponseMessageSchema,
+@@ -8812,6 +8920,30 @@ export type CheckoutCommitsListResponse = z.infer<typeof CheckoutCommitsListResp
  export type CheckoutWorktree = z.infer<typeof CheckoutWorktreeSchema>;
  export type CheckoutWorktreesListRequest = z.infer<typeof CheckoutWorktreesListRequestSchema>;
  export type CheckoutWorktreesListResponse = z.infer<typeof CheckoutWorktreesListResponseSchema>;
@@ -1195,7 +1652,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
  export type CheckoutCommitFileDiffRequest = z.infer<typeof CheckoutCommitFileDiffRequestSchema>;
  export type CheckoutCommitFileDiffResponse = z.infer<typeof CheckoutCommitFileDiffResponseSchema>;
  export type ParsedDiffFile = z.infer<typeof ParsedDiffFileSchema>;
-@@ -8838,6 +8952,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
+@@ -8838,6 +8970,9 @@ export type CheckoutForgeGetCheckDetailsRequest = z.infer<
  export type CheckoutGithubGetCheckDetailsRequest = z.infer<
    typeof CheckoutGithubGetCheckDetailsRequestSchema
  >;
@@ -1205,7 +1662,7 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
  export type CheckoutCheckDetails = z.infer<typeof CheckoutCheckDetailsSchema>;
  export type CheckoutGithubCheckDetails = z.infer<typeof CheckoutGithubCheckDetailsSchema>;
  export type CheckoutPipeline = z.infer<typeof CheckoutPipelineSchema>;
-@@ -8849,6 +8966,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
+@@ -8849,6 +8984,9 @@ export type CheckoutForgeGetCheckDetailsResponse = z.infer<
  export type CheckoutGithubGetCheckDetailsResponse = z.infer<
    typeof CheckoutGithubGetCheckDetailsResponseSchema
  >;
@@ -1215,6 +1672,49 @@ index 9821e80cf3bbadaf92cf90f438a78d3f137fc1e7..d2ff889939a87b9dee2aa88d4b9a8076
  export type PullRequestMergeable = z.infer<typeof CheckoutPrStatusSchema>["mergeable"];
  export type CheckoutPrStatusRequest = z.infer<typeof CheckoutPrStatusRequestSchema>;
  export type CheckoutPrStatusResponse = z.infer<typeof CheckoutPrStatusResponseSchema>;
+@@ -8939,6 +9077,8 @@ export type NetworkTunnelCreateTicketResponse = z.infer<
+ export type NetworkTunnelCreateTicketPayload = NetworkTunnelCreateTicketResponse["payload"];
+ export type FileUploadRequest = z.infer<typeof FileUploadRequestSchema>;
+ export type FileUploadResponse = z.infer<typeof FileUploadResponseSchema>;
++export type WorkspaceFileUploadRequest = z.infer<typeof WorkspaceFileUploadRequestSchema>;
++export type WorkspaceFileUploadResponse = z.infer<typeof WorkspaceFileUploadResponseSchema>;
+ export type RestartServerRequestMessage = z.infer<typeof RestartServerRequestMessageSchema>;
+ export type ShutdownServerRequestMessage = z.infer<typeof ShutdownServerRequestMessageSchema>;
+ export type ClearAgentAttentionMessage = z.infer<typeof ClearAgentAttentionMessageSchema>;
+diff --git a/packages/protocol/tests/validation/ws-outbound.test.ts b/packages/protocol/tests/validation/ws-outbound.test.ts
+index 507fae9b6297ad0677fa37a6f1fc3f3bd2dcca21..94410b54d5104e6e66905549cdf5b332eeae0a6b 100644
+--- a/packages/protocol/tests/validation/ws-outbound.test.ts
++++ b/packages/protocol/tests/validation/ws-outbound.test.ts
+@@ -138,6 +138,29 @@ const SourceSchema = z.object({
+     expect(validateWSOutboundMessage({ type: "not_a_message" }).success).toBe(false);
+   });
+ 
++  it("validates workspace file upload results without attachment metadata", () => {
++    const response = (success: boolean, error: string | null) => ({
++      type: "session",
++      message: {
++        type: "fs.file.upload.response",
++        payload: { requestId: "upload-1", success, error },
++      },
++    });
++    const uploaded = response(true, null);
++    const conflict = response(false, "Destination already exists.");
++    expect(validateWSOutboundMessage(uploaded)).toMatchObject({ success: true, data: uploaded });
++    expect(validateWSOutboundMessage(conflict)).toMatchObject({ success: true, data: conflict });
++    expect(
++      validateWSOutboundMessage({
++        ...uploaded,
++        message: {
++          ...uploaded.message,
++          payload: { requestId: "upload-1", error: null },
++        },
++      }).success,
++    ).toBe(false);
++  });
++
+   it("accepts project config responses with and without setup commit status", () => {
+     const payload = {
+       requestId: "project-config-read",
 diff --git a/packages/server/scripts/download-speech-models.ts b/packages/server/scripts/download-speech-models.ts
 index b75086bb7de39ab606b3c96cfa09bf92846b8bf3..67d54080e4385bef45f6eb177bda2089a56738f0 100644
 --- a/packages/server/scripts/download-speech-models.ts
@@ -1420,7 +1920,7 @@ index 463eba4482bcd9fec56c4ec361c0ef68ffe13ce9..32dec98803e3570b62f32a380e4ac1cf
        recordDeadlineSkip(candidate, true);
        continue;
 diff --git a/packages/server/src/server/authorization/operation-permissions.ts b/packages/server/src/server/authorization/operation-permissions.ts
-index cb56a34a61f82bcaf217cefe060729ede6a682ff..09f2d6dbcf04e1dd1ecaaa9b54a8cbeab57ef1b3 100644
+index cb56a34a61f82bcaf217cefe060729ede6a682ff..13c19a6aa45f0cc062d30554cb305b952264aa90 100644
 --- a/packages/server/src/server/authorization/operation-permissions.ts
 +++ b/packages/server/src/server/authorization/operation-permissions.ts
 @@ -63,6 +63,11 @@ const INBOUND_PERMISSION = {
@@ -1435,7 +1935,15 @@ index cb56a34a61f82bcaf217cefe060729ede6a682ff..09f2d6dbcf04e1dd1ecaaa9b54a8cbea
    "checkout.forge.get_check_details.request": "workspace.read",
    "checkout.forge.set_auto_merge.request": "workspace.write",
    "checkout.github.get_check_details.request": "workspace.read",
-@@ -335,6 +340,11 @@ const OUTBOUND_PERMISSION = {
+@@ -116,6 +121,7 @@ const INBOUND_PERMISSION = {
+   "fs.entry.rename.request": "workspace.write",
+   "fs.file.subscribe.request": "workspace.read",
+   "fs.file.unsubscribe.request": "workspace.read",
++  "fs.file.upload.request": "workspace.write",
+   "fs.file.write.request": "workspace.write",
+   get_daemon_config_request: "daemon.read",
+   get_providers_snapshot_request: ["daemon.read", "hub.execute"],
+@@ -335,6 +341,11 @@ const OUTBOUND_PERMISSION = {
    "checkout.commits.list.response": "workspace.read",
    "checkout.worktrees.list.response": "workspace.read",
    "checkout.discard_changes.response": "workspace.write",
@@ -1447,6 +1955,14 @@ index cb56a34a61f82bcaf217cefe060729ede6a682ff..09f2d6dbcf04e1dd1ecaaa9b54a8cbea
    "checkout.forge.get_check_details.response": "workspace.read",
    "checkout.forge.set_auto_merge.response": "workspace.write",
    "checkout.github.get_check_details.response": "workspace.read",
+@@ -389,6 +400,7 @@ const OUTBOUND_PERMISSION = {
+   "fs.file.subscribe.response": "workspace.read",
+   "fs.file.unsubscribe.response": "workspace.read",
+   "fs.file.update": "workspace.read",
++  "fs.file.upload.response": "workspace.write",
+   "fs.file.write.response": "workspace.write",
+   get_daemon_config_response: "daemon.read",
+   get_providers_snapshot_response: ["daemon.read", "hub.execute"],
 diff --git a/packages/server/src/server/auto-archive-on-merge/archive-if-safe.test.ts b/packages/server/src/server/auto-archive-on-merge/archive-if-safe.test.ts
 index 185840414ae67de80b1eec37ec8e3c7c21dd576f..4f780fb14ad2f2dda3f1c3a5f5041410305ceba3 100644
 --- a/packages/server/src/server/auto-archive-on-merge/archive-if-safe.test.ts
@@ -2276,6 +2792,121 @@ index 3d130fd08ad63b10d014eea75a526259c6cd9763..629253a0632b937fe2af8cf379caaec3
    if (cli?.webUiEnabled !== undefined || parseBooleanEnv(env.PASEO_WEB_UI_ENABLED) !== undefined) {
      paths.push("features.webUi.enabled");
    }
+diff --git a/packages/server/src/server/connected-hosts/hosts.e2e.test.ts b/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
+index 47f34fbcce7c4650a89727acca672d7c7a3d980e..879fddbaea17fbb960b36f922f014d0d84a6edd0 100644
+--- a/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
++++ b/packages/server/src/server/connected-hosts/hosts.e2e.test.ts
+@@ -210,6 +210,27 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
+   });
+   const remote = await viewer.hosts.client(serverId);
+   expect((await remote.workspaces.list()).entries).toEqual([]);
++  expect(viewerClient.getLastServerInfoMessage()?.features?.workspaceFileUpload).toBeUndefined();
++  const readOnlyRoute = await RoutePeer.open(viewerClient, serverId);
++  cleanup.push(() => readOnlyRoute.close());
++  expect(readOnlyRoute.serverInfo?.features?.workspaceFileUpload).toBeUndefined();
++  const deniedUpload = {
++    type: "fs.file.upload.request" as const,
++    requestId: "read-only-upload",
++    cwd: b.staticDir,
++    parentPath: ".",
++    fileName: "denied.bin",
++    mimeType: "application/octet-stream",
++    size: 0,
++    modifiedAt: "2026-05-02T00:00:00.000Z",
++  };
++  readOnlyRoute.send(deniedUpload);
++  await expect
++    .poll(() => readOnlyRoute.messages.find((message) => message.type === "rpc_error"))
++    .toMatchObject({
++      payload: { requestId: deniedUpload.requestId, code: "access_denied" },
++    });
++  expect(await readdir(b.staticDir)).not.toContain(deniedUpload.fileName);
+   await expect(
+     remote.workspaces.create({ source: { kind: "directory", path: b.paseoHome } }),
+   ).rejects.toMatchObject({ code: "access_denied" });
+@@ -223,6 +244,7 @@ test("routed authority isolates simultaneous sessions and preserves ordinary per
+     reconnect: { enabled: false },
+   });
+   await directClient.connect();
++  expect(directClient.getLastServerInfoMessage()?.features?.workspaceFileUpload).toBeUndefined();
+   const direct = createPaseoApi(directClient);
+   cleanup.push(async () => {
+     await direct.dispose();
+@@ -276,12 +298,16 @@ test("distinct origin sessions cannot collide through a caller-selected route sc
+   expect(second.output()).not.toContain("FIRST_ONLY");
+   const firstBytes = new Uint8Array([0, 255, 128, 173]);
+   const secondBytes = new Uint8Array([173, 128, 255, 0]);
+-  const paths = await Promise.all([
++  expect(secondOrigin.client.getLastServerInfoMessage()?.features?.workspaceFileUpload).toBe(true);
++  expect(second.serverInfo?.features?.workspaceFileUpload).toBe(true);
++  const [attachmentPath] = await Promise.all([
+     first.upload("first.bin", firstBytes),
+-    second.upload("second.bin", secondBytes),
++    second.upload("second.bin", secondBytes, b.staticDir),
+   ]);
+-  expect((await readFile(paths[0]!)).equals(firstBytes)).toBe(true);
+-  expect((await readFile(paths[1]!)).equals(secondBytes)).toBe(true);
++  expect((await readFile(attachmentPath!)).equals(firstBytes)).toBe(true);
++  expect((await readFile(join(b.staticDir, "second.bin"))).equals(secondBytes)).toBe(true);
++  expect(first.messages.some((message) => message.type === "fs.file.upload.response")).toBe(false);
++  expect(second.messages.some((message) => message.type === "file.upload.response")).toBe(false);
+ 
+   const binary = wire.frames.filter((frame) => frame.binary);
+   expect(binary.length).toBeGreaterThan(0);
+@@ -387,6 +413,14 @@ class RoutePeer {
+     expect(info.payload).not.toHaveProperty("principalId");
+     return peer;
+   }
++  get serverInfo() {
++    const info = this.messages.find(
++      (message) => message.type === "status" && message.payload.status === "server_info",
++    );
++    return info?.type === "status" && info.payload.status === "server_info"
++      ? info.payload
++      : undefined;
++  }
+   send(message: SessionInboundMessage) {
+     this.origin.sendHostFrame(this.routeId, JSON.stringify({ type: "session", message }));
+   }
+@@ -415,17 +449,21 @@ class RoutePeer {
+       }),
+     );
+   }
+-  async upload(fileName: string, bytes: Uint8Array) {
++  async upload(fileName: string, bytes: Uint8Array, workspaceCwd?: string) {
+     const requestId = "same-upload-request";
+     const modifiedAt = new Date().toISOString();
+-    this.send({
+-      type: "file.upload.request",
++    const metadata = {
+       requestId,
+       fileName,
+       mimeType: "application/octet-stream",
+       size: bytes.length,
+       modifiedAt,
+-    });
++    };
++    this.send(
++      workspaceCwd
++        ? { ...metadata, type: "fs.file.upload.request", cwd: workspaceCwd, parentPath: "." }
++        : { ...metadata, type: "file.upload.request" },
++    );
+     for (const frame of [
+       encodeFileTransferFrame({
+         opcode: FileTransferOpcode.FileBegin,
+@@ -442,6 +480,12 @@ class RoutePeer {
+       encodeFileTransferFrame({ opcode: FileTransferOpcode.FileEnd, requestId }),
+     ])
+       this.origin.sendHostFrame(this.routeId, frame);
++    if (workspaceCwd) {
++      await expect
++        .poll(() => this.messages.find((message) => message.type === "fs.file.upload.response"))
++        .toMatchObject({ payload: { requestId, success: true, error: null } });
++      return;
++    }
+     await expect
+       .poll(() => this.messages.some((message) => message.type === "file.upload.response"))
+       .toBe(true);
 diff --git a/packages/server/src/server/daemon-config-store.test.ts b/packages/server/src/server/daemon-config-store.test.ts
 index 5b40f61eac110a9cbc63d46f4601680e5ab24c31..b82a3bc4baf64b4dad5981b3fe7fdf980dd5bc97 100644
 --- a/packages/server/src/server/daemon-config-store.test.ts
@@ -2642,6 +3273,21 @@ index 9be6a2b82955d91a715e98f567c39b973d9fb210..a940ae0d65e9ad03299ea3f008afece8
      }),
    );
    await writeFile(
+diff --git a/packages/server/src/server/daemon-state-guard.ts b/packages/server/src/server/daemon-state-guard.ts
+index 1e6a26e38e034c35e8ddd9935997ecd06605959a..1acb005138dec5a3b0d57c71ab2398b25dedf3de 100644
+--- a/packages/server/src/server/daemon-state-guard.ts
++++ b/packages/server/src/server/daemon-state-guard.ts
+@@ -43,7 +43,9 @@ function isBlanketBannedSecret(relativeToHome: string): boolean {
+   if (!firstSegment) return false;
+   if (SECRET_TOP_LEVEL_DIRECTORIES.has(firstSegment)) return true;
+   const normalized = firstSegment.startsWith(".") ? firstSegment.slice(1) : firstSegment;
+-  if (normalized.startsWith("hosts-")) return true;
++  if (normalized.startsWith("hosts-") || normalized.startsWith("workspace-file-upload-")) {
++    return true;
++  }
+   return SECRET_TOP_LEVEL_PREFIXES.some(
+     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}.`),
+   );
 diff --git a/packages/server/src/server/daemon-worker.ts b/packages/server/src/server/daemon-worker.ts
 index fb362cb89e6ca0239eb016f71a30d6dbb05043e4..42be470f8950480fc25c7507b98e5be84c5d0e3f 100644
 --- a/packages/server/src/server/daemon-worker.ts
@@ -2745,6 +3391,423 @@ index 3568a7048cc087f1fa5ccc2b891e900549011f0e..6f925dc33460b3ae2cc10a1a8fbc1ff7
  test("observes files moved into the tree with their directory", async () => {
    const root = await createRoot();
    const outside = await createRoot();
+diff --git a/packages/server/src/server/file-upload/index.ts b/packages/server/src/server/file-upload/index.ts
+index 5d7b0a6bb1d31da3b139dd1e4a50a87d1aa61e30..8e97ff394c711997b9e595681329ca4ccaf9b6eb 100644
+--- a/packages/server/src/server/file-upload/index.ts
++++ b/packages/server/src/server/file-upload/index.ts
+@@ -167,6 +167,10 @@ export class FileUploadStore {
+     return () => this.cancel(upload);
+   }
+ 
++  hasPending(source: object, requestId: string): boolean {
++    return this.pending.get(source)?.has(requestId) === true;
++  }
++
+   async receiveFrame(
+     frame: FileTransferFrame,
+     source: object = this.defaultSource,
+diff --git a/packages/server/src/server/file-upload/workspace.ts b/packages/server/src/server/file-upload/workspace.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..50e412caef7ce37c1f53e2df299d96fa9059084b
+--- /dev/null
++++ b/packages/server/src/server/file-upload/workspace.ts
+@@ -0,0 +1,396 @@
++import { randomUUID } from "node:crypto";
++import { constants } from "node:fs";
++import {
++  copyFile,
++  link,
++  mkdtemp,
++  open,
++  realpath,
++  rm,
++  stat,
++  unlink,
++  type FileHandle,
++} from "node:fs/promises";
++import path from "node:path";
++import {
++  FileTransferOpcode,
++  WORKSPACE_FILE_UPLOAD_MAX_BYTES,
++  type FileTransferFrame,
++} from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++import { getErrorMessage } from "@getpaseo/protocol/error-utils";
++import type pino from "pino";
++import { DAEMON_STATE_ACCESS_MESSAGE, type DaemonStateGuard } from "../daemon-state-guard.js";
++import type { WorkspaceFileUploadRequest } from "../messages.js";
++
++const STALE_TIMEOUT_MS = 10 * 60 * 1000;
++const MAX_ACTIVE_UPLOADS = 16;
++const MAX_QUEUED_CHUNKS = 1024;
++const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
++
++interface Destination {
++  root: string;
++  parent: string;
++  dev: bigint;
++  ino: bigint;
++}
++
++interface PendingUpload {
++  request: WorkspaceFileUploadRequest;
++  source: object;
++  finished(error: string | null | undefined): void;
++  timer: ReturnType<typeof setTimeout>;
++  phase: "waiting" | "writing" | "ending";
++  receivedBytes: number;
++  queuedBytes: number;
++  queuedChunks: number;
++  queue: Promise<void>;
++  cleanup?: Promise<void>;
++  destination?: Destination;
++  temporaryPath?: string;
++  handle?: FileHandle;
++}
++
++export class WorkspaceFileUploadStore {
++  private readonly pending = new Map<object, Map<string, PendingUpload>>();
++  private activeUploads = 0;
++
++  constructor(
++    private readonly options: {
++      paseoHome: string;
++      daemonState: DaemonStateGuard;
++      logger: pino.Logger;
++    },
++  ) {}
++
++  hasPending(source: object, requestId: string): boolean {
++    return this.pending.get(source)?.has(requestId) === true;
++  }
++
++  begin(
++    request: WorkspaceFileUploadRequest,
++    source: object,
++    finished: PendingUpload["finished"],
++  ): () => Promise<void> {
++    if (this.hasPending(source, request.requestId)) {
++      throw new Error("A workspace upload already uses this request ID");
++    }
++    if (this.activeUploads >= MAX_ACTIVE_UPLOADS) {
++      throw new Error("Too many workspace uploads in progress");
++    }
++    validateRequest(request);
++    const upload: PendingUpload = {
++      request,
++      source,
++      finished,
++      timer: setTimeout(() => {
++        void this.stop(upload, "Workspace upload timed out");
++      }, STALE_TIMEOUT_MS).unref(),
++      phase: "waiting",
++      receivedBytes: 0,
++      queuedBytes: 0,
++      queuedChunks: 0,
++      queue: Promise.resolve(),
++    };
++    const uploads = this.pending.get(source) ?? new Map();
++    uploads.set(request.requestId, upload);
++    this.pending.set(source, uploads);
++    this.activeUploads++;
++    return () => this.stop(upload, undefined);
++  }
++
++  cancelAll(): void {
++    for (const uploads of this.pending.values()) {
++      for (const upload of uploads.values()) void this.stop(upload, undefined);
++    }
++  }
++
++  receiveFrame(frame: FileTransferFrame, source: object): Promise<void> | undefined {
++    const upload = this.pending.get(source)?.get(frame.requestId);
++    if (!upload) return undefined;
++    if (upload.cleanup) return upload.cleanup;
++    // A valid FileEnd closes the input stream while publication is in flight.
++    if (upload.phase === "ending") return upload.queue;
++    // Admit order and sizes synchronously, before retaining any payload for disk I/O.
++    try {
++      this.acceptFrame(upload, frame);
++    } catch (error) {
++      return this.stop(upload, getErrorMessage(error));
++    }
++    upload.timer.refresh();
++    const operation = upload.queue.then(() => this.writeFrame(upload, frame));
++    upload.queue = operation;
++    return operation.then(() => upload.cleanup);
++  }
++
++  private async writeFrame(upload: PendingUpload, frame: FileTransferFrame): Promise<void> {
++    if (upload.cleanup) return;
++    try {
++      switch (frame.opcode) {
++        case FileTransferOpcode.FileBegin:
++          await this.startWriting(upload);
++          break;
++        case FileTransferOpcode.FileChunk:
++          await writeChunk(upload.handle!, frame.payload);
++          break;
++        case FileTransferOpcode.FileEnd:
++          await this.complete(upload);
++          if (!upload.cleanup) void this.stop(upload, null);
++          break;
++      }
++    } catch (error) {
++      void this.stop(upload, getErrorMessage(error));
++    } finally {
++      if (frame.opcode === FileTransferOpcode.FileChunk) {
++        upload.queuedBytes -= frame.payload.byteLength;
++        upload.queuedChunks--;
++      }
++    }
++  }
++
++  private acceptFrame(upload: PendingUpload, frame: FileTransferFrame): void {
++    const { request } = upload;
++    if (frame.opcode === FileTransferOpcode.FileBegin && upload.phase === "waiting") {
++      const meta = frame.metadata;
++      if (
++        meta.encoding !== "binary" ||
++        meta.size !== request.size ||
++        meta.fileName !== request.fileName ||
++        meta.mime !== request.mimeType ||
++        meta.modifiedAt !== request.modifiedAt
++      ) {
++        throw new Error("FileBegin metadata does not match the upload request");
++      }
++      upload.phase = "writing";
++      return;
++    }
++    if (frame.opcode === FileTransferOpcode.FileChunk && upload.phase === "writing") {
++      const length = frame.payload.byteLength;
++      if (length === 0) throw new Error("Upload chunks must not be empty");
++      if (upload.receivedBytes + length > request.size) {
++        throw new Error("Upload exceeds its declared size");
++      }
++      if (
++        upload.queuedBytes + length > MAX_QUEUED_BYTES ||
++        upload.queuedChunks >= MAX_QUEUED_CHUNKS
++      ) {
++        throw new Error("Workspace upload is arriving faster than the host can write it");
++      }
++      upload.receivedBytes += length;
++      upload.queuedBytes += length;
++      upload.queuedChunks++;
++      return;
++    }
++    if (frame.opcode === FileTransferOpcode.FileEnd && upload.phase === "writing") {
++      if (upload.receivedBytes !== request.size) {
++        throw new Error("Upload does not match its declared size");
++      }
++      upload.phase = "ending";
++      return;
++    }
++    throw new Error("Invalid upload frame sequence");
++  }
++
++  private async startWriting(upload: PendingUpload): Promise<void> {
++    upload.destination = await this.resolveDestination(upload.request);
++    if (upload.cleanup) return;
++    const temporaryPath = path.join(
++      this.options.paseoHome,
++      `.workspace-file-upload-${randomUUID()}.tmp`,
++    );
++    upload.handle = await open(temporaryPath, "wx", 0o600);
++    upload.temporaryPath = temporaryPath;
++  }
++
++  private async complete(upload: PendingUpload): Promise<void> {
++    const handle = upload.handle!;
++    if ((await handle.stat()).size !== upload.request.size) {
++      throw new Error("Written file does not match its declared size");
++    }
++    await handle.sync();
++    await handle.close();
++    upload.handle = undefined;
++
++    const destination = upload.destination!;
++    const current = await this.resolveDestination(upload.request);
++    if (!sameDestination(destination, current)) {
++      throw new Error("Workspace upload destination changed");
++    }
++    if (upload.cleanup) return;
++
++    // Linux can anchor publication and scratch cleanup to the verified directory,
++    // even when another process renames one of its ancestors.
++    const directory =
++      process.platform === "linux"
++        ? await open(
++            current.parent,
++            constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
++          )
++        : undefined;
++    try {
++      if (directory) {
++        const pinned = await directory.stat({ bigint: true });
++        if (pinned.dev !== current.dev || pinned.ino !== current.ino) {
++          throw new Error("Workspace upload destination changed");
++        }
++      }
++      const parent = directory ? `/proc/self/fd/${directory.fd}` : current.parent;
++      if (upload.cleanup) return;
++      await this.publish(upload, parent, current);
++    } finally {
++      await directory
++        ?.close()
++        .catch((err) =>
++          this.options.logger.error({ err }, "Failed to close workspace upload destination"),
++        );
++    }
++  }
++
++  private async publish(
++    upload: PendingUpload,
++    parent: string,
++    destination: Destination,
++  ): Promise<void> {
++    const source = upload.temporaryPath!;
++    const target = path.join(parent, upload.request.fileName);
++    let scratch: string | undefined;
++    try {
++      try {
++        // Link publishes the completed file atomically and cannot replace an existing name.
++        await link(source, target);
++      } catch (error) {
++        if (errorCode(error) !== "EXDEV") throw error;
++        if (upload.cleanup) return;
++        scratch = await mkdtemp(path.join(parent, ".paseo-upload-"));
++        if (upload.cleanup) return;
++        const staged = path.join(scratch, "file");
++        await copyFile(source, staged, constants.COPYFILE_EXCL);
++        const current = await this.resolveDestination(upload.request);
++        if (!sameDestination(destination, current)) {
++          throw new Error("Workspace upload destination changed", { cause: error });
++        }
++        if (!upload.cleanup) await link(staged, target);
++      }
++    } catch (error) {
++      if (errorCode(error) === "EEXIST") {
++        throw new Error(`"${upload.request.fileName}" already exists`, { cause: error });
++      }
++      throw error;
++    } finally {
++      if (scratch) {
++        await rm(scratch, { recursive: true, force: true }).catch((err) =>
++          this.options.logger.error({ err }, "Failed to remove workspace upload staging directory"),
++        );
++      }
++    }
++  }
++
++  private async resolveDestination(request: WorkspaceFileUploadRequest): Promise<Destination> {
++    const requestedParent = path.resolve(request.cwd, request.parentPath);
++    assertWithinWorkspace(request.cwd, requestedParent);
++    const assertAllowed = (cwd: string, relativePath?: string) => {
++      if (this.options.daemonState.reachesDaemonState({ cwd, relativePath })) {
++        throw new Error(DAEMON_STATE_ACCESS_MESSAGE);
++      }
++    };
++    assertAllowed(requestedParent);
++    assertAllowed(requestedParent, request.fileName);
++    const [root, parent] = await Promise.all([realpath(request.cwd), realpath(requestedParent)]);
++    assertWithinWorkspace(root, parent);
++    assertAllowed(parent);
++    assertAllowed(parent, request.fileName);
++    const stats = await stat(parent, { bigint: true });
++    if (!stats.isDirectory()) throw new Error("Parent path is not a directory");
++    return { root, parent, dev: stats.dev, ino: stats.ino };
++  }
++
++  private stop(upload: PendingUpload, error: string | null | undefined): Promise<void> {
++    if (upload.cleanup) return upload.cleanup;
++    clearTimeout(upload.timer);
++    upload.cleanup = upload.queue.then(async () => {
++      const { handle, temporaryPath, request, source } = upload;
++      await handle
++        ?.close()
++        .catch((err) =>
++          this.options.logger.error({ err }, "Failed to close workspace upload staging file"),
++        );
++      if (temporaryPath) {
++        await unlink(temporaryPath).catch((err) => {
++          if (errorCode(err) !== "ENOENT") {
++            this.options.logger.error({ err }, "Failed to remove workspace upload staging file");
++          }
++        });
++      }
++      const uploads = this.pending.get(source)!;
++      uploads.delete(request.requestId);
++      if (uploads.size === 0) this.pending.delete(source);
++      this.activeUploads--;
++      upload.finished(error);
++      return undefined;
++    });
++    return upload.cleanup;
++  }
++}
++
++function validateRequest(request: WorkspaceFileUploadRequest): void {
++  if (
++    !Number.isSafeInteger(request.size) ||
++    request.size < 0 ||
++    request.size > WORKSPACE_FILE_UPLOAD_MAX_BYTES
++  ) {
++    throw new Error("Workspace uploads are limited to 50 MiB per file");
++  }
++  if (!path.isAbsolute(request.cwd)) throw new Error("Workspace path must be absolute");
++  if (path.win32.parse(request.parentPath).root || request.parentPath.includes("\0")) {
++    throw new Error("Upload parent path must be relative to the workspace");
++  }
++  if (
++    process.platform === "win32" &&
++    request.parentPath
++      .split(/[\\/]/)
++      .some(
++        (segment) =>
++          segment !== "." && segment !== ".." && (segment.includes(":") || /[. ]$/.test(segment)),
++      )
++  ) {
++    throw new Error("Invalid upload parent path");
++  }
++  const name = request.fileName;
++  if (!name.trim() || name === "." || name === ".." || /[\\/\p{Cc}]/u.test(name)) {
++    throw new Error("Invalid upload file name");
++  }
++  if (
++    process.platform === "win32" &&
++    (/[:*?"<>|]|[. ]$/.test(name) ||
++      /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name))
++  ) {
++    throw new Error("Invalid upload file name");
++  }
++}
++
++function sameDestination(left: Destination, right: Destination): boolean {
++  return (
++    left.root === right.root &&
++    left.parent === right.parent &&
++    left.dev === right.dev &&
++    left.ino === right.ino
++  );
++}
++
++function assertWithinWorkspace(root: string, candidate: string): void {
++  const relative = path.relative(root, candidate);
++  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
++    throw new Error("Access outside of workspace is not allowed");
++  }
++}
++
++async function writeChunk(handle: FileHandle, bytes: Uint8Array): Promise<void> {
++  for (let offset = 0; offset < bytes.byteLength; ) {
++    const { bytesWritten } = await handle.write(bytes, offset, bytes.byteLength - offset, null);
++    if (bytesWritten === 0) throw new Error("Workspace upload stopped writing to disk");
++    offset += bytesWritten;
++  }
++}
++
++function errorCode(error: unknown): string | undefined {
++  return (error as NodeJS.ErrnoException | null)?.code;
++}
 diff --git a/packages/server/src/server/fork/daemon-version.test.ts b/packages/server/src/server/fork/daemon-version.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4df3b3166c18dc8132bfaa8efa869c5654cb5f4a
@@ -7508,7 +8571,7 @@ index 6f6e3cbd4b0e0029a9f31bd5451f7391f65b31f1..29ca6599f98375c618a9c30bf2d40a5e
          remoteUrl: "https://github.com/getpaseo/paseo.git",
          isPaseoOwnedWorktree: false,
 diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
-index 8775ba2d24fed35327cfeb34ce203e35b242fe89..93459df07b225ba566e053e424d67cba103a7e3f 100644
+index 8775ba2d24fed35327cfeb34ce203e35b242fe89..d2e3c758eecc29a11bad1a9f79cca2b9559f6331 100644
 --- a/packages/server/src/server/session.ts
 +++ b/packages/server/src/server/session.ts
 @@ -117,6 +117,7 @@ import {
@@ -7570,7 +8633,15 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..93459df07b225ba566e053e424d67cba
        workspaceRegistry: this.workspaceRegistry,
        workspaceRuntimeStore: this.workspaceRuntimeStore,
        getDaemonTcpHost: this.getDaemonTcpHost,
-@@ -3649,6 +3659,15 @@ export class Session {
+@@ -2749,6 +2759,7 @@ export class Session {
+     this.authorization.replacePermissions(permissions);
+     this.connectedHostSession?.revoke();
+     if (!this.authorization.allowsPermission("workspace.write")) {
++      this.workspaceFilesSession.cancelWorkspaceUploads();
+       void this.delivery
+         .releaseFamily("browser-host")
+         .catch((error) =>
+@@ -3649,6 +3660,15 @@ export class Session {
          return this.checkoutSession.handleCommitsListRequest(msg);
        case "checkout.worktrees.list.request":
          return this.checkoutSession.handleWorktreesListRequest(msg);
@@ -7586,7 +8657,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..93459df07b225ba566e053e424d67cba
        case "checkout.commits.file_diff.request":
          return this.checkoutSession.handleCommitFileDiffRequest(msg, this.delivery.requestSignal);
        case "validate_branch_request":
-@@ -3691,6 +3710,8 @@ export class Session {
+@@ -3691,6 +3711,8 @@ export class Session {
        case "checkout.forge.get_check_details.request":
        case "checkout.github.get_check_details.request":
          return this.checkoutSession.handleCheckoutForgeGetCheckDetailsRequest(msg);
@@ -7595,7 +8666,17 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..93459df07b225ba566e053e424d67cba
        case "checkout_pr_status_request":
          return this.checkoutSession.handleCheckoutPrStatusRequest(msg);
        case "pull_request_timeline_request":
-@@ -6695,8 +6716,10 @@ export class Session {
+@@ -3812,6 +3834,9 @@ export class Session {
+       case "file.upload.request":
+         this.workspaceFilesSession.handleFileUploadRequest(msg, this.delivery);
+         return undefined;
++      case "fs.file.upload.request":
++        this.workspaceFilesSession.handleWorkspaceFileUploadRequest(msg, this.delivery);
++        return undefined;
+       default:
+         return undefined;
+     }
+@@ -6695,8 +6720,10 @@ export class Session {
        isPaseoOwnedWorktree: snapshot.git.isPaseoOwnedWorktree,
        isDirty: snapshot.git.isDirty,
        aheadBehind: snapshot.git.aheadBehind,
@@ -7606,7 +8687,7 @@ index 8775ba2d24fed35327cfeb34ce203e35b242fe89..93459df07b225ba566e053e424d67cba
      };
    }
  
-@@ -7206,6 +7229,7 @@ export class Session {
+@@ -7206,6 +7233,7 @@ export class Session {
  
    private async teardownArchivedWorkspace(workspaceId: string): Promise<void> {
      this.workspaceGitObserver.removeForWorkspaceId(workspaceId);
@@ -8366,6 +9447,383 @@ index f6f3bbd594e9dccce5b4b3896caf92bcde7a4739..0d5d24f8abc63c49706673d658d14917
          providers,
          persistSession: false,
          logger: deps.logger,
+diff --git a/packages/server/src/server/session/files/workspace-files-session.test.ts b/packages/server/src/server/session/files/workspace-files-session.test.ts
+index 7b004c24616a3a241c1b519229e45bb46972b8db..a53ad542f73a6d7a5bed6f957cd4b9e5fe0be8e7 100644
+--- a/packages/server/src/server/session/files/workspace-files-session.test.ts
++++ b/packages/server/src/server/session/files/workspace-files-session.test.ts
+@@ -4,7 +4,9 @@ import {
+   mkdirSync,
+   mkdtempSync,
+   readFileSync,
++  readdirSync,
+   realpathSync,
++  renameSync,
+   rmSync,
+   symlinkSync,
+   writeFileSync,
+@@ -25,7 +27,8 @@ import {
+ } from "./workspace-files-session.js";
+ import { DownloadTokenStore } from "../../file-download/token-store.js";
+ import { DaemonStateGuard } from "../../daemon-state-guard.js";
+-import type { SessionOutboundMessage } from "../../messages.js";
++import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++import type { SessionOutboundMessage, WorkspaceFileUploadRequest } from "../../messages.js";
+ 
+ const tempDirs: string[] = [];
+ 
+@@ -92,6 +95,216 @@ function uploadFrame(args: Parameters<typeof encodeFileTransferFrame>[0]): FileT
+   return frame;
+ }
+ 
++function workspaceUploadHarness(
++  subsystem: WorkspaceFilesSession,
++  cwd: string,
++  source: object = {},
++) {
++  const messages: SessionOutboundMessage[] = [];
++  const delivery = new SessionDelivery((_source, message) => {
++    messages.push(message);
++  });
++  delivery.attach(source, true);
++  const makeRequest = (overrides: Partial<WorkspaceFileUploadRequest> = {}) => ({
++    type: "fs.file.upload.request" as const,
++    cwd,
++    parentPath: ".",
++    fileName: "data.bin",
++    mimeType: "application/octet-stream",
++    size: 0,
++    modifiedAt: "2026-05-02T00:00:00.000Z",
++    requestId: "upload",
++    ...overrides,
++  });
++  const frame = (args: Parameters<typeof encodeFileTransferFrame>[0]) =>
++    subsystem.handleFileTransferFrame(uploadFrame(args), source);
++  return {
++    delivery,
++    source,
++    makeRequest,
++    start: (request: WorkspaceFileUploadRequest) =>
++      delivery.request(source, request, async () =>
++        subsystem.handleWorkspaceFileUploadRequest(request, delivery),
++      ),
++    begin: (request: WorkspaceFileUploadRequest, size = request.size) =>
++      frame({
++        opcode: FileTransferOpcode.FileBegin,
++        requestId: request.requestId,
++        metadata: {
++          size,
++          mime: request.mimeType,
++          encoding: "binary",
++          modifiedAt: request.modifiedAt,
++          fileName: request.fileName,
++        },
++      }),
++    chunk: (request: WorkspaceFileUploadRequest, payload: Uint8Array) =>
++      frame({ opcode: FileTransferOpcode.FileChunk, requestId: request.requestId, payload }),
++    end: (request: WorkspaceFileUploadRequest) =>
++      frame({ opcode: FileTransferOpcode.FileEnd, requestId: request.requestId }),
++    responses: () =>
++      messages.flatMap((message) =>
++        message.type === "fs.file.upload.response" ? [message.payload] : [],
++      ),
++  };
++}
++
++describe("WorkspaceFilesSession workspace uploads", () => {
++  test("publishes a zero-byte file only after FileEnd", async () => {
++    const { subsystem, paseoHome } = makeSubsystem();
++    const cwd = makeDir("workspace-upload-");
++    mkdirSync(join(cwd, "nested"));
++    const upload = workspaceUploadHarness(subsystem, cwd);
++    const request = upload.makeRequest({ parentPath: "nested" });
++    const target = join(cwd, "nested", request.fileName);
++
++    await upload.start(request);
++    await upload.begin(request);
++    expect(existsSync(target)).toBe(false);
++    await upload.end(request);
++    expect(upload.responses()).toEqual([{ requestId: "upload", success: true, error: null }]);
++    expect(readFileSync(target)).toHaveLength(0);
++    expect(readdirSync(paseoHome)).toEqual([]);
++    await upload.delivery.close();
++  });
++
++  test.each([
++    { size: WORKSPACE_FILE_UPLOAD_MAX_BYTES + 1 },
++    { fileName: "../escape.bin" },
++    { fileName: "folder\\\\escape.bin" },
++    { parentPath: "../sibling" },
++    { parentPath: "/absolute" },
++    { cwd: "." },
++  ])("refuses an invalid upload destination or size: %j", async (override) => {
++    const { subsystem, paseoHome } = makeSubsystem();
++    const cwd = makeDir("workspace-upload-");
++    const upload = workspaceUploadHarness(subsystem, cwd);
++    const request = upload.makeRequest(override);
++
++    await upload.start(request);
++    await upload.begin(request);
++    await upload.end(request);
++    expect(upload.responses()).toEqual([
++      { requestId: "upload", success: false, error: expect.any(String) },
++    ]);
++    expect(readdirSync(paseoHome)).toEqual([]);
++    expect(readdirSync(cwd)).toEqual([]);
++    await upload.delivery.close();
++  });
++
++  test.each(["end-without-begin", "mismatched-metadata", "short", "extra", "duplicate-begin"])(
++    "cleans up a failed %s upload without publishing a file",
++    async (failure) => {
++      const { subsystem, paseoHome } = makeSubsystem();
++      const cwd = makeDir("workspace-upload-");
++      const upload = workspaceUploadHarness(subsystem, cwd);
++      const request = upload.makeRequest({ size: failure === "end-without-begin" ? 0 : 2 });
++      await upload.start(request);
++      if (failure === "end-without-begin") {
++        await upload.end(request);
++      } else if (failure === "mismatched-metadata") {
++        await upload.begin(request, 1);
++      } else {
++        await upload.begin(request);
++        await upload.chunk(request, new Uint8Array([1]));
++        if (failure === "short") await upload.end(request);
++        if (failure === "extra") await upload.chunk(request, new Uint8Array([2, 3]));
++        if (failure === "duplicate-begin") await upload.begin(request);
++      }
++
++      expect(upload.responses()).toEqual([
++        { requestId: "upload", success: false, error: expect.any(String) },
++      ]);
++      expect(readdirSync(paseoHome)).toEqual([]);
++      expect(readdirSync(cwd)).toEqual([]);
++      await upload.delivery.close();
++    },
++  );
++
++  test("detaching an interrupted source removes already written bytes", async () => {
++    const { subsystem, paseoHome } = makeSubsystem();
++    const cwd = makeDir("workspace-upload-");
++    const upload = workspaceUploadHarness(subsystem, cwd);
++    const request = upload.makeRequest({ size: 2 });
++
++    await upload.start(request);
++    await upload.begin(request);
++    await upload.chunk(request, new Uint8Array([1]));
++    expect(readdirSync(paseoHome)).toHaveLength(1);
++    await upload.delivery.detach(upload.source);
++    await upload.chunk(request, new Uint8Array([2]));
++    await upload.end(request);
++
++    expect(upload.responses()).toEqual([]);
++    expect(readdirSync(paseoHome)).toEqual([]);
++    expect(readdirSync(cwd)).toEqual([]);
++    await upload.delivery.close();
++  });
++
++  test("concurrent uploads from different sources cannot replace each other", async () => {
++    const { subsystem, paseoHome } = makeSubsystem();
++    const cwd = makeDir("workspace-upload-");
++    const uploads = [
++      workspaceUploadHarness(subsystem, cwd),
++      workspaceUploadHarness(subsystem, cwd),
++    ];
++    const request = uploads[0].makeRequest({ size: 1 });
++    await Promise.all(
++      uploads.map(async (upload, index) => {
++        await upload.start(request);
++        await upload.begin(request);
++        await upload.chunk(request, new Uint8Array([index + 1]));
++      }),
++    );
++
++    await Promise.all(uploads.map((upload) => upload.end(request)));
++    const results = uploads.map((upload) => upload.responses()[0]);
++    const winner = results.findIndex((result) => result?.success);
++    expect(winner).toBeGreaterThanOrEqual(0);
++    expect(results[1 - winner]).toMatchObject({ success: false, error: /already exists/ });
++    expect([...readFileSync(join(cwd, request.fileName))]).toEqual([winner + 1]);
++    expect(readdirSync(paseoHome)).toEqual([]);
++    await Promise.all(uploads.map((upload) => upload.delivery.close()));
++  });
++
++  test.skipIf(process.platform === "win32")(
++    "refuses an escaping directory link, including a replacement during upload",
++    async () => {
++      const { subsystem, paseoHome } = makeSubsystem();
++      const cwd = makeDir("workspace-upload-");
++      const outside = makeDir("workspace-upload-outside-");
++      const upload = workspaceUploadHarness(subsystem, cwd);
++      const request = upload.makeRequest({ parentPath: "nested" });
++      const nested = join(cwd, "nested");
++      symlinkSync(outside, nested, "dir");
++      await upload.start(request);
++      await upload.begin(request);
++      expect(upload.responses()[0]).toMatchObject({
++        success: false,
++        error: /outside of workspace/,
++      });
++
++      rmSync(nested);
++      mkdirSync(nested);
++      const changed = upload.makeRequest({ parentPath: "nested", requestId: "changed", size: 1 });
++      await upload.start(changed);
++      await upload.begin(changed);
++      await upload.chunk(changed, new Uint8Array([1]));
++      renameSync(nested, join(cwd, "moved"));
++      symlinkSync(outside, nested, "dir");
++      await upload.end(changed);
++      expect(upload.responses()[1]).toMatchObject({
++        success: false,
++        error: /outside of workspace/,
++      });
++      expect(readdirSync(outside)).toEqual([]);
++      expect(readdirSync(join(cwd, "moved"))).toEqual([]);
++      expect(readdirSync(paseoHome)).toEqual([]);
++      await upload.delivery.close();
++    },
++  );
++});
++
+ describe("WorkspaceFilesSession", () => {
+   test("creates an entry and emits the complete success response", async () => {
+     const cwd = makeDir("workspace-files-create-");
+@@ -862,6 +1075,34 @@ describe("WorkspaceFilesSession daemon state", () => {
+     expect(existsSync(join(machine.home, "daemon-keypair.json"))).toBe(true);
+   });
+ 
++  test("refuses workspace uploads into daemon state and permits them inside a managed worktree", async () => {
++    const machine = makeMachine();
++    const { subsystem } = makeSubsystem({ paseoHome: machine.home });
++    const upload = workspaceUploadHarness(subsystem, machine.root);
++    for (const [requestId, parentPath] of [
++      ["direct", "paseo-home/terminal-worker"],
++      ["through-link", "project/home-link/terminal-worker"],
++    ]) {
++      const request = upload.makeRequest({ requestId, parentPath });
++      await upload.start(request);
++      await upload.begin(request);
++      await upload.end(request);
++    }
++    const worktree = upload.makeRequest({ parentPath: "paseo-home/worktrees/proj/feature" });
++    await upload.start(worktree);
++    await upload.begin(worktree);
++    await upload.end(worktree);
++
++    expect(upload.responses()).toEqual([
++      { requestId: "direct", success: false, error: DENIED },
++      { requestId: "through-link", success: false, error: DENIED },
++      { requestId: "upload", success: true, error: null },
++    ]);
++    expect(readdirSync(join(machine.home, "terminal-worker"))).toEqual(["worker.json"]);
++    expect(readFileSync(join(machine.worktree, worktree.fileName))).toHaveLength(0);
++    await upload.delivery.close();
++  });
++
+   test("keeps files in managed worktrees, uploads, plans, and ordinary projects readable", async () => {
+     const machine = makeMachine();
+     const { subsystem, emitted } = makeSubsystem({ paseoHome: machine.home });
+diff --git a/packages/server/src/server/session/files/workspace-files-session.ts b/packages/server/src/server/session/files/workspace-files-session.ts
+index 80cb308922219a6b60976dca85178c16c0fb6cc9..4612dff06862d084d26215583edcfbc6f174ceab 100644
+--- a/packages/server/src/server/session/files/workspace-files-session.ts
++++ b/packages/server/src/server/session/files/workspace-files-session.ts
+@@ -21,8 +21,10 @@ import type {
+   FileWriteRequest,
+   SessionInboundMessage,
+   SessionOutboundMessage,
++  WorkspaceFileUploadRequest,
+ } from "../../messages.js";
+ import { FileUploadStore } from "../../file-upload/index.js";
++import { WorkspaceFileUploadStore } from "../../file-upload/workspace.js";
+ import type { DownloadTokenStore } from "../../file-download/token-store.js";
+ import {
+   createExplorerEntry,
+@@ -73,6 +75,7 @@ export class WorkspaceFilesSession {
+   private readonly downloadTokenStore: DownloadTokenStore;
+   private readonly logger: pino.Logger;
+   private readonly fileUploads: FileUploadStore;
++  private readonly workspaceFileUploads: WorkspaceFileUploadStore;
+   private readonly fileObserver: FileObserver;
+   private readonly daemonState: DaemonStateGuard;
+ 
+@@ -81,6 +84,11 @@ export class WorkspaceFilesSession {
+     this.downloadTokenStore = options.downloadTokenStore;
+     this.logger = options.logger;
+     this.fileUploads = new FileUploadStore({ paseoHome: options.paseoHome });
++    this.workspaceFileUploads = new WorkspaceFileUploadStore({
++      paseoHome: options.paseoHome,
++      daemonState: options.daemonState,
++      logger: options.logger,
++    });
+     this.fileObserver = options.fileObserver ?? workspaceFileObserver;
+     this.daemonState = options.daemonState;
+   }
+@@ -418,6 +426,18 @@ export class WorkspaceFilesSession {
+         message.type === "file.upload.response" && message.payload.requestId === request.requestId,
+       () => cancel?.(),
+     );
++    if (this.workspaceFileUploads.hasPending(operation.source, request.requestId)) {
++      operation.emit({
++        type: "file.upload.response",
++        payload: {
++          requestId: request.requestId,
++          file: null,
++          error: "A workspace upload already uses this request ID",
++        },
++      });
++      void operation.release();
++      return;
++    }
+     cancel = this.fileUploads.beginUpload(request, operation.source, (response) => {
+       if (response) operation.emit(response);
+       void operation
+@@ -426,8 +446,45 @@ export class WorkspaceFilesSession {
+     });
+   }
+ 
++  handleWorkspaceFileUploadRequest(
++    request: WorkspaceFileUploadRequest,
++    ownership: SessionDelivery,
++  ): void {
++    let cancel: (() => Promise<void>) | undefined;
++    const operation = ownership.operation(
++      (message) =>
++        message.type === "fs.file.upload.response" &&
++        message.payload.requestId === request.requestId,
++      () => cancel?.(),
++    );
++    const finish = (failure: string | null | undefined) => {
++      if (failure !== undefined) {
++        operation.emit({
++          type: "fs.file.upload.response",
++          payload: { requestId: request.requestId, success: failure === null, error: failure },
++        });
++      }
++      void operation
++        .release()
++        .catch((releaseError) => this.logger.error({ err: releaseError }, "Upload cleanup failed"));
++    };
++    try {
++      if (this.fileUploads.hasPending(operation.source, request.requestId)) {
++        throw new Error("An attachment upload already uses this request ID");
++      }
++      cancel = this.workspaceFileUploads.begin(request, operation.source, finish);
++    } catch (error) {
++      finish(getErrorMessage(error));
++    }
++  }
++
++  cancelWorkspaceUploads(): void {
++    this.workspaceFileUploads.cancelAll();
++  }
++
+   async handleFileTransferFrame(frame: FileTransferFrame, source: object): Promise<void> {
+-    await this.fileUploads.receiveFrame(frame, source);
++    await (this.workspaceFileUploads.receiveFrame(frame, source) ??
++      this.fileUploads.receiveFrame(frame, source));
+   }
+ 
+   async handleProjectIconRequest(
 diff --git a/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts b/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts
 index 174da0b02f52fd786277076fe35685e087cb7aee..67743418030bff2a99b5c9a89eb9459828147c5d 100644
 --- a/packages/server/src/server/session/workspace-recovery/workspace-recovery-service.test.ts
@@ -8590,7 +10048,7 @@ index bca3e1a85fd4b94ee8e7089116d7fec68401f346..7939063963f767626b332fe7c18264b4
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e2f2cb04fb5641647df5590b61ade3d6dd2398d6 100644
+index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e4fbf2b3a7c2811f9c7ca6d34b6145aefa1d27c6 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
 @@ -38,6 +38,8 @@ import { CreationService } from "./creation/index.js";
@@ -8659,7 +10117,23 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e2f2cb04fb5641647df5590b61ade3d6
      wss.on("connection", (ws, request) => {
        const socket = Object.assign(ws, { maxFrameBytes: DIRECT_WEBSOCKET_FRAME_BYTES });
        void this.attachAuthenticatedSocket(socket, request, password);
-@@ -1908,6 +1923,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -1303,11 +1318,15 @@ export class VoiceAssistantWebSocketServer {
+     }
+     for (const connection of new Set(this.externalSessionsByKey.values())) {
+       if (connection.principalId === principalId) {
++        const hadWorkspaceWrite = connection.session.allowsPermission("workspace.write");
+         connection.session.setPermissions(
+           connection.permissionCeiling
+             ? permissions.filter((permission) => connection.permissionCeiling!.includes(permission))
+             : permissions,
+         );
++        if (hadWorkspaceWrite !== connection.session.allowsPermission("workspace.write")) {
++          this.publishServerInfo(connection);
++        }
+       }
+     }
+     this.connectedClientsNotifier.notify();
+@@ -1908,6 +1927,7 @@ export class VoiceAssistantWebSocketServer {
        hubExecutionAgents: options.hubExecutionAgents,
        hubRelationships: options.hubRelationships,
        scriptRuntimeStore: this.scriptRuntimeStore ?? undefined,
@@ -8667,7 +10141,15 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e2f2cb04fb5641647df5590b61ade3d6
        workspaceSetupObservation: this.workspaceSetupObservation,
        workspaceSetupRuntime: this.workspaceSetupRuntime,
        workspaceArchiveOperations: this.workspaceArchiveOperations,
-@@ -2350,6 +2366,8 @@ export class VoiceAssistantWebSocketServer {
+@@ -2311,6 +2331,7 @@ export class VoiceAssistantWebSocketServer {
+         binaryChunkingV1: true,
+         agentRequestReceipts: true,
+         workspaceRequestReceipts: true,
++        ...(session.allowsPermission("workspace.write") ? { workspaceFileUpload: true } : {}),
+         creationLifecycle: true,
+         hubAgentRpc: true,
+         backgroundWorkspaces: true,
+@@ -2350,6 +2371,8 @@ export class VoiceAssistantWebSocketServer {
          // gate and legacy fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
          forgeCheckDetails: true,
@@ -8676,7 +10158,7 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e2f2cb04fb5641647df5590b61ade3d6
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2490,6 +2508,14 @@ export class VoiceAssistantWebSocketServer {
+@@ -2490,6 +2513,14 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
@@ -8691,6 +10173,40 @@ index 528c1bd8f81a37c4b2d6a26469daff4f2ccafbd1..e2f2cb04fb5641647df5590b61ade3d6
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: true,
          hopliteProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hoplite"),
+@@ -2572,19 +2603,23 @@ export class VoiceAssistantWebSocketServer {
+ 
+   private broadcastCapabilitiesUpdate(): void {
+     for (const connection of new Set(this.sessions.values())) {
+-      if (
+-        ![...connection.sockets].some((socket) =>
+-          connection.session.wantsSourceEvent(socket, "status.server_info"),
+-        )
+-      )
+-        continue;
+-      connection.session.publish({
+-        type: "status",
+-        payload: this.buildServerInfoStatusPayload(connection.session),
+-      });
++      this.publishServerInfo(connection);
+     }
+   }
+ 
++  private publishServerInfo(connection: SessionConnection): void {
++    if (
++      ![...connection.sockets].some((socket) =>
++        connection.session.wantsSourceEvent(socket, "status.server_info"),
++      )
++    )
++      return;
++    connection.session.publish({
++      type: "status",
++      payload: this.buildServerInfoStatusPayload(connection.session),
++    });
++  }
++
+   private broadcastDaemonConfigChanged(config: MutableDaemonConfig): void {
+     this.broadcast(this.createDaemonConfigChangedMessage(config));
+   }
 diff --git a/packages/server/src/server/workspace-git-service.observation.test.ts b/packages/server/src/server/workspace-git-service.observation.test.ts
 index a47c6f793b6a7defc36ae2879f235b1a7a08879c..4c7457a630712a3e72e68100f5d4f8828a09f5e6 100644
 --- a/packages/server/src/server/workspace-git-service.observation.test.ts

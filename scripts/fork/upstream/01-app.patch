@@ -387,6 +387,39 @@ index f1866934b8bd6c245a28a44bb27d99cfc3fcaf11..da1fd6ef2548e7a410f69a9226e2bb9e
        await expect(menu.getByRole("menuitem", { name: /^Terminal/ })).toBeVisible();
        const entries = await menu.getByRole("menuitem").allTextContents();
        expect(entries.findIndex((entry) => entry.startsWith("Terminal"))).toBeLessThan(
+diff --git a/packages/app/e2e/browser/file-explorer-context-actions.spec.ts b/packages/app/e2e/browser/file-explorer-context-actions.spec.ts
+index 5c79fcf7ad2aff757e49f727c320f277478467cb..f7fc24935a4bde2d0c844345b86b00d59a9af802 100644
+--- a/packages/app/e2e/browser/file-explorer-context-actions.spec.ts
++++ b/packages/app/e2e/browser/file-explorer-context-actions.spec.ts
+@@ -128,6 +128,9 @@ test("creates, renames, copies, and deletes entries through the file explorer",
+   const entry = (name: string) => tree.getByText(name, { exact: true }).first();
+   const nameInput = page.getByTestId("file-explorer-name-input");
+ 
++  await expect(tree).toBeVisible();
++  // The browser does not get upload controls even on a host that supports workspace uploads.
++  await expect(page.getByTestId("files-upload")).toHaveCount(0);
+   await page.getByTestId("files-new-folder").click();
+   await expect(nameInput).toBeVisible();
+   const draftRow = nameInput.locator("xpath=..");
+@@ -155,13 +158,17 @@ test("creates, renames, copies, and deletes entries through the file explorer",
+     position: { x: emptyAreaBounds!.width / 2, y: emptyAreaBounds!.height - 24 },
+   });
+   await expect(page.getByTestId("files-empty-area-new-file")).toBeVisible();
++  await expect(page.getByTestId("files-empty-area-upload-files")).toHaveCount(0);
+   await page.getByTestId("files-empty-area-new-folder").click();
+   await nameInput.fill("folder");
+   await nameInput.press("Enter");
+   await expect(entry("folder")).toBeVisible();
+ 
+   await entry("folder").click({ button: "right" });
+-  await page.getByText("New file", { exact: true }).click();
++  const folderMenu = page.getByTestId(/file-explorer-row-\d+-context-menu$/);
++  await expect(folderMenu).toBeVisible();
++  await expect(folderMenu.getByRole("menuitem", { name: "Upload files" })).toHaveCount(0);
++  await folderMenu.getByText("New file", { exact: true }).click();
+   await nameInput.fill("child.txt");
+   await nameInput.press("Enter");
+   await expect(entry("child.txt")).toBeVisible();
 diff --git a/packages/app/e2e/browser/file-link-context-menu.spec.ts b/packages/app/e2e/browser/file-link-context-menu.spec.ts
 index d778f5e07894aa93fda1a6df613286f447da1752..83f2a43da0dfd8c45f1b41c508546eb1989270cc 100644
 --- a/packages/app/e2e/browser/file-link-context-menu.spec.ts
@@ -1108,11 +1141,228 @@ index 933748f2645fddba743a5fd83f184e66f9c7fdea..df85f2de6e793870409acdd5a4d0106f
        focusedTabs.length,
        gitActions,
        isCompact,
+diff --git a/packages/app/src/components/file-actions-menu.tsx b/packages/app/src/components/file-actions-menu.tsx
+index 2965775579278cfed75c268e3343ebdddfe9af94..21cf647bef978fb0eaf36d9c408f2cd493c8c6f6 100644
+--- a/packages/app/src/components/file-actions-menu.tsx
++++ b/packages/app/src/components/file-actions-menu.tsx
+@@ -16,6 +16,7 @@ import {
+   Pencil,
+   Trash2,
+   Undo2,
++  Upload,
+   type LucideIcon,
+ } from "lucide-react-native";
+ import { useTranslation } from "react-i18next";
+@@ -66,6 +67,7 @@ interface FileActionsContextMenuContentProps {
+   onAddToChat?: () => void;
+   onNewFile?: () => void;
+   onNewFolder?: () => void;
++  onUploadFiles?: () => void;
+   onCollapseFolder?: () => void;
+   onRename?: () => void;
+   onDuplicate?: () => void;
+@@ -94,6 +96,7 @@ export function FileActionsContextMenuContent({
+   onAddToChat,
+   onNewFile,
+   onNewFolder,
++  onUploadFiles,
+   onCollapseFolder,
+   onRename,
+   onDuplicate,
+@@ -136,6 +139,12 @@ export function FileActionsContextMenuContent({
+             onSelect: onNewFolder,
+           }
+         : null,
++      optionalFileAction(fileKind === "directory", onUploadFiles, {
++        key: "upload-files",
++        group: "create",
++        label: t("workspace.fileActions.uploadFiles"),
++        icon: Upload,
++      }),
+       onCollapseFolder
+         ? {
+             key: "collapse-folder",
+@@ -277,6 +286,7 @@ export function FileActionsContextMenuContent({
+     onReveal,
+     onRevealInFiles,
+     onRevert,
++    onUploadFiles,
+     revealTargetName,
+     t,
+     testIDPrefix,
 diff --git a/packages/app/src/components/file-explorer-pane.tsx b/packages/app/src/components/file-explorer-pane.tsx
-index ba4ba4e978f18a5af7e67418a5119b3668a4c805..f965b4ccd81ee01788671d77858fd92a9159674a 100644
+index ba4ba4e978f18a5af7e67418a5119b3668a4c805..9f52b0a4bab3dd440553dafc27a9326051381665 100644
 --- a/packages/app/src/components/file-explorer-pane.tsx
 +++ b/packages/app/src/components/file-explorer-pane.tsx
-@@ -972,9 +972,11 @@ export function FileExplorerPane({
+@@ -1,6 +1,7 @@
+ import {
+   useCallback,
+   useEffect,
++  useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+@@ -27,7 +28,7 @@ import {
+ import { EditingTextInput as TextInput } from "@/components/ui/text-input";
+ import { StyleSheet, useUnistyles, withUnistyles } from "react-native-unistyles";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+-import { isWeb } from "@/constants/platform";
++import { getIsElectron, isWeb } from "@/constants/platform";
+ import {
+   ChevronDown,
+   Eye,
+@@ -36,6 +37,7 @@ import {
+   Folder,
+   FolderPlus,
+   RotateCw,
++  Upload,
+ } from "lucide-react-native";
+ import { MaterialFileIcon } from "@/components/material-file-icon";
+ import {
+@@ -101,6 +103,12 @@ import { useWorkspaceFields } from "@/stores/session-store-hooks";
+ import { useOpenDirectoryInEditor } from "@/workspace/open-in-editor/directory";
+ import { useWorkspaceFileActions } from "@/workspace/file-actions";
+ import { useScrollToRevealedEntry } from "@/file-explorer/use-scroll-to-revealed-entry";
++import {
++  observeWorkspaceUploadDrops,
++  type WorkspaceUploadDropHandler,
++  type WorkspaceUploadDropTarget,
++} from "@/file-explorer/workspace-upload-drop";
++import { useWorkspaceFileUpload } from "@/hooks/use-workspace-file-upload";
+ 
+ const SORT_OPTIONS: { value: SortOption }[] = [
+   { value: "name" },
+@@ -143,6 +151,7 @@ interface EntryRowActions {
+   onAddToChat?: (path: string) => void;
+   onOpenFileToSide?: (path: string) => void;
+   onNewEntry?: (parentPath: string, kind: "file" | "directory") => void;
++  onUploadFiles?: (parentPath: string) => void;
+   onRenameEntry?: (entry: ExplorerEntryRef) => void;
+   onDuplicateEntry?: (entry: ExplorerEntryRef) => void;
+   onDeleteEntry?: (entry: ExplorerEntryRef) => void;
+@@ -156,6 +165,7 @@ interface TreeRowItemProps extends EntryRowActions {
+   isExpanded: boolean;
+   isSelected: boolean;
+   loading: boolean;
++  isUploadDropTarget?: boolean;
+   /** Set on a filter match, which names the folder it is in instead of sitting under it. */
+   parentDirectory?: string;
+   onRevealInFiles?: (path: string) => void;
+@@ -297,6 +307,7 @@ function TreeRowItem({
+   isExpanded,
+   isSelected,
+   loading,
++  isUploadDropTarget,
+   parentDirectory,
+   onRevealInFiles,
+   onEntryPress,
+@@ -311,6 +322,7 @@ function TreeRowItem({
+   onAddToChat,
+   onOpenFileToSide,
+   onNewEntry,
++  onUploadFiles,
+   onCollapseDirectory,
+   onRenameEntry,
+   onDuplicateEntry,
+@@ -322,6 +334,13 @@ function TreeRowItem({
+   const hideNameHover = useCallback(() => setIsHovered(false), []);
+   const isDirectory = entry.kind === "directory";
+   const isMatch = parentDirectory !== undefined;
++  const uploadDropDataSet = useMemo(
++    () =>
++      onUploadFiles && !isMatch
++        ? { workspaceUploadEntry: entry.path, workspaceUploadKind: entry.kind }
++        : undefined,
++    [entry.kind, entry.path, isMatch, onUploadFiles],
++  );
+   const dragSourceRef = useWorkspaceFileDragSource({
+     enabled: !isDirectory,
+     serverId,
+@@ -391,6 +410,11 @@ function TreeRowItem({
+     onNewEntry?.(entry.path, "directory");
+   }, [onNewEntry, entry.path]);
+ 
++  const handleUploadFiles = useMemo(
++    () => onUploadFiles && (() => onUploadFiles(entry.path)),
++    [entry.path, onUploadFiles],
++  );
++
+   const handleCollapseDirectory = useCallback(() => {
+     onCollapseDirectory?.(entry.path);
+   }, [entry.path, onCollapseDirectory]);
+@@ -419,7 +443,9 @@ function TreeRowItem({
+         accessibilityState={accessibilityState}
+         aria-selected={isSelected}
+         testID={testID}
++        dataSet={uploadDropDataSet}
+       >
++        {isUploadDropTarget ? <View pointerEvents="none" style={styles.uploadDropOutline} /> : null}
+         <TreeIndentGuides depth={depth} />
+         <View ref={dragSourceRef} style={styles.entryInfo}>
+           <View style={styles.entryIcon}>
+@@ -457,6 +483,7 @@ function TreeRowItem({
+         onRevealInFiles={onRevealInFiles ? handleRevealInFiles : undefined}
+         onNewFile={onNewEntry ? handleNewFile : undefined}
+         onNewFolder={onNewEntry ? handleNewFolder : undefined}
++        onUploadFiles={handleUploadFiles}
+         onCollapseFolder={isDirectory && isExpanded ? handleCollapseDirectory : undefined}
+         onRename={onRenameEntry ? handleRename : undefined}
+         onDuplicate={onDuplicateEntry ? handleDuplicate : undefined}
+@@ -541,6 +568,13 @@ export function FileExplorerPane({
+   const fsEntryDuplicateEnabled = useSessionStore(
+     (state) => state.sessions[serverId]?.serverInfo?.features?.fsEntryDuplicate === true,
+   );
++  const canWriteWorkspaceFiles = useSessionStore((state) => {
++    const info = state.sessions[serverId]?.serverInfo;
++    return (
++      info?.features?.workspaceFileUpload === true &&
++      info.permissions?.includes("workspace.write") === true
++    );
++  });
+   const [pendingEdit, setPendingEdit] = useState<ExplorerPendingEdit | null>(null);
+   const filterQuery = useFileFilterQuery(workspaceStateKey);
+   const refreshFilterResults = useRefreshFileFilterResults(serverId);
+@@ -574,6 +608,39 @@ export function FileExplorerPane({
+   const client = useHostRuntimeClient(serverId);
+   const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+   const canFetch = Boolean(client && connectionStatus === "online");
++  const uploadClient =
++    getIsElectron() && hasWorkspaceScope && canFetch && canWriteWorkspaceFiles ? client : null;
++  const { pick, drop } = useWorkspaceFileUpload();
++  const captureUploadTarget = useCallback(
++    (parentPath: string) => {
++      if (!uploadClient) return null;
++      return {
++        client: uploadClient,
++        cwd: normalizedWorkspaceRoot,
++        parentPath,
++        refreshDestination: () => {
++          // Don't let the completed upload refresh a replacement client's tree.
++          if (useSessionStore.getState().sessions[serverId]?.client !== uploadClient) return;
++          void requestDirectoryListing(parentPath, { recordHistory: false, setCurrentPath: false });
++        },
++      };
++    },
++    [normalizedWorkspaceRoot, requestDirectoryListing, serverId, uploadClient],
++  );
++  const handleUploadFiles = useCallback(
++    (parentPath: string) => {
++      const target = captureUploadTarget(parentPath);
++      if (target) pick(target);
++    },
++    [captureUploadTarget, pick],
++  );
++  const handleDropFiles = useCallback<WorkspaceUploadDropHandler>(
++    (parentPath, files, skippedDirectories) => {
++      const target = captureUploadTarget(parentPath);
++      if (target) drop(target, files, skippedDirectories);
++    },
++    [captureUploadTarget, drop],
++  );
+   const isHostConnecting = connectionStatus === "connecting" || connectionStatus === "idle";
+   const isHostUnavailable = connectionStatus === "offline" || connectionStatus === "error";
+ 
+@@ -972,9 +1039,11 @@ export function FileExplorerPane({
      [invalidateDirectoryListings, expandedPaths, hasWorkspaceScope, requestDirectoryListing],
    );
    const { refetch: refetchExplorer, isFetching: isRefreshFetching } = useQuery({
@@ -1126,6 +1376,300 @@ index ba4ba4e978f18a5af7e67418a5119b3668a4c805..f965b4ccd81ee01788671d77858fd92a
    });
  
    const handleRefresh = useCallback(() => {
+@@ -1057,6 +1126,7 @@ export function FileExplorerPane({
+       onAddToChat,
+       onOpenFileToSide,
+       onNewEntry: fsEntryOpsEnabled ? handleNewEntry : undefined,
++      onUploadFiles: uploadClient ? handleUploadFiles : undefined,
+       onRenameEntry: fsEntryOpsEnabled ? handleRenameEntry : undefined,
+       onDuplicateEntry: fsEntryDuplicateEnabled ? handleDuplicateEntry : undefined,
+       onDeleteEntry: fsEntryOpsEnabled ? handleDeleteEntry : undefined,
+@@ -1074,14 +1144,16 @@ export function FileExplorerPane({
+       handleRenameEntry,
+       handleRevealEntry,
+       handleSelectEntry,
++      handleUploadFiles,
+       onAddToChat,
+       onOpenFileToSide,
+       openDirectoryInEditor,
++      uploadClient,
+     ],
+   );
+ 
+   const renderTreeRow = useCallback(
+-    (info: ListRenderItemInfo<ExplorerListRow>) => {
++    (info: ListRenderItemInfo<ExplorerListRow>, dropEntryPath: string | null) => {
+       if (info.item.type === "draft") {
+         return (
+           <EntryNameInputRow
+@@ -1111,6 +1183,7 @@ export function FileExplorerPane({
+           index={info.index}
+           expandedPaths={expandedPaths}
+           selectedEntryPath={selectedEntryPath}
++          dropEntryPath={dropEntryPath}
+           isDirectoryLoading={isDirectoryLoading}
+           actions={rowActions}
+           onCollapseDirectory={handleCollapseDirectory}
+@@ -1223,6 +1296,8 @@ export function FileExplorerPane({
+         showBackFromError={showBackFromError}
+         listRows={listRows}
+         onNewEntryAtRoot={fsEntryOpsEnabled ? handleNewEntry : undefined}
++        onUploadFiles={uploadClient ? handleUploadFiles : undefined}
++        onDropFiles={uploadClient ? handleDropFiles : undefined}
+         currentSortLabel={currentSortLabel}
+         isRefreshFetching={isRefreshFetching}
+         treeListRef={treeListRef}
+@@ -1258,11 +1333,22 @@ function isFileExplorerRowTarget(target: unknown): boolean {
+ function RootCreationContextTarget({
+   children,
+   enabled,
++  onDropFiles,
++  onDropTargetChange,
+ }: {
+   children: ReactNode;
+   enabled: boolean;
++  onDropFiles?: WorkspaceUploadDropHandler;
++  onDropTargetChange: (target: WorkspaceUploadDropTarget | null) => void;
+ }) {
+   const contextMenu = useContextMenu();
++  const dropAreaRef = useRef<View>(null);
++  useLayoutEffect(() => {
++    if (!isWeb || !onDropFiles) return;
++    const element = dropAreaRef.current as unknown as HTMLElement | null;
++    if (!element) return;
++    return observeWorkspaceUploadDrops(element, onDropTargetChange, onDropFiles);
++  }, [onDropFiles, onDropTargetChange]);
+   const handleContextMenu = useCallback(
+     (event: WebContextMenuEvent) => {
+       if (!enabled || isFileExplorerRowTarget(event.target)) {
+@@ -1284,6 +1370,7 @@ function RootCreationContextTarget({
+   return (
+     <View
+       {...{ onContextMenu: handleContextMenu }}
++      ref={dropAreaRef}
+       style={styles.rootContextTarget}
+       testID="files-empty-area"
+     >
+@@ -1305,13 +1392,18 @@ interface FileExplorerPaneContentProps {
+   showBackFromError: boolean;
+   listRows: ExplorerListRow[];
+   onNewEntryAtRoot?: (parentPath: string, kind: "file" | "directory") => void;
++  onUploadFiles?: (parentPath: string) => void;
++  onDropFiles?: WorkspaceUploadDropHandler;
+   currentSortLabel: string;
+   isRefreshFetching: boolean;
+   treeListRef: RefObject<FlatList<ExplorerListRow> | null>;
+   scrollbar: OverlayFlatListScrollbar;
+   onListLayout: (event: LayoutChangeEvent) => void;
+   onScrollToIndexFailed: (info: { index: number; averageItemLength: number }) => void;
+-  renderTreeRow: (info: ListRenderItemInfo<ExplorerListRow>) => ReactElement;
++  renderTreeRow: (
++    info: ListRenderItemInfo<ExplorerListRow>,
++    dropEntryPath: string | null,
++  ) => ReactElement;
+   handleSortCycle: () => void;
+   handleToggleHiddenFiles: () => void;
+   handleRefresh: () => void;
+@@ -1320,6 +1412,30 @@ interface FileExplorerPaneContentProps {
+   sortTriggerStyle: (state: PressableStateCallbackType) => StyleProp<ViewStyle>;
+ }
+ 
++function FileExplorerUploadDropHint({ target }: { target: WorkspaceUploadDropTarget | null }) {
++  const { t } = useTranslation();
++  if (!target) return null;
++
++  return (
++    <>
++      {target.entryPath === null ? (
++        <View pointerEvents="none" style={styles.uploadDropOutline} />
++      ) : null}
++      <View pointerEvents="none" style={styles.uploadDropHint}>
++        <Text
++          accessibilityLiveRegion="polite"
++          numberOfLines={1}
++          ellipsizeMode="head"
++          style={styles.uploadDropHintText}
++          testID="files-upload-drop-target"
++        >
++          {t("workspace.fileExplorer.upload.dropTarget", { path: target.parentPath })}
++        </Text>
++      </View>
++    </>
++  );
++}
++
+ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
+   const { theme } = useUnistyles();
+   const { t } = useTranslation();
+@@ -1335,6 +1451,8 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
+     showBackFromError,
+     listRows,
+     onNewEntryAtRoot,
++    onUploadFiles,
++    onDropFiles,
+     currentSortLabel,
+     isRefreshFetching,
+     treeListRef,
+@@ -1358,6 +1476,17 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
+   const handleNewFolderAtRoot = useCallback(() => {
+     onNewEntryAtRoot?.(".", "directory");
+   }, [onNewEntryAtRoot]);
++  const handleUploadAtRoot = useCallback(() => {
++    onUploadFiles?.(".");
++  }, [onUploadFiles]);
++  const hasRootActions = Boolean(onNewEntryAtRoot || onUploadFiles);
++
++  const [dropTarget, setDropTarget] = useState<WorkspaceUploadDropTarget | null>(null);
++  const dropEntryPath = dropTarget?.entryPath ?? null;
++  const renderUploadAwareTreeRow = useCallback(
++    (info: ListRenderItemInfo<ExplorerListRow>) => renderTreeRow(info, dropEntryPath),
++    [dropEntryPath, renderTreeRow],
++  );
+ 
+   const hiddenFilesToggleAccessibilityLabel = showHiddenFiles
+     ? t("workspace.fileExplorer.actions.hideHiddenFiles")
+@@ -1441,6 +1570,20 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
+               </ToolbarButton>
+             </>
+           ) : null}
++          {onUploadFiles ? (
++            <ToolbarButton
++              label={t("workspace.fileActions.uploadFiles")}
++              compact={isCompact}
++              hitSlop={8}
++              testID="files-upload"
++              onPress={handleUploadAtRoot}
++            >
++              <Upload
++                size={paneContentToolbarIconSize(isCompact)}
++                color={theme.colors.foregroundExtraMuted}
++              />
++            </ToolbarButton>
++          ) : null}
+           <ToolbarButton
+             label={hiddenFilesToggleAccessibilityLabel}
+             selected={!showHiddenFiles}
+@@ -1504,38 +1647,46 @@ function FileExplorerPaneContent(props: FileExplorerPaneContentProps) {
+         />
+       ) : (
+         <ContextMenu>
+-          <RootCreationContextTarget enabled={Boolean(onNewEntryAtRoot)}>
++          <RootCreationContextTarget
++            enabled={hasRootActions}
++            onDropFiles={onDropFiles}
++            onDropTargetChange={setDropTarget}
++          >
+             {listRows.length === 0 ? (
+               <View style={styles.centerState}>
+                 <Text style={styles.emptyText}>{emptyLabel}</Text>
+               </View>
+             ) : (
+-              <FlatList
+-                ref={treeListRef}
+-                style={styles.treeList}
+-                data={listRows}
+-                renderItem={renderTreeRow}
+-                keyExtractor={listRowKeyExtractor}
+-                testID="file-explorer-tree-scroll"
+-                contentContainerStyle={styles.entriesContent}
+-                onLayout={onListLayout}
+-                onScrollToIndexFailed={onScrollToIndexFailed}
+-                onScroll={scrollbar.onScroll}
+-                onContentSizeChange={scrollbar.onContentSizeChange}
+-                scrollEventThrottle={16}
+-                showsVerticalScrollIndicator={!scrollbar.enabled}
+-                initialNumToRender={24}
+-                maxToRenderPerBatch={40}
+-                windowSize={12}
+-              />
++              <>
++                <FlatList
++                  ref={treeListRef}
++                  style={styles.treeList}
++                  data={listRows}
++                  renderItem={renderUploadAwareTreeRow}
++                  keyExtractor={listRowKeyExtractor}
++                  testID="file-explorer-tree-scroll"
++                  contentContainerStyle={styles.entriesContent}
++                  onLayout={onListLayout}
++                  onScrollToIndexFailed={onScrollToIndexFailed}
++                  onScroll={scrollbar.onScroll}
++                  onContentSizeChange={scrollbar.onContentSizeChange}
++                  scrollEventThrottle={16}
++                  showsVerticalScrollIndicator={!scrollbar.enabled}
++                  initialNumToRender={24}
++                  maxToRenderPerBatch={40}
++                  windowSize={12}
++                />
++                {scrollbar.overlay}
++              </>
+             )}
+-            {listRows.length > 0 ? scrollbar.overlay : null}
++            <FileExplorerUploadDropHint target={dropTarget} />
+           </RootCreationContextTarget>
+-          {onNewEntryAtRoot ? (
++          {hasRootActions ? (
+             <FileActionsContextMenuContent
+               fileKind="directory"
+-              onNewFile={handleNewFileAtRoot}
+-              onNewFolder={handleNewFolderAtRoot}
++              onNewFile={onNewEntryAtRoot ? handleNewFileAtRoot : undefined}
++              onNewFolder={onNewEntryAtRoot ? handleNewFolderAtRoot : undefined}
++              onUploadFiles={onUploadFiles ? handleUploadAtRoot : undefined}
+               testIDPrefix="files-empty-area"
+             />
+           ) : null}
+@@ -1648,6 +1799,7 @@ function TreeRowDispatcher({
+   index,
+   expandedPaths,
+   selectedEntryPath,
++  dropEntryPath,
+   isDirectoryLoading,
+   actions,
+   onCollapseDirectory,
+@@ -1658,6 +1810,7 @@ function TreeRowDispatcher({
+   index: number;
+   expandedPaths: Set<string>;
+   selectedEntryPath: string | null;
++  dropEntryPath: string | null;
+   isDirectoryLoading: (path: string) => boolean;
+   actions: EntryRowActions;
+   onCollapseDirectory: (path: string) => void;
+@@ -1674,6 +1827,7 @@ function TreeRowDispatcher({
+       depth={row.depth}
+       isExpanded={isDirectory && expandedPaths.has(entry.path)}
+       isSelected={selectedEntryPath === entry.path}
++      isUploadDropTarget={dropEntryPath === entry.path}
+       loading={isDirectory && isDirectoryLoading(entry.path)}
+       onCollapseDirectory={onCollapseDirectory}
+       testID={`file-explorer-row-${index}`}
+@@ -1846,6 +2000,26 @@ const styles = StyleSheet.create((theme) => ({
+     flex: 1,
+     minHeight: 0,
+   },
++  uploadDropOutline: {
++    ...StyleSheet.absoluteFill,
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.accent,
++  },
++  uploadDropHint: {
++    position: "absolute",
++    bottom: theme.spacing[2],
++    left: theme.spacing[2],
++    right: theme.spacing[2],
++    paddingVertical: theme.spacing[1],
++    paddingHorizontal: theme.spacing[2],
++    borderRadius: theme.borderRadius.base,
++    backgroundColor: theme.colors.accent,
++  },
++  uploadDropHintText: {
++    color: theme.colors.accentForeground,
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++  },
+   centerState: {
+     flex: 1,
+     alignItems: "center",
 diff --git a/packages/app/src/components/ui/search-field.tsx b/packages/app/src/components/ui/search-field.tsx
 index b60d757836c034c2e4bd804c876972e0bd9b8158..ad720cb34e90ff7202644689952d5571825d270a 100644
 --- a/packages/app/src/components/ui/search-field.tsx
@@ -1337,6 +1881,529 @@ index 7421ebaad60187fb17fb3c29bbc3ab354ed97713..39c7642c821097e704ba9fecda28d309
        }
      }
    }
+diff --git a/packages/app/src/file-explorer/workspace-file-upload.test.ts b/packages/app/src/file-explorer/workspace-file-upload.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4de5dc57192092d228e8d0c52eb8be1603775768
+--- /dev/null
++++ b/packages/app/src/file-explorer/workspace-file-upload.test.ts
+@@ -0,0 +1,157 @@
++import { describe, expect, it, vi } from "vitest";
++import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++import {
++  enqueueWorkspaceFileUpload,
++  type WorkspaceFileUploadTarget,
++} from "./workspace-file-upload";
++
++const accepted = { requestId: "upload", success: true, error: null };
++type UploadWorkspaceFile = WorkspaceFileUploadTarget["client"]["uploadWorkspaceFile"];
++
++function target(cwd: string, parentPath: string) {
++  return {
++    client: { uploadWorkspaceFile: vi.fn<UploadWorkspaceFile>().mockResolvedValue(accepted) },
++    cwd,
++    parentPath,
++    refreshDestination: vi.fn(),
++  };
++}
++
++describe("workspace file upload queue", () => {
++  it("does not read the next file or batch before the current upload finishes", async () => {
++    const firstResponse = Promise.withResolvers<typeof accepted>();
++    const firstStarted = Promise.withResolvers<void>();
++    const first = target("/first", "images");
++    const second = target("/other", ".");
++    first.client.uploadWorkspaceFile.mockImplementationOnce(() => {
++      firstStarted.resolve();
++      return firstResponse.promise;
++    });
++    const nextInFirstBatch = new File(["next"], "second.txt");
++    const nextInSecondBatch = new File(["other"], "third.txt");
++    const readSecond = vi.spyOn(nextInFirstBatch, "arrayBuffer");
++    const readThird = vi.spyOn(nextInSecondBatch, "arrayBuffer");
++
++    const queuedFirst = enqueueWorkspaceFileUpload({
++      target: first,
++      files: [new File(["first"], "first.txt"), nextInFirstBatch],
++      skippedDirectories: [],
++    });
++    const queuedSecond = enqueueWorkspaceFileUpload({
++      target: second,
++      files: [nextInSecondBatch],
++      skippedDirectories: [],
++    });
++    // Even if a caller reuses its destination object, an enqueued batch keeps its original scope.
++    second.cwd = "/switched";
++    second.parentPath = "changed";
++    await firstStarted.promise;
++    expect(readSecond).not.toHaveBeenCalled();
++    expect(readThird).not.toHaveBeenCalled();
++    expect(first.refreshDestination).not.toHaveBeenCalled();
++    firstResponse.resolve(accepted);
++
++    await expect(queuedFirst).resolves.toEqual({
++      uploaded: 2,
++      failed: 0,
++      skippedDirectories: 0,
++      issues: [],
++    });
++    await expect(queuedSecond).resolves.toMatchObject({ uploaded: 1 });
++    expect(first.client.uploadWorkspaceFile.mock.calls.map(([params]) => params)).toEqual([
++      {
++        cwd: "/first",
++        parentPath: "images",
++        fileName: "first.txt",
++        mimeType: "application/octet-stream",
++        bytes: new TextEncoder().encode("first"),
++      },
++      {
++        cwd: "/first",
++        parentPath: "images",
++        fileName: "second.txt",
++        mimeType: "application/octet-stream",
++        bytes: new TextEncoder().encode("next"),
++      },
++    ]);
++    expect(second.client.uploadWorkspaceFile).toHaveBeenCalledExactlyOnceWith({
++      cwd: "/other",
++      parentPath: ".",
++      fileName: "third.txt",
++      mimeType: "application/octet-stream",
++      bytes: new TextEncoder().encode("other"),
++    });
++    expect(first.refreshDestination).toHaveBeenCalledTimes(1);
++    expect(second.refreshDestination).toHaveBeenCalledTimes(1);
++  });
++
++  it("continues past an oversized, unreadable, or rejected file without reading or writing it again", async () => {
++    const destination = target("/workspace", "docs");
++    destination.client.uploadWorkspaceFile.mockResolvedValueOnce({
++      requestId: "conflict",
++      success: false,
++      error: "File already exists",
++    });
++    const tooLarge = {
++      name: "large.zip",
++      size: WORKSPACE_FILE_UPLOAD_MAX_BYTES + 1,
++      type: "application/zip",
++      arrayBuffer: vi.fn<() => Promise<ArrayBuffer>>(),
++    };
++    const unreadable = new File(["unreadable"], "unreadable.txt");
++    vi.spyOn(unreadable, "arrayBuffer").mockRejectedValue(new Error("Not readable"));
++
++    await expect(
++      enqueueWorkspaceFileUpload({
++        target: destination,
++        files: [
++          tooLarge,
++          unreadable,
++          new File(["conflict"], "existing.txt"),
++          new File([], "empty.txt", { type: "text/plain" }),
++        ],
++        skippedDirectories: ["folder"],
++      }),
++    ).resolves.toEqual({
++      uploaded: 1,
++      failed: 3,
++      skippedDirectories: 1,
++      issues: [
++        { name: "large.zip", reason: "tooLarge" },
++        { name: "unreadable.txt", reason: "readFailed" },
++        { name: "existing.txt", reason: "rejected", error: "File already exists" },
++      ],
++    });
++    expect(tooLarge.arrayBuffer).not.toHaveBeenCalled();
++    expect(
++      destination.client.uploadWorkspaceFile.mock.calls.map(([params]) => params.fileName),
++    ).toEqual(["existing.txt", "empty.txt"]);
++    expect(destination.client.uploadWorkspaceFile).toHaveBeenLastCalledWith({
++      cwd: "/workspace",
++      parentPath: "docs",
++      fileName: "empty.txt",
++      mimeType: "text/plain",
++      bytes: new Uint8Array(),
++    });
++    expect(destination.refreshDestination).toHaveBeenCalledTimes(1);
++  });
++
++  it("does not retry or report success when an upload response is lost", async () => {
++    const destination = target("/workspace", "docs");
++    destination.client.uploadWorkspaceFile.mockRejectedValueOnce(new Error("Disconnected"));
++    await expect(
++      enqueueWorkspaceFileUpload({
++        target: destination,
++        files: [new File(["unknown"], "notes.txt")],
++        skippedDirectories: [],
++      }),
++    ).resolves.toEqual({
++      uploaded: 0,
++      failed: 1,
++      skippedDirectories: 0,
++      issues: [{ name: "notes.txt", reason: "unconfirmed", cwd: "/workspace", parentPath: "docs" }],
++    });
++    expect(destination.client.uploadWorkspaceFile).toHaveBeenCalledTimes(1);
++    expect(destination.refreshDestination).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/app/src/file-explorer/workspace-file-upload.ts b/packages/app/src/file-explorer/workspace-file-upload.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a1e9438cd2e7864cf2748665fd52248ec06ae4d
+--- /dev/null
++++ b/packages/app/src/file-explorer/workspace-file-upload.ts
+@@ -0,0 +1,95 @@
++import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++
++export interface WorkspaceFileUploadTarget {
++  readonly client: Pick<DaemonClient, "uploadWorkspaceFile">;
++  readonly cwd: string;
++  readonly parentPath: string;
++  readonly refreshDestination: () => void;
++}
++
++type UploadFile = Pick<File, "name" | "size" | "type" | "arrayBuffer">;
++
++interface UploadBatch {
++  target: WorkspaceFileUploadTarget;
++  files: readonly UploadFile[];
++  skippedDirectories: readonly string[];
++}
++
++export type WorkspaceFileUploadIssue =
++  | { name: string; reason: "tooLarge" | "readFailed" }
++  | { name: string; reason: "rejected"; error: string | null }
++  | { name: string; reason: "unconfirmed"; cwd: string; parentPath: string };
++
++export interface WorkspaceFileUploadResult {
++  uploaded: number;
++  failed: number;
++  skippedDirectories: number;
++  issues: WorkspaceFileUploadIssue[];
++}
++
++export const WORKSPACE_UPLOAD_ISSUE_LIMIT = 3;
++
++async function uploadFile(
++  { client, cwd, parentPath }: WorkspaceFileUploadTarget,
++  file: UploadFile,
++): Promise<WorkspaceFileUploadIssue | null> {
++  const name = file.name;
++  if (file.size > WORKSPACE_FILE_UPLOAD_MAX_BYTES) {
++    return { name, reason: "tooLarge" };
++  }
++
++  let bytes: Uint8Array;
++  try {
++    bytes = new Uint8Array(await file.arrayBuffer());
++  } catch {
++    return { name, reason: "readFailed" };
++  }
++
++  try {
++    const response = await client.uploadWorkspaceFile({
++      cwd,
++      parentPath,
++      fileName: name,
++      mimeType: file.type || "application/octet-stream",
++      bytes,
++    });
++    if (!response.success) return { name, reason: "rejected", error: response.error };
++    return null;
++  } catch {
++    // A lost response does not tell us whether the host wrote the file.
++    return { name, reason: "unconfirmed", cwd, parentPath };
++  }
++}
++
++let queueTail: Promise<unknown> = Promise.resolve();
++
++export function enqueueWorkspaceFileUpload({ target, files, skippedDirectories }: UploadBatch) {
++  const destination = { ...target };
++  const skipped = skippedDirectories.length;
++
++  async function runBatch(): Promise<WorkspaceFileUploadResult> {
++    const result: WorkspaceFileUploadResult = {
++      uploaded: 0,
++      failed: 0,
++      skippedDirectories: skipped,
++      issues: [],
++    };
++    for (const file of files) {
++      const issue = await uploadFile(destination, file);
++      if (issue === null) {
++        result.uploaded += 1;
++      } else {
++        result.failed += 1;
++        if (result.issues.length < WORKSPACE_UPLOAD_ISSUE_LIMIT) result.issues.push(issue);
++      }
++    }
++    if (result.uploaded > 0) destination.refreshDestination();
++    return result;
++  }
++
++  // Bytes are read only once the preceding upload has finished, even across pane instances.
++  const queued = queueTail.then(runBatch, runBatch);
++  queueTail = queued;
++  return queued;
++}
+diff --git a/packages/app/src/file-explorer/workspace-upload-drop.test.ts b/packages/app/src/file-explorer/workspace-upload-drop.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2d17a85b1ecfd4523cee64482c9cbc3be085144
+--- /dev/null
++++ b/packages/app/src/file-explorer/workspace-upload-drop.test.ts
+@@ -0,0 +1,143 @@
++/** @vitest-environment jsdom */
++
++import { describe, expect, it, vi } from "vitest";
++import { WORKSPACE_FILE_DRAG_MIME } from "@/attachments/workspace-file-drag";
++import { observeWorkspaceUploadDrops } from "./workspace-upload-drop";
++
++function dragTransfer(types: string[], items: ReadonlyArray<Partial<DataTransferItem>> = []) {
++  return { types, items, dropEffect: "none" };
++}
++
++function dragEvent(
++  node: Element,
++  type: string,
++  dataTransfer: ReturnType<typeof dragTransfer>,
++  relatedTarget: Element | null = null,
++) {
++  const event = new MouseEvent(type, { bubbles: true, cancelable: true, relatedTarget });
++  Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
++  node.dispatchEvent(event);
++  return event;
++}
++
++function fileItem(file: File) {
++  return { kind: "file", webkitGetAsEntry: () => null, getAsFile: () => file };
++}
++
++function drawTree() {
++  const surface = document.createElement("div");
++  surface.innerHTML = `
++    <section aria-label="File tree">
++      <div data-workspace-upload-entry="nested" data-workspace-upload-kind="directory">
++        <span>Nested folder</span>
++      </div>
++      <div data-workspace-upload-entry="nested/old.txt" data-workspace-upload-kind="file">
++        <span>Nested file</span>
++      </div>
++      <div data-workspace-upload-entry="README.md" data-workspace-upload-kind="file">
++        <span>Root file</span>
++      </div>
++    </section>
++    <input aria-label="Search files" />
++  `;
++  const tree = surface.querySelector("section")!;
++  const [folder, nestedFile, rootFile] = tree.querySelectorAll("span");
++  const search = surface.querySelector("input")!;
++  const onTargetChange = vi.fn();
++  const onDropFiles = vi.fn();
++  const unbind = observeWorkspaceUploadDrops(tree, onTargetChange, onDropFiles);
++  return { tree, folder, nestedFile, rootFile, search, onTargetChange, onDropFiles, unbind };
++}
++
++describe("Files tree upload drops", () => {
++  it("shows the destination under the pointer and resolves it again at drop time", () => {
++    const { tree, folder, nestedFile, rootFile, onTargetChange, onDropFiles } = drawTree();
++    const file = new File(["new"], "new.txt");
++    const transfer = dragTransfer(["Files"], [fileItem(file)]);
++
++    expect(dragEvent(folder, "dragenter", transfer).defaultPrevented).toBe(true);
++    expect(transfer.dropEffect).toBe("copy");
++    expect(onTargetChange).toHaveBeenLastCalledWith({ entryPath: "nested", parentPath: "nested" });
++
++    dragEvent(nestedFile, "dragover", transfer);
++    expect(onTargetChange).toHaveBeenLastCalledWith({
++      entryPath: "nested/old.txt",
++      parentPath: "nested",
++    });
++    dragEvent(nestedFile, "drop", transfer);
++    expect(onDropFiles).toHaveBeenLastCalledWith("nested", [file], []);
++    expect(onTargetChange).toHaveBeenLastCalledWith(null);
++
++    dragEvent(rootFile, "dragover", transfer);
++    expect(onTargetChange).toHaveBeenLastCalledWith({ entryPath: "README.md", parentPath: "." });
++    dragEvent(tree, "dragover", transfer);
++    expect(onTargetChange).toHaveBeenLastCalledWith({ entryPath: null, parentPath: "." });
++    dragEvent(folder, "drop", transfer);
++    expect(onDropFiles).toHaveBeenLastCalledWith("nested", [file], []);
++    dragEvent(tree, "drop", transfer);
++    expect(onDropFiles).toHaveBeenLastCalledWith(".", [file], []);
++  });
++
++  it("reports folders separately without turning their File representations into uploads", () => {
++    const { tree, onDropFiles } = drawTree();
++    const zeroByteFile = new File([], "empty.txt");
++    const directory: FileSystemEntry = {
++      isDirectory: true,
++      isFile: false,
++      name: "photos",
++      fullPath: "/photos",
++      filesystem: {} as FileSystem,
++      getParent: vi.fn(),
++    };
++    const directoryItem = {
++      kind: "file",
++      webkitGetAsEntry: () => directory,
++      getAsFile: () => new File([], "photos"),
++    };
++
++    dragEvent(tree, "drop", dragTransfer(["Files"], [directoryItem, fileItem(zeroByteFile)]));
++    expect(onDropFiles).toHaveBeenLastCalledWith(".", [zeroByteFile], ["photos"]);
++    dragEvent(tree, "drop", dragTransfer(["Files"], [directoryItem]));
++    expect(onDropFiles).toHaveBeenLastCalledWith(".", [], ["photos"]);
++  });
++
++  it("does not capture internal drags or files dropped into search", () => {
++    const { folder, search, onTargetChange, onDropFiles } = drawTree();
++    const file = new File(["new"], "new.txt");
++    const fileTransfer = dragTransfer(["Files"], [fileItem(file)]);
++    const referenceTransfer = dragTransfer(["Files", WORKSPACE_FILE_DRAG_MIME], [fileItem(file)]);
++    const tabTransfer = dragTransfer(["text/plain"]);
++    for (const [target, transfer] of [
++      [search, fileTransfer],
++      [folder, referenceTransfer],
++      [folder, tabTransfer],
++    ] as const) {
++      expect(dragEvent(target, "dragover", transfer).defaultPrevented).toBe(false);
++      expect(dragEvent(target, "drop", transfer).defaultPrevented).toBe(false);
++      expect(transfer.dropEffect).toBe("none");
++    }
++    expect(onTargetChange).not.toHaveBeenCalled();
++    expect(onDropFiles).not.toHaveBeenCalled();
++  });
++
++  it("clears the destination on exit and when the tree stops listening", () => {
++    const { tree, folder, nestedFile, search, onTargetChange, onDropFiles, unbind } = drawTree();
++    const file = new File(["new"], "new.txt");
++    const transfer = dragTransfer(["Files"], [fileItem(file)]);
++    dragEvent(folder, "dragenter", transfer);
++    dragEvent(nestedFile, "dragenter", transfer);
++    dragEvent(folder, "dragleave", transfer, nestedFile);
++    expect(onTargetChange).toHaveBeenLastCalledWith({
++      entryPath: "nested/old.txt",
++      parentPath: "nested",
++    });
++    dragEvent(nestedFile, "dragleave", transfer, search);
++    expect(onTargetChange).toHaveBeenLastCalledWith(null);
++
++    dragEvent(folder, "dragenter", transfer);
++    unbind();
++    expect(onTargetChange).toHaveBeenLastCalledWith(null);
++    expect(dragEvent(tree, "drop", transfer).defaultPrevented).toBe(false);
++    expect(onDropFiles).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/app/src/file-explorer/workspace-upload-drop.ts b/packages/app/src/file-explorer/workspace-upload-drop.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4fdd71c63750b9611316effeb494901365187800
+--- /dev/null
++++ b/packages/app/src/file-explorer/workspace-upload-drop.ts
+@@ -0,0 +1,104 @@
++import { WORKSPACE_FILE_DRAG_MIME } from "@/attachments/workspace-file-drag";
++import { parentExplorerPath } from "@/utils/explorer-paths";
++
++export interface WorkspaceUploadDropTarget {
++  entryPath: string | null;
++  parentPath: string;
++}
++
++export type WorkspaceUploadDropHandler = (
++  parentPath: string,
++  files: readonly File[],
++  skippedDirectories: readonly string[],
++) => void;
++
++const ROOT_TARGET: WorkspaceUploadDropTarget = { entryPath: null, parentPath: "." };
++
++function getExternalFileTransfer(event: DragEvent): DataTransfer | null {
++  const transfer = event.dataTransfer;
++  return transfer?.types.includes("Files") && !transfer.types.includes(WORKSPACE_FILE_DRAG_MIME)
++    ? transfer
++    : null;
++}
++
++function hitTest(
++  target: EventTarget | null,
++  previous: WorkspaceUploadDropTarget | null = null,
++): WorkspaceUploadDropTarget {
++  const row = target instanceof Element ? target.closest("[data-workspace-upload-entry]") : null;
++  const path = row?.getAttribute("data-workspace-upload-entry");
++  if (!path) return ROOT_TARGET;
++  const isDirectory = row?.getAttribute("data-workspace-upload-kind") === "directory";
++  if (previous?.entryPath === path && (previous.parentPath === path) === isDirectory) {
++    return previous;
++  }
++  return { entryPath: path, parentPath: isDirectory ? path : parentExplorerPath(path) };
++}
++
++/** The tree delegates from one element because rows can mount or recycle during a drag. */
++export function observeWorkspaceUploadDrops(
++  element: HTMLElement,
++  onTargetChange: (target: WorkspaceUploadDropTarget | null) => void,
++  onDropFiles: WorkspaceUploadDropHandler,
++): () => void {
++  let activeTarget: WorkspaceUploadDropTarget | null = null;
++  function setActiveTarget(target: WorkspaceUploadDropTarget | null) {
++    if (activeTarget === target) return;
++    activeTarget = target;
++    onTargetChange(target);
++  }
++
++  function handleDrag(event: DragEvent) {
++    const transfer = getExternalFileTransfer(event);
++    if (!transfer) return;
++    event.preventDefault();
++    event.stopPropagation();
++    transfer.dropEffect = "copy";
++    setActiveTarget(hitTest(event.target, activeTarget));
++  }
++
++  function handleLeave(event: DragEvent) {
++    if (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) return;
++    setActiveTarget(null);
++  }
++
++  function handleDrop(event: DragEvent) {
++    const transfer = getExternalFileTransfer(event);
++    if (!transfer) return;
++    event.preventDefault();
++    event.stopPropagation();
++    setActiveTarget(null);
++
++    const { parentPath } = hitTest(event.target);
++    const files: File[] = [];
++    const skippedDirectories: string[] = [];
++    const { items } = transfer;
++    for (let i = 0; i < items.length; i += 1) {
++      const item = items[i];
++      if (item.kind !== "file") continue;
++      // Chromium can expose folders as File objects too; use the entry rather than size/MIME.
++      const entry = item.webkitGetAsEntry();
++      if (entry?.isDirectory) {
++        skippedDirectories.push(entry.name);
++      } else {
++        const file = item.getAsFile();
++        if (file) files.push(file);
++      }
++    }
++    if (files.length > 0 || skippedDirectories.length > 0) {
++      onDropFiles(parentPath, files, skippedDirectories);
++    }
++  }
++
++  element.addEventListener("dragenter", handleDrag);
++  element.addEventListener("dragover", handleDrag);
++  element.addEventListener("dragleave", handleLeave);
++  element.addEventListener("drop", handleDrop);
++  return () => {
++    element.removeEventListener("dragenter", handleDrag);
++    element.removeEventListener("dragover", handleDrag);
++    element.removeEventListener("dragleave", handleLeave);
++    element.removeEventListener("drop", handleDrop);
++    setActiveTarget(null);
++  };
++}
 diff --git a/packages/app/src/fork/branch-ci/pane.tsx b/packages/app/src/fork/branch-ci/pane.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c1aa10a70a6500da90104992a5c6392b456dea77
@@ -6377,6 +7444,337 @@ index d49c9e2059fbe6d6bf9a3ec61a501f32b0c3a73c..cdbcd438c0a2a32a58fd733a8c9ce02a
          : {
              label: t("workspace.git.actions.createPr.label", forgeVocabulary(forge)),
              pendingLabel: t("workspace.git.actions.createPr.pending", forgeVocabulary(forge)),
+diff --git a/packages/app/src/hooks/use-workspace-file-upload.browser.test.tsx b/packages/app/src/hooks/use-workspace-file-upload.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6cbf6175d79be7d5d7f3991802db0ca0324b11c
+--- /dev/null
++++ b/packages/app/src/hooks/use-workspace-file-upload.browser.test.tsx
+@@ -0,0 +1,131 @@
++import React, { act, useCallback } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { SafeAreaProvider } from "react-native-safe-area-context";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { page } from "vitest/browser";
++import { ToastProvider } from "@/contexts/toast-context";
++import type { WorkspaceFileUploadTarget } from "@/file-explorer/workspace-file-upload";
++import { i18n } from "@/i18n/i18next";
++import { useWorkspaceFileUpload } from "./use-workspace-file-upload";
++
++const accepted = { requestId: "accepted", success: true, error: null };
++type Upload = WorkspaceFileUploadTarget["client"]["uploadWorkspaceFile"];
++
++let root: Root;
++let host: HTMLDivElement;
++
++function pickedInput(): HTMLInputElement | null {
++  const input = vi.mocked(HTMLInputElement.prototype.showPicker).mock.contexts[0];
++  return input instanceof HTMLInputElement ? input : null;
++}
++
++beforeEach(async () => {
++  await i18n.changeLanguage("en");
++  vi.stubGlobal("React", React);
++  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
++  host = document.createElement("div");
++  document.body.appendChild(host);
++  root = createRoot(host);
++  // Headless Chromium cannot drive the OS dialog; retain its real input and submit File objects.
++  vi.spyOn(HTMLInputElement.prototype, "showPicker").mockImplementation(() => undefined);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  host.remove();
++  pickedInput()?.remove();
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++function UploadControls({ target }: { target: WorkspaceFileUploadTarget }) {
++  const { pick, drop } = useWorkspaceFileUpload();
++  const pickFiles = useCallback(() => {
++    pick(target);
++  }, [pick, target]);
++  const dropFiles = useCallback(() => {
++    drop(target, [new File(["other"], "exists.txt")], ["a folder"]);
++  }, [drop, target]);
++  return (
++    <>
++      <button type="button" onClick={pickFiles}>
++        Upload files
++      </button>
++      <button type="button" onClick={dropFiles}>
++        Drop files
++      </button>
++    </>
++  );
++}
++
++function renderControls(target: WorkspaceFileUploadTarget) {
++  act(() =>
++    root.render(
++      <SafeAreaProvider>
++        <ToastProvider>
++          <UploadControls target={target} />
++        </ToastProvider>
++      </SafeAreaProvider>,
++    ),
++  );
++}
++
++it("keeps the picked files in the original folder and reports issues from a queued drop", async () => {
++  const firstResponse = Promise.withResolvers<typeof accepted>();
++  const firstStarted = Promise.withResolvers<void>();
++  const upload = vi
++    .fn<Upload>()
++    .mockImplementationOnce(() => {
++      firstStarted.resolve();
++      return firstResponse.promise;
++    })
++    .mockResolvedValueOnce(accepted)
++    .mockResolvedValueOnce({ requestId: "conflict", success: false, error: "File already exists" });
++  const refreshFirst = vi.fn();
++  const refreshSecond = vi.fn();
++  renderControls({
++    client: { uploadWorkspaceFile: upload },
++    cwd: "/first",
++    parentPath: "docs",
++    refreshDestination: refreshFirst,
++  });
++  await act(() => page.getByRole("button", { name: "Upload files" }).click());
++  const picker = pickedInput();
++  if (!picker) throw new Error("The file picker did not open");
++
++  renderControls({
++    client: { uploadWorkspaceFile: upload },
++    cwd: "/second",
++    parentPath: ".",
++    refreshDestination: refreshSecond,
++  });
++  const selection = new DataTransfer();
++  selection.items.add(new File(["one"], "one.txt"));
++  selection.items.add(new File(["two"], "two.txt"));
++  await act(async () => {
++    picker.files = selection.files;
++    picker.dispatchEvent(new Event("change"));
++    await firstStarted.promise;
++  });
++  await expect.element(page.getByText("Uploading files…")).toBeVisible();
++  await act(() => page.getByRole("button", { name: "Drop files" }).click());
++  await act(async () => firstResponse.resolve(accepted));
++
++  const message = page.getByTestId("app-toast-message");
++  await expect.element(message).toHaveTextContent("Files uploaded: 2 · Issues: 2");
++  await expect
++    .element(message)
++    .toHaveTextContent("Folders skipped: 1. Drop individual files instead.");
++  await expect.element(message).toHaveTextContent("exists.txt: File already exists");
++  expect(
++    upload.mock.calls.map(([params]) => [params.cwd, params.parentPath, params.fileName]),
++  ).toEqual([
++    ["/first", "docs", "one.txt"],
++    ["/first", "docs", "two.txt"],
++    ["/second", ".", "exists.txt"],
++  ]);
++  expect(refreshFirst).toHaveBeenCalledTimes(1);
++  expect(refreshSecond).not.toHaveBeenCalled();
++  await act(() => page.getByRole("button", { name: "Dismiss" }).click());
++  await expect.element(page.getByText("exists.txt: File already exists")).not.toBeInTheDocument();
++});
+diff --git a/packages/app/src/hooks/use-workspace-file-upload.tsx b/packages/app/src/hooks/use-workspace-file-upload.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d898044248d38c9195d640185e626db8f73583b
+--- /dev/null
++++ b/packages/app/src/hooks/use-workspace-file-upload.tsx
+@@ -0,0 +1,188 @@
++import type { TFunction } from "i18next";
++import { useCallback } from "react";
++import { useTranslation } from "react-i18next";
++import { Text, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
++import type { DismissToast, ToastApi } from "@/components/toast-host";
++import { Button } from "@/components/ui/button";
++import { isWeb } from "@/constants/platform";
++import { useToast } from "@/contexts/toast-context";
++import {
++  enqueueWorkspaceFileUpload,
++  WORKSPACE_UPLOAD_ISSUE_LIMIT,
++  type WorkspaceFileUploadIssue,
++  type WorkspaceFileUploadResult,
++  type WorkspaceFileUploadTarget,
++} from "@/file-explorer/workspace-file-upload";
++
++interface UploadFeedback {
++  batches: number;
++  dismissProgress: DismissToast;
++  result: WorkspaceFileUploadResult;
++}
++
++let activeFeedback: UploadFeedback | null = null;
++
++function issueMessage(t: TFunction, issue: WorkspaceFileUploadIssue): string {
++  const { name } = issue;
++  switch (issue.reason) {
++    case "tooLarge": {
++      const limit = WORKSPACE_FILE_UPLOAD_MAX_BYTES / (1024 * 1024);
++      return t("workspace.fileExplorer.upload.tooLarge", { name, limit });
++    }
++    case "readFailed":
++      return t("workspace.fileExplorer.upload.readFailed", { name });
++    case "rejected": {
++      const error = issue.error ?? t("workspace.fileExplorer.upload.rejectedReason");
++      return t("workspace.fileExplorer.upload.rejected", { name, error });
++    }
++    case "unconfirmed": {
++      const { cwd, parentPath } = issue;
++      const path =
++        parentPath === "."
++          ? cwd
++          : t("workspace.fileExplorer.upload.destination", { cwd, parentPath });
++      return t("workspace.fileExplorer.upload.unconfirmed", { name, path });
++    }
++  }
++}
++
++function UploadProblemToast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
++  const { t } = useTranslation();
++  return (
++    <View style={styles.problem}>
++      <Text style={styles.message}>{message}</Text>
++      <Button size="sm" variant="ghost" onPress={onDismiss}>
++        {t("common.actions.dismiss")}
++      </Button>
++    </View>
++  );
++}
++
++function showUploadProblem(toast: ToastApi, message: string, variant: "error" | "warning") {
++  // This content is created once per report, outside React's render cycle. The click closes
++  // this particular toast rather than whichever toast happens to be visible at the time.
++  const dismiss: DismissToast = toast.show(
++    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop
++    <UploadProblemToast message={message} onDismiss={() => dismiss()} />,
++    { variant, layout: "action", durationMs: null },
++  );
++}
++
++function showUploadResult(toast: ToastApi, t: TFunction, result: WorkspaceFileUploadResult) {
++  const { uploaded, failed, skippedDirectories, issues } = result;
++  if (failed === 0 && skippedDirectories === 0) {
++    toast.show(t("workspace.fileExplorer.upload.success", { uploaded }), { variant: "success" });
++    return;
++  }
++
++  const problems = failed + skippedDirectories;
++  const lines = [t("workspace.fileExplorer.upload.summary", { uploaded, problems })];
++  if (skippedDirectories > 0) {
++    lines.push(t("workspace.fileExplorer.upload.foldersSkipped", { skipped: skippedDirectories }));
++  }
++  for (const issue of issues) lines.push(issueMessage(t, issue));
++  const remaining = failed - issues.length;
++  if (remaining > 0) {
++    lines.push(t("workspace.fileExplorer.upload.moreIssues", { remaining }));
++  }
++  showUploadProblem(toast, lines.join("\n"), uploaded > 0 ? "warning" : "error");
++}
++
++async function reportUpload(
++  toast: ToastApi,
++  t: TFunction,
++  target: WorkspaceFileUploadTarget,
++  files: readonly File[],
++  skippedDirectories: readonly string[],
++) {
++  if (files.length === 0 && skippedDirectories.length === 0) return;
++  if (activeFeedback === null) {
++    activeFeedback = {
++      batches: 0,
++      dismissProgress: toast.show(t("workspace.fileExplorer.upload.uploading"), {
++        variant: "info",
++        durationMs: null,
++      }),
++      result: { uploaded: 0, failed: 0, skippedDirectories: 0, issues: [] },
++    };
++  }
++  const feedback = activeFeedback;
++  feedback.batches += 1;
++
++  // Keep one report for overlapping batches so the first failure is not replaced by the next
++  // batch's progress toast. The queue and report survive switching or unmounting the pane.
++  const batch = await enqueueWorkspaceFileUpload({ target, files, skippedDirectories });
++  feedback.result.uploaded += batch.uploaded;
++  feedback.result.failed += batch.failed;
++  feedback.result.skippedDirectories += batch.skippedDirectories;
++  const space = WORKSPACE_UPLOAD_ISSUE_LIMIT - feedback.result.issues.length;
++  if (space > 0) feedback.result.issues.push(...batch.issues.slice(0, space));
++  feedback.batches -= 1;
++  if (feedback.batches !== 0) return;
++
++  feedback.dismissProgress();
++  showUploadResult(toast, t, feedback.result);
++  activeFeedback = null;
++}
++
++export function useWorkspaceFileUpload() {
++  const toast = useToast();
++  const { t } = useTranslation();
++  const drop = useCallback(
++    (
++      target: WorkspaceFileUploadTarget,
++      files: readonly File[],
++      skippedDirectories: readonly string[],
++    ) => {
++      void reportUpload(toast, t, target, files, skippedDirectories);
++    },
++    [t, toast],
++  );
++
++  const pick = useCallback(
++    function pick(target: WorkspaceFileUploadTarget) {
++      if (!isWeb) return;
++      const destination = { ...target };
++      const input = document.createElement("input");
++      input.type = "file";
++      input.multiple = true;
++      input.hidden = true;
++      input.addEventListener(
++        "change",
++        () => {
++          const files = Array.from(input.files ?? []);
++          input.remove();
++          drop(destination, files, []);
++        },
++        { once: true },
++      );
++      input.addEventListener("cancel", () => input.remove(), { once: true });
++      document.body.appendChild(input);
++      try {
++        // Open Chromium's OS picker within the originating press. File objects expose size before
++        // reading and do not require piping local paths or base64 through the desktop bridge.
++        input.showPicker();
++      } catch {
++        input.remove();
++        showUploadProblem(toast, t("workspace.fileExplorer.upload.pickerFailed"), "error");
++      }
++    },
++    [drop, t, toast],
++  );
++
++  return { pick, drop };
++}
++
++const styles = StyleSheet.create((theme) => ({
++  problem: {
++    alignItems: "flex-end",
++    gap: theme.spacing[2],
++  },
++  message: {
++    alignSelf: "stretch",
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++}));
 diff --git a/packages/app/src/i18n/i18next.ts b/packages/app/src/i18n/i18next.ts
 index ccbfb8da461ac7b9ab603730e753a419b82d1e62..418eaae3acbb498a06d4cdd2002d275cb11b55be 100644
 --- a/packages/app/src/i18n/i18next.ts
@@ -6463,10 +7861,40 @@ index e8244f771227a2fe266ae8800d1a3de377c9aa32..aeb66542fd36199f9ff7d8e3dc8ee01e
      expect(en.workspace.tabs.actions.restorePane).toBe("Restore pane");
      expect(en.branchSwitcher.triggerTooltip).toBe("Switch workspace branch");
 diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
-index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..df265afa9fff8f5937d5bdc44ac237b434586066 100644
+index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..2a1944ad66ddf2e9d45c7441f040b2e10532797d 100644
 --- a/packages/app/src/i18n/resources/ar.ts
 +++ b/packages/app/src/i18n/resources/ar.ts
-@@ -784,6 +784,9 @@ export const ar: TranslationResources = {
+@@ -573,6 +573,7 @@ export const ar: TranslationResources = {
+       moreActions: "المزيد من الإجراءات",
+       newFile: "ملف جديد",
+       newFolder: "مجلد جديد",
++      uploadFiles: "رفع الملفات",
+       collapseFolder: "طي المجلد",
+       rename: "إعادة تسمية",
+       duplicate: "تكرار",
+@@ -594,6 +595,21 @@ export const ar: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "أفلت الملفات في {{path}}",
++        uploading: "جارٍ رفع الملفات…",
++        success: "الملفات التي تم رفعها: {{uploaded}}",
++        summary: "الملفات التي تم رفعها: {{uploaded}} · المشكلات: {{problems}}",
++        foldersSkipped: "المجلدات التي تم تخطيها: {{skipped}}. أفلت ملفات منفردة بدلاً منها.",
++        tooLarge: "{{name}}: اختر ملفًا لا يتجاوز حجمه {{limit}} ميبيبايت.",
++        readFailed: "{{name}}: تعذرت قراءة الملف. تحقق من أنه لا يزال متاحًا ويمكن قراءته.",
++        rejected: "{{name}} — {{error}}",
++        rejectedReason: "رفض المضيف رفع الملف. تحقق من اسم الملف ووجهته.",
++        destination: "{{parentPath}} ضمن {{cwd}}",
++        unconfirmed: "{{name}}: لم يتم تأكيد رفع الملف. تحقق من {{path}} قبل المحاولة مرة أخرى.",
++        moreIssues: "مشكلات أخرى في الملفات: {{remaining}}",
++        pickerFailed: "تعذر فتح منتقي الملفات. حاول مرة أخرى أو أفلت الملفات في لوحة الملفات.",
++      },
+       filter: {
+         placeholder: "البحث في الملفات",
+         clear: "مسح البحث",
+@@ -784,6 +800,9 @@ export const ar: TranslationResources = {
          closeBelow: "إغلاق علامات التبويب أدناه",
          closeLeft: "بالقرب من اليسار",
          closeRight: "قريب من اليمين",
@@ -6476,7 +7904,7 @@ index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..df265afa9fff8f5937d5bdc44ac237b4
          closeOthers: "أغلق علامات التبويب الأخرى",
          moveToMain: "Move to main panel",
          reloadAgent: "إعادة تحميل الوكيل",
-@@ -891,6 +894,8 @@ export const ar: TranslationResources = {
+@@ -891,6 +910,8 @@ export const ar: TranslationResources = {
        actions: {
          copyUrl: "نسخ الرابط",
          openService: "عرض الخدمة",
@@ -6486,10 +7914,41 @@ index 52ce1584402a96a018ccc727f2ff6bb5a6c42ef5..df265afa9fff8f5937d5bdc44ac237b4
          run: "يجري",
          stop: "إيقاف",
 diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
-index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..695f591d498afcf872151376376cf55e282803c5 100644
+index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..0c6247b479026e07ab3dfc17d7064f000159e6f0 100644
 --- a/packages/app/src/i18n/resources/en.ts
 +++ b/packages/app/src/i18n/resources/en.ts
-@@ -783,6 +783,9 @@ export const en = {
+@@ -572,6 +572,7 @@ export const en = {
+       moreActions: "More actions",
+       newFile: "New file",
+       newFolder: "New folder",
++      uploadFiles: "Upload files",
+       collapseFolder: "Collapse folder",
+       rename: "Rename",
+       duplicate: "Duplicate",
+@@ -593,6 +594,22 @@ export const en = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "Drop files in {{path}}",
++        uploading: "Uploading files…",
++        success: "Files uploaded: {{uploaded}}",
++        summary: "Files uploaded: {{uploaded}} · Issues: {{problems}}",
++        foldersSkipped: "Folders skipped: {{skipped}}. Drop individual files instead.",
++        tooLarge: "{{name}}: Choose a file no larger than {{limit}} MiB.",
++        readFailed:
++          "{{name}}: Could not read the file. Check that it is still available and readable.",
++        rejected: "{{name}}: {{error}}",
++        rejectedReason: "The host rejected the upload. Check the file name and destination.",
++        destination: "{{parentPath}} in {{cwd}}",
++        unconfirmed: "{{name}}: Upload not confirmed. Check {{path}} before trying again.",
++        moreIssues: "More file issues: {{remaining}}",
++        pickerFailed: "Could not open the file picker. Try again or drop files into Files.",
++      },
+       filter: {
+         placeholder: "Search files",
+         clear: "Clear search",
+@@ -783,6 +800,9 @@ export const en = {
          closeBelow: "Close tabs below",
          closeLeft: "Close to the left",
          closeRight: "Close to the right",
@@ -6499,7 +7958,7 @@ index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..695f591d498afcf872151376376cf55e
          closeOthers: "Close other tabs",
          moveToMain: "Move to main panel",
          reloadAgent: "Reload agent",
-@@ -888,6 +891,8 @@ export const en = {
+@@ -888,6 +908,8 @@ export const en = {
        actions: {
          copyUrl: "Copy URL",
          openService: "View service",
@@ -6509,10 +7968,43 @@ index 3b9ba5bf0858b03b8b7d5a7e79a27928ab8f8ea5..695f591d498afcf872151376376cf55e
          run: "Run",
          stop: "Stop",
 diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
-index 3ab451a23dc7806550ce80ba804afc3107a6013a..0a1788f36c0d35d0e655d9295969cd15959e7e59 100644
+index 3ab451a23dc7806550ce80ba804afc3107a6013a..bf33b0420f2ee953d5145785d7eb1c0bcd104908 100644
 --- a/packages/app/src/i18n/resources/es.ts
 +++ b/packages/app/src/i18n/resources/es.ts
-@@ -790,6 +790,9 @@ export const es: TranslationResources = {
+@@ -579,6 +579,7 @@ export const es: TranslationResources = {
+       moreActions: "Más acciones",
+       newFile: "Nuevo archivo",
+       newFolder: "Nueva carpeta",
++      uploadFiles: "Subir archivos",
+       collapseFolder: "Contraer carpeta",
+       rename: "Renombrar",
+       duplicate: "Duplicar",
+@@ -600,6 +601,24 @@ export const es: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "Suelta los archivos en {{path}}",
++        uploading: "Subiendo archivos…",
++        success: "Archivos subidos: {{uploaded}}",
++        summary: "Archivos subidos: {{uploaded}} · Incidencias: {{problems}}",
++        foldersSkipped: "Carpetas omitidas: {{skipped}}. Suelta archivos individuales en su lugar.",
++        tooLarge: "{{name}}: Elige un archivo de {{limit}} MiB como máximo.",
++        readFailed:
++          "{{name}}: No se pudo leer el archivo. Comprueba que siga disponible y se pueda leer.",
++        rejected: "{{name}} — {{error}}",
++        rejectedReason: "El host rechazó la subida. Comprueba el nombre del archivo y el destino.",
++        destination: "{{parentPath}} dentro de {{cwd}}",
++        unconfirmed:
++          "{{name}}: No se confirmó la subida. Comprueba {{path}} antes de volver a intentarlo.",
++        moreIssues: "Otras incidencias con archivos: {{remaining}}",
++        pickerFailed:
++          "No se pudo abrir el selector. Vuelve a intentarlo o suelta los archivos en el panel Archivos.",
++      },
+       filter: {
+         placeholder: "Buscar archivos",
+         clear: "Borrar búsqueda",
+@@ -790,6 +809,9 @@ export const es: TranslationResources = {
          closeBelow: "Cerrar pestañas a continuación",
          closeLeft: "Cerrar pestañas a la izquierda",
          closeRight: "Cerrar pestañas a la derecha",
@@ -6522,7 +8014,7 @@ index 3ab451a23dc7806550ce80ba804afc3107a6013a..0a1788f36c0d35d0e655d9295969cd15
          closeOthers: "Cerrar otras pestañas",
          moveToMain: "Mover al panel principal",
          reloadAgent: "Recargar agente",
-@@ -899,6 +902,8 @@ export const es: TranslationResources = {
+@@ -899,6 +921,8 @@ export const es: TranslationResources = {
        actions: {
          copyUrl: "Copiar URL",
          openService: "Ver servicio",
@@ -6532,10 +8024,44 @@ index 3ab451a23dc7806550ce80ba804afc3107a6013a..0a1788f36c0d35d0e655d9295969cd15
          run: "Correr",
          stop: "Detener",
 diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
-index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..d12b6bbdaf8a1986e1c697fc92c932e70eeb09b1 100644
+index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..31b2097a29375c4cbd32cc1699a5a75db0dd3eed 100644
 --- a/packages/app/src/i18n/resources/fr.ts
 +++ b/packages/app/src/i18n/resources/fr.ts
-@@ -790,6 +790,9 @@ export const fr: TranslationResources = {
+@@ -578,6 +578,7 @@ export const fr: TranslationResources = {
+       moreActions: "Plus d’actions",
+       newFile: "Nouveau fichier",
+       newFolder: "Nouveau dossier",
++      uploadFiles: "Téléverser des fichiers",
+       collapseFolder: "Replier le dossier",
+       rename: "Renommer",
+       duplicate: "Dupliquer",
+@@ -599,6 +600,25 @@ export const fr: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "Déposez les fichiers dans {{path}}",
++        uploading: "Téléversement des fichiers…",
++        success: "Fichiers téléversés : {{uploaded}}",
++        summary: "Fichiers téléversés : {{uploaded}} · Problèmes : {{problems}}",
++        foldersSkipped:
++          "Dossiers ignorés : {{skipped}}. Déposez des fichiers individuels à la place.",
++        tooLarge: "{{name}} : choisissez un fichier de {{limit}} Mio au maximum.",
++        readFailed:
++          "{{name}} : lecture impossible. Vérifiez que le fichier est toujours disponible et lisible.",
++        rejected: "{{name}} : {{error}}",
++        rejectedReason:
++          "L’hôte a refusé le téléversement. Vérifiez le nom du fichier et sa destination.",
++        destination: "{{parentPath}} dans {{cwd}}",
++        unconfirmed: "{{name}} : téléversement non confirmé. Vérifiez {{path}} avant de réessayer.",
++        moreIssues: "Autres problèmes avec des fichiers : {{remaining}}",
++        pickerFailed:
++          "Impossible d’ouvrir le sélecteur de fichiers. Réessayez ou déposez les fichiers dans le panneau Fichiers.",
++      },
+       filter: {
+         placeholder: "Rechercher des fichiers",
+         clear: "Effacer la recherche",
+@@ -790,6 +810,9 @@ export const fr: TranslationResources = {
          closeBelow: "Fermer les onglets en dessous",
          closeLeft: "Fermer les onglets à gauche",
          closeRight: "Fermer les onglets à droite",
@@ -6545,7 +8071,7 @@ index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..d12b6bbdaf8a1986e1c697fc92c932e7
          closeOthers: "Fermer les autres onglets",
          moveToMain: "Déplacer vers le panneau principal",
          reloadAgent: "Recharger l’agent",
-@@ -900,6 +903,8 @@ export const fr: TranslationResources = {
+@@ -900,6 +923,8 @@ export const fr: TranslationResources = {
        actions: {
          copyUrl: "Copier l’URL",
          openService: "Voir le service",
@@ -6555,10 +8081,45 @@ index f7a245358f9e05b1acb0c810603f7b3fbfb6b858..d12b6bbdaf8a1986e1c697fc92c932e7
          run: "Lancer",
          stop: "Arrêter",
 diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
-index 1f81ec2e378754bf0de40a89ba709f59fde25f21..5f0a9824ee1ec261b8d009d4a378ffc15d7ec663 100644
+index 1f81ec2e378754bf0de40a89ba709f59fde25f21..8386246631897913b0fea045e5fb46f404977452 100644
 --- a/packages/app/src/i18n/resources/ja.ts
 +++ b/packages/app/src/i18n/resources/ja.ts
-@@ -790,6 +790,9 @@ export const ja: TranslationResources = {
+@@ -579,6 +579,7 @@ export const ja: TranslationResources = {
+       moreActions: "その他のアクション",
+       newFile: "新規ファイル",
+       newFolder: "新規フォルダ",
++      uploadFiles: "ファイルをアップロード",
+       collapseFolder: "フォルダを折りたたむ",
+       rename: "名前を変更",
+       duplicate: "複製",
+@@ -600,6 +601,26 @@ export const ja: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "{{path}} にファイルをドロップ",
++        uploading: "ファイルをアップロード中…",
++        success: "アップロード済み: {{uploaded}} 件",
++        summary: "アップロード済み: {{uploaded}} 件 · 問題: {{problems}} 件",
++        foldersSkipped:
++          "スキップしたフォルダー: {{skipped}} 件。フォルダーではなく個別のファイルをドロップしてください。",
++        tooLarge: "{{name}}: {{limit}} MiB 以下のファイルを選んでください。",
++        readFailed:
++          "{{name}}: ファイルを読み込めませんでした。ファイルが存在し、読み取り可能か確認してください。",
++        rejected: "{{name}}: {{error}}",
++        rejectedReason:
++          "ホストがアップロードを拒否しました。ファイル名とアップロード先を確認してください。",
++        destination: "{{cwd}} 内の {{parentPath}}",
++        unconfirmed:
++          "{{name}}: アップロードを確認できませんでした。再試行する前に {{path}} を確認してください。",
++        moreIssues: "その他のファイルの問題: {{remaining}} 件",
++        pickerFailed:
++          "ファイル選択画面を開けませんでした。再試行するか、ファイルパネルにファイルをドロップしてください。",
++      },
+       filter: {
+         placeholder: "ファイルを検索",
+         clear: "検索をクリア",
+@@ -790,6 +811,9 @@ export const ja: TranslationResources = {
          closeBelow: "下のタブを閉じる",
          closeLeft: "左のタブを閉じる",
          closeRight: "右のタブを閉じる",
@@ -6568,7 +8129,7 @@ index 1f81ec2e378754bf0de40a89ba709f59fde25f21..5f0a9824ee1ec261b8d009d4a378ffc1
          closeOthers: "他のタブを閉じる",
          moveToMain: "メインパネルへ移動",
          reloadAgent: "エージェントを再読み込み",
-@@ -895,6 +898,8 @@ export const ja: TranslationResources = {
+@@ -895,6 +919,8 @@ export const ja: TranslationResources = {
        actions: {
          copyUrl: "URLをコピー",
          openService: "サービスを表示",
@@ -6578,10 +8139,42 @@ index 1f81ec2e378754bf0de40a89ba709f59fde25f21..5f0a9824ee1ec261b8d009d4a378ffc1
          run: "実行",
          stop: "停止",
 diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
-index a28d5dbba1400b9886e0ed732353435c2328b768..8c73c63d1c4deb7a464cd795fde082f3e38dfce1 100644
+index a28d5dbba1400b9886e0ed732353435c2328b768..437f44f6a54cbc7ab1f56a64e06e803fbd38d64f 100644
 --- a/packages/app/src/i18n/resources/ko.ts
 +++ b/packages/app/src/i18n/resources/ko.ts
-@@ -785,6 +785,9 @@ export const ko: TranslationResources = {
+@@ -574,6 +574,7 @@ export const ko: TranslationResources = {
+       moreActions: "추가 작업",
+       newFile: "새 파일",
+       newFolder: "새 폴더",
++      uploadFiles: "파일 업로드",
+       collapseFolder: "폴더 접기",
+       rename: "이름 바꾸기",
+       duplicate: "복제",
+@@ -595,6 +596,23 @@ export const ko: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "{{path}}에 파일 놓기",
++        uploading: "파일 업로드 중…",
++        success: "업로드한 파일: {{uploaded}}개",
++        summary: "업로드한 파일: {{uploaded}}개 · 문제: {{problems}}건",
++        foldersSkipped: "건너뛴 폴더: {{skipped}}개. 폴더 대신 개별 파일을 놓으세요.",
++        tooLarge: "{{name}}: {{limit}} MiB 이하의 파일을 선택하세요.",
++        readFailed:
++          "{{name}}: 파일을 읽을 수 없습니다. 파일이 여전히 있고 읽을 수 있는지 확인하세요.",
++        rejected: "{{name}}: {{error}}",
++        rejectedReason: "호스트가 업로드를 거부했습니다. 파일 이름과 저장 위치를 확인하세요.",
++        destination: "{{cwd}}의 {{parentPath}}",
++        unconfirmed:
++          "{{name}}: 업로드를 확인하지 못했습니다. 다시 시도하기 전에 {{path}}을(를) 확인하세요.",
++        moreIssues: "그 외 파일 문제: {{remaining}}건",
++        pickerFailed: "파일 선택기를 열 수 없습니다. 다시 시도하거나 파일 패널에 파일을 놓으세요.",
++      },
+       filter: {
+         placeholder: "파일 검색",
+         clear: "검색 지우기",
+@@ -785,6 +803,9 @@ export const ko: TranslationResources = {
          closeBelow: "아래쪽 탭 닫기",
          closeLeft: "왼쪽 탭 닫기",
          closeRight: "오른쪽 탭 닫기",
@@ -6591,7 +8184,7 @@ index a28d5dbba1400b9886e0ed732353435c2328b768..8c73c63d1c4deb7a464cd795fde082f3
          closeOthers: "다른 탭 닫기",
          moveToMain: "기본 패널로 이동",
          reloadAgent: "에이전트 다시 로드",
-@@ -891,6 +894,8 @@ export const ko: TranslationResources = {
+@@ -891,6 +912,8 @@ export const ko: TranslationResources = {
        actions: {
          copyUrl: "URL 복사",
          openService: "서비스 보기",
@@ -6601,10 +8194,44 @@ index a28d5dbba1400b9886e0ed732353435c2328b768..8c73c63d1c4deb7a464cd795fde082f3
          run: "실행",
          stop: "중지",
 diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
-index 937adde0c9cb2b9837c41f1052e308322f35ac86..13e46eab9a76b9d675e99e6b2925e6190552c9cf 100644
+index 937adde0c9cb2b9837c41f1052e308322f35ac86..b577ca81841f3af1937a9b2fd6311b86c9257909 100644
 --- a/packages/app/src/i18n/resources/pt-BR.ts
 +++ b/packages/app/src/i18n/resources/pt-BR.ts
-@@ -789,6 +789,9 @@ export const ptBR: TranslationResources = {
+@@ -578,6 +578,7 @@ export const ptBR: TranslationResources = {
+       moreActions: "Mais ações",
+       newFile: "Novo arquivo",
+       newFolder: "Nova pasta",
++      uploadFiles: "Enviar arquivos",
+       collapseFolder: "Recolher pasta",
+       rename: "Renomear",
+       duplicate: "Duplicar",
+@@ -599,6 +600,25 @@ export const ptBR: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "Solte os arquivos em {{path}}",
++        uploading: "Enviando arquivos…",
++        success: "Arquivos enviados: {{uploaded}}",
++        summary: "Arquivos enviados: {{uploaded}} · Problemas: {{problems}}",
++        foldersSkipped:
++          "Pastas ignoradas: {{skipped}}. Solte arquivos individuais em vez de pastas.",
++        tooLarge: "{{name}}: escolha um arquivo de até {{limit}} MiB.",
++        readFailed:
++          "{{name}}: não foi possível ler o arquivo. Verifique se ele ainda está disponível e pode ser lido.",
++        rejected: "{{name}}: {{error}}",
++        rejectedReason: "O host recusou o envio. Verifique o nome do arquivo e o destino.",
++        destination: "{{parentPath}} em {{cwd}}",
++        unconfirmed:
++          "{{name}}: envio não confirmado. Verifique {{path}} antes de tentar novamente.",
++        moreIssues: "Outros problemas com arquivos: {{remaining}}",
++        pickerFailed:
++          "Não foi possível abrir o seletor. Tente novamente ou solte os arquivos no painel Arquivos.",
++      },
+       filter: {
+         placeholder: "Buscar arquivos",
+         clear: "Limpar busca",
+@@ -789,6 +809,9 @@ export const ptBR: TranslationResources = {
          closeBelow: "Fechar abas abaixo",
          closeLeft: "Fechar à esquerda",
          closeRight: "Fechar à direita",
@@ -6614,7 +8241,7 @@ index 937adde0c9cb2b9837c41f1052e308322f35ac86..13e46eab9a76b9d675e99e6b2925e619
          closeOthers: "Fechar outras abas",
          moveToMain: "Mover para o painel principal",
          reloadAgent: "Recarregar agente",
-@@ -895,6 +898,8 @@ export const ptBR: TranslationResources = {
+@@ -895,6 +918,8 @@ export const ptBR: TranslationResources = {
        actions: {
          copyUrl: "Copiar URL",
          openService: "Ver serviço",
@@ -6624,10 +8251,43 @@ index 937adde0c9cb2b9837c41f1052e308322f35ac86..13e46eab9a76b9d675e99e6b2925e619
          run: "Executar",
          stop: "Parar",
 diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
-index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..dc44cd6a70aa003a4614ed3c1a47508d370afdce 100644
+index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..cc96c669b5df35b056fac3300c52bb553a599203 100644
 --- a/packages/app/src/i18n/resources/ru.ts
 +++ b/packages/app/src/i18n/resources/ru.ts
-@@ -792,6 +792,9 @@ export const ru: TranslationResources = {
+@@ -579,6 +579,7 @@ export const ru: TranslationResources = {
+       moreActions: "Дополнительные действия",
+       newFile: "Новый файл",
+       newFolder: "Новая папка",
++      uploadFiles: "Загрузить файлы",
+       collapseFolder: "Свернуть папку",
+       rename: "Переименовать",
+       duplicate: "Создать копию",
+@@ -600,6 +601,24 @@ export const ru: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "Перетащите файлы в {{path}}",
++        uploading: "Загрузка файлов…",
++        success: "Загружено файлов: {{uploaded}}",
++        summary: "Загружено файлов: {{uploaded}} · Проблем: {{problems}}",
++        foldersSkipped: "Пропущено папок: {{skipped}}. Перетащите отдельные файлы вместо папок.",
++        tooLarge: "{{name}}: выберите файл размером не более {{limit}} МиБ.",
++        readFailed:
++          "{{name}}: не удалось прочитать файл. Убедитесь, что файл всё ещё доступен для чтения.",
++        rejected: "{{name}}: {{error}}",
++        rejectedReason: "Хост отклонил загрузку. Проверьте имя файла и папку назначения.",
++        destination: "{{parentPath}} в {{cwd}}",
++        unconfirmed:
++          "{{name}}: загрузка не подтверждена. Проверьте {{path}}, прежде чем повторить попытку.",
++        moreIssues: "Других проблем с файлами: {{remaining}}",
++        pickerFailed:
++          "Не удалось открыть окно выбора файлов. Повторите попытку или перетащите файлы на панель «Файлы».",
++      },
+       filter: {
+         placeholder: "Поиск файлов",
+         clear: "Очистить поиск",
+@@ -792,6 +811,9 @@ export const ru: TranslationResources = {
          closeBelow: "Закрыть вкладки ниже",
          closeLeft: "Закрыть вкладки слева",
          closeRight: "Закрыть вкладки справа",
@@ -6637,7 +8297,7 @@ index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..dc44cd6a70aa003a4614ed3c1a47508d
          closeOthers: "Закрыть другие вкладки",
          moveToMain: "Переместить на основную панель",
          reloadAgent: "Перезагрузить агента",
-@@ -900,6 +903,8 @@ export const ru: TranslationResources = {
+@@ -900,6 +922,8 @@ export const ru: TranslationResources = {
        actions: {
          copyUrl: "Скопировать URL",
          openService: "Открыть сервис",
@@ -6647,10 +8307,40 @@ index 7066f7d4a45ab45d8ef37fc4598997b198c0a4d5..dc44cd6a70aa003a4614ed3c1a47508d
          run: "Запустить",
          stop: "Остановить",
 diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
-index da432a23006449bc6636f80a6f1c054fa7efbb27..db909b1bfa941b0f7fcb4ac7d2e63139de2d0283 100644
+index da432a23006449bc6636f80a6f1c054fa7efbb27..324f39f98e08139e4cf988460fb7b1404343871d 100644
 --- a/packages/app/src/i18n/resources/zh-CN.ts
 +++ b/packages/app/src/i18n/resources/zh-CN.ts
-@@ -784,6 +784,9 @@ export const zhCN: TranslationResources = {
+@@ -573,6 +573,7 @@ export const zhCN: TranslationResources = {
+       moreActions: "更多操作",
+       newFile: "新建文件",
+       newFolder: "新建文件夹",
++      uploadFiles: "上传文件",
+       collapseFolder: "折叠文件夹",
+       rename: "重命名",
+       duplicate: "复制",
+@@ -594,6 +595,21 @@ export const zhCN: TranslationResources = {
+       },
+     },
+     fileExplorer: {
++      upload: {
++        dropTarget: "将文件拖放到 {{path}}",
++        uploading: "正在上传文件…",
++        success: "已上传 {{uploaded}} 个文件",
++        summary: "已上传 {{uploaded}} 个文件 · {{problems}} 项问题",
++        foldersSkipped: "已跳过 {{skipped}} 个文件夹。请拖放单个文件，而不是文件夹。",
++        tooLarge: "{{name}}：请选择不超过 {{limit}} MiB 的文件。",
++        readFailed: "{{name}}：无法读取文件。请确认文件仍然存在且可读取。",
++        rejected: "{{name}}：{{error}}",
++        rejectedReason: "主机拒绝了上传。请检查文件名和目标位置。",
++        destination: "{{cwd}} 中的 {{parentPath}}",
++        unconfirmed: "{{name}}：未确认上传成功。请先检查 {{path}}，再重试。",
++        moreIssues: "另有 {{remaining}} 个文件遇到问题",
++        pickerFailed: "无法打开文件选择器。请重试，或将文件拖放到“文件”面板。",
++      },
+       filter: {
+         placeholder: "搜索文件",
+         clear: "清除搜索",
+@@ -784,6 +800,9 @@ export const zhCN: TranslationResources = {
          closeBelow: "关闭下方标签",
          closeLeft: "关闭左侧标签",
          closeRight: "关闭右侧标签",
@@ -6660,7 +8350,7 @@ index da432a23006449bc6636f80a6f1c054fa7efbb27..db909b1bfa941b0f7fcb4ac7d2e63139
          closeOthers: "关闭其他标签",
          moveToMain: "移至主面板",
          reloadAgent: "重新加载 Agent",
-@@ -887,6 +890,8 @@ export const zhCN: TranslationResources = {
+@@ -887,6 +906,8 @@ export const zhCN: TranslationResources = {
        actions: {
          copyUrl: "复制 URL",
          openService: "查看服务",
@@ -9151,6 +10841,74 @@ index 5e9cc2119d134a0467d7e11105c2427303be38e5..2428b5bcf13bc8b475870ce7671eac69
  const DesktopSidebarStorageSchema = z.strictObject({
    agentListOpen: z.boolean().optional(),
    focusModeEnabled: z.boolean().optional(),
+diff --git a/packages/app/src/stores/session-store.ts b/packages/app/src/stores/session-store.ts
+index c4c5eed6fc885ae2a73c66a41228a9f820f83cba..40e0f16168f16ad0d3d5dbad51a2f0f50452dace 100644
+--- a/packages/app/src/stores/session-store.ts
++++ b/packages/app/src/stores/session-store.ts
+@@ -945,6 +945,7 @@ function isSessionServerInfoUnchanged(input: {
+   nextVersion: string | null;
+   nextMachineKind: string | null;
+   nextDesktopManaged: boolean | undefined;
++  nextPermissions: DaemonServerInfo["permissions"];
+   nextCapabilities: ServerCapabilities | undefined;
+   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
+   nextServerId: string;
+@@ -958,17 +959,32 @@ function isSessionServerInfoUnchanged(input: {
+     nextCapabilities,
+     nextFeatures,
+   } = input;
+-  const prevHostname = currentServerInfo?.hostname?.trim() || null;
+-  const prevVersion = currentServerInfo?.version?.trim() || null;
+-  const prevMachineKind = currentServerInfo?.machineKind?.trim() || null;
++  if (!currentServerInfo) return false;
++  const prevHostname = currentServerInfo.hostname?.trim() || null;
++  const prevVersion = currentServerInfo.version?.trim() || null;
++  const prevMachineKind = currentServerInfo.machineKind?.trim() || null;
+   return (
+-    currentServerInfo?.serverId === input.nextServerId &&
++    currentServerInfo.serverId === input.nextServerId &&
+     prevHostname === nextHostname &&
+     prevVersion === nextVersion &&
+     prevMachineKind === nextMachineKind &&
+-    currentServerInfo?.desktopManaged === nextDesktopManaged &&
+-    areServerCapabilitiesEqual(currentServerInfo?.capabilities, nextCapabilities) &&
+-    areServerInfoFeaturesEqual(currentServerInfo?.features, nextFeatures)
++    currentServerInfo.desktopManaged === nextDesktopManaged &&
++    equalPermissions(currentServerInfo.permissions, input.nextPermissions) &&
++    areServerCapabilitiesEqual(currentServerInfo.capabilities, nextCapabilities) &&
++    areServerInfoFeaturesEqual(currentServerInfo.features, nextFeatures)
++  );
++}
++
++function equalPermissions(
++  left: DaemonServerInfo["permissions"],
++  right: DaemonServerInfo["permissions"],
++): boolean {
++  return (
++    left === right ||
++    (left !== undefined &&
++      right !== undefined &&
++      left.length === right.length &&
++      left.every((permission, i) => permission === right[i]))
+   );
+ }
+ 
+@@ -1116,6 +1132,7 @@ export const useSessionStore = create<SessionStore>()(
+               nextVersion,
+               nextMachineKind,
+               nextDesktopManaged,
++              nextPermissions: info.permissions,
+               nextCapabilities,
+               nextFeatures,
+               nextServerId: info.serverId,
+@@ -1138,6 +1155,7 @@ export const useSessionStore = create<SessionStore>()(
+                   ...(nextDesktopManaged !== undefined
+                     ? { desktopManaged: nextDesktopManaged }
+                     : {}),
++                  ...(info.permissions ? { permissions: info.permissions } : {}),
+                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
+                   ...(nextFeatures ? { features: nextFeatures } : {}),
+                 },
 diff --git a/packages/app/src/stores/workspace-layout-actions.ts b/packages/app/src/stores/workspace-layout-actions.ts
 index 9356529969f641ed22fbcbe37e0ae7d16016ff0c..76ac5747dc582155adbe1ff3b9085810ec978ad9 100644
 --- a/packages/app/src/stores/workspace-layout-actions.ts

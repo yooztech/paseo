@@ -89,6 +89,112 @@ index 0448a088f4becfa697e1c8048051200101039ea3..3993b7c94b3ca0ea5f020282793f4f9d
    await page.keyboard.press("Shift+Tab");
    await expect(toggle).toBeFocused();
  }
+diff --git a/packages/desktop/e2e/files-upload.spec.ts b/packages/desktop/e2e/files-upload.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5d97f1d5f0b5dc0ca7d9e7dc11f4c63d6933be3
+--- /dev/null
++++ b/packages/desktop/e2e/files-upload.spec.ts
+@@ -0,0 +1,100 @@
++import { mkdir, readFile, writeFile } from "node:fs/promises";
++import path from "node:path";
++import { expect, test } from "../../app/e2e/support/fixtures";
++import { daemonWsRoutePattern } from "../../app/e2e/support/helpers/daemon-port";
++import { openFileExplorer } from "../../app/e2e/support/helpers/file-explorer";
++import { installDesktopRuntime } from "./support/runtime";
++
++test("Files uploads picked and dropped bytes to the indicated directory without replacing files", async ({
++  page,
++  withWorkspace,
++}, testInfo) => {
++  await installDesktopRuntime(page, { serverId: "a-different-desktop-host" });
++  const workspace = await withWorkspace({ prefix: "files-upload-" });
++  const folderPath = path.join(workspace.repoPath, "incoming");
++  await mkdir(folderPath);
++  await writeFile(path.join(folderPath, "keep.txt"), "original");
++  await workspace.navigateTo();
++  await openFileExplorer(page);
++
++  const tree = page.getByTestId("file-explorer-tree-scroll");
++  const folder = tree.getByText("incoming", { exact: true });
++  const bytes = Buffer.from([0, 255, 42, 128]);
++  const chooser = page.waitForEvent("filechooser");
++  await page.getByTestId("files-upload").click();
++  await (
++    await chooser
++  ).setFiles([
++    { name: "binary.bin", mimeType: "application/octet-stream", buffer: bytes },
++    { name: "empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) },
++  ]);
++  await expect(tree.getByText("empty.txt", { exact: true })).toBeVisible();
++  expect(await readFile(path.join(workspace.repoPath, "binary.bin"))).toEqual(bytes);
++  expect(await readFile(path.join(workspace.repoPath, "empty.txt"))).toHaveLength(0);
++
++  await folder.click({ button: "right" });
++  const menuPicker = page.waitForEvent("filechooser");
++  await page.getByRole("menuitem", { name: "Upload files" }).click();
++  await (await menuPicker).setFiles({ name: "picked.txt", mimeType: "text/plain", buffer: bytes });
++  await expect
++    .poll(() => readFile(path.join(folderPath, "picked.txt")).catch(() => null))
++    .toEqual(bytes);
++
++  // CDP supplies disk-backed files, as Chromium would receive from the OS.
++  const sources = testInfo.outputPath("drag-sources");
++  await mkdir(sources, { recursive: true });
++  const conflict = path.join(sources, "keep.txt");
++  const fresh = path.join(sources, "new.bin");
++  await writeFile(conflict, "replacement");
++  await writeFile(fresh, bytes);
++  const bounds = await folder.boundingBox();
++  if (!bounds) throw new Error("The destination folder is not visible");
++  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
++  const data = { items: [], files: [conflict, fresh], dragOperationsMask: 1 };
++  const cdp = await page.context().newCDPSession(page);
++  try {
++    await cdp.send("Input.dispatchDragEvent", { type: "dragEnter", ...point, data });
++    await cdp.send("Input.dispatchDragEvent", { type: "dragOver", ...point, data });
++    const hint = page.getByTestId("files-upload-drop-target");
++    await expect(hint).toContainText("incoming");
++    await testInfo.attach("directory-drop-target", {
++      body: await page.screenshot(),
++      contentType: "image/png",
++    });
++    await cdp.send("Input.dispatchDragEvent", { type: "drop", ...point, data });
++    await expect(hint).toBeHidden();
++  } finally {
++    await cdp.detach();
++  }
++  await expect
++    .poll(() => readFile(path.join(folderPath, "new.bin")).catch(() => null))
++    .toEqual(bytes);
++  expect(await readFile(path.join(folderPath, "keep.txt"), "utf8")).toBe("original");
++  await folder.click();
++  await expect(tree.getByText("new.bin", { exact: true })).toBeVisible();
++});
++
++for (const unavailable of ["older daemon", "read-only session"] as const) {
++  test(`Files offers no upload on a ${unavailable}`, async ({ page, withWorkspace }) => {
++    await installDesktopRuntime(page, { serverId: "another-desktop" });
++    await page.routeWebSocket(daemonWsRoutePattern(), (socket) => {
++      const peer = socket.connectToServer();
++      socket.onMessage((message) => peer.send(message));
++      peer.onMessage((message) => {
++        if (typeof message !== "string") return socket.send(message);
++        const envelope = JSON.parse(message);
++        const info = envelope.message?.payload;
++        if (envelope.message?.type !== "status" || info?.status !== "server_info") {
++          return socket.send(message);
++        }
++        if (unavailable === "older daemon") delete info.features.workspaceFileUpload;
++        else info.permissions = ["workspace.read"];
++        socket.send(JSON.stringify(envelope));
++      });
++    });
++    const workspace = await withWorkspace();
++    await workspace.navigateTo();
++    await openFileExplorer(page);
++    await expect(page.getByTestId("files-upload")).toHaveCount(0);
++  });
++}
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
 index 057fd4a9478ea61a021a5a36494d65e132af10e7..9dc26f2d7d735a7da6d0f5bcb0e173dd0f57717c 100644
 --- a/packages/desktop/electron-builder.yml
