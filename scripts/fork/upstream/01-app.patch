@@ -668,6 +668,152 @@ index 0000000000000000000000000000000000000000..7dc116527beea44064ecb6d518928bc2
 +    }
 +  });
 +}
+diff --git a/packages/app/e2e/browser/plugin-file-panel-examples.spec.ts b/packages/app/e2e/browser/plugin-file-panel-examples.spec.ts
+index 7ef8ca7f11fb22e87209c51309ef574645e3a2a4..c0dbd17fe24ae8c797ce1c9df4c978085035f4c3 100644
+--- a/packages/app/e2e/browser/plugin-file-panel-examples.spec.ts
++++ b/packages/app/e2e/browser/plugin-file-panel-examples.spec.ts
+@@ -1,5 +1,5 @@
+ import { execFileSync } from "node:child_process";
+-import { readFile, writeFile } from "node:fs/promises";
++import { copyFile, readFile, truncate, writeFile } from "node:fs/promises";
+ import path from "node:path";
+ import type { Frame, TestInfo } from "@playwright/test";
+ import { expect, test, type Page } from "../support/fixtures";
+@@ -119,17 +119,20 @@ async function rememberMarkdownViewAcrossReload(page: Page, view: "Preview" | "S
+ 
+ /** The browser's PDF viewer in the mounted frame; a remounted pane leaves old frames detached. */
+ async function pdfViewer(page: Page): Promise<Frame> {
+-  const viewerUrl = /^chrome-extension:\/\/[^/]+\/index\.html$/;
+   const find = () =>
+-    page.frames().find((frame) => !frame.isDetached() && viewerUrl.test(frame.url())) ?? null;
+-  await expect.poll(() => find() !== null).toBe(true);
++    page.frames().find((frame) => /^chrome-extension:\/\/[^/]+\/index\.html$/.test(frame.url()));
++  await expect.poll(() => find() !== undefined).toBe(true);
+   return find()!;
+ }
+ 
+ async function expectPdfViewerReady(page: Page) {
+-  // A narrow viewer collapses its toolbar to Print and More actions.
+-  const viewer = await pdfViewer(page);
+-  await expect(viewer.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
++  // Tab layout can replace the frame between mounting the viewer and loading its first page.
++  await expect(async () => {
++    const viewer = await pdfViewer(page);
++    await expect(viewer.getByRole("button", { name: "Print", exact: true })).toBeEnabled({
++      timeout: 2000,
++    });
++  }).toPass({ timeout: 30_000 });
+ }
+ 
+ async function expectMarkdownEditor(page: Page, text: string) {
+@@ -139,6 +142,58 @@ async function expectMarkdownEditor(page: Page, text: string) {
+   await expect(editor).toBeInViewport({ ratio: 1 });
+ }
+ 
++test("built-in file previews display a PDF, play MP3 and MP4, and keep download for large files", async ({
++  page,
++}, testInfo) => {
++  test.setTimeout(120_000);
++  const workspace = await seedWorkspace({
++    repoPrefix: "binary-previews-",
++    repo: { files: [{ path: "report.pdf", content: samplePdf() }] },
++  });
++  try {
++    const fixtures = path.resolve(__dirname, "../fixtures/binary-previews");
++    for (const name of ["tone.mp3", "clip.mp4"]) {
++      await copyFile(path.join(fixtures, name), path.join(workspace.repoPath, name));
++    }
++    const large = path.join(workspace.repoPath, "large.mp4");
++    await copyFile(path.join(fixtures, "clip.mp4"), large);
++    await truncate(large, 64 * 1024 * 1024 + 1);
++    await page.setViewportSize(WIDE);
++    await gotoWorkspace(page, workspace.workspaceId);
++    await openFileExplorer(page);
++    await openFile(page, "report.pdf");
++    await expect(page.getByTitle("Document preview", { exact: true })).toBeVisible({
++      timeout: 30_000,
++    });
++    await expectPdfViewerReady(page);
++    await capture(page, testInfo, "builtin-pdf");
++    for (const [element, name] of [
++      ["audio", "tone.mp3"],
++      ["video", "clip.mp4"],
++    ] as const) {
++      await openFile(page, name);
++      const player = page.locator(`${element}[controls]`).filter({ visible: true });
++      await expect(player).toBeVisible();
++      await expect
++        .poll(() => player.evaluate((node) => (node as HTMLMediaElement).readyState))
++        .toBeGreaterThanOrEqual(2);
++      await player.evaluate(async (node) => {
++        const media = node as HTMLMediaElement;
++        await media.play();
++      });
++      await expect
++        .poll(() => player.evaluate((node) => (node as HTMLMediaElement).currentTime))
++        .toBeGreaterThan(0);
++      await capture(page, testInfo, `builtin-${element}`);
++    }
++    await openFile(page, "large.mp4");
++    await expect(page.getByText("This file is too large to display")).toBeVisible();
++    await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
++  } finally {
++    await workspace.cleanup();
++  }
++});
++
+ test("directory examples mount the PDF frame and write Markdown through the file handle", async ({
+   page,
+ }, testInfo) => {
+@@ -176,6 +231,9 @@ test("directory examples mount the PDF frame and write Markdown through the file
+     await approveClientPluginsInUi(page, ["pdf-panel", "markdown-panel"]);
+     await openFileExplorer(page);
+     await openFile(page, "report.pdf");
++    await expect(page.getByRole("radio", { name: "PDF — Paseo", exact: true })).toBeChecked();
++    await page.getByRole("radio", { name: "PDF — pdf-panel", exact: true }).click();
++    await page.getByRole("button", { name: "Use", exact: true }).click();
+     await expect(page.getByTitle("Document preview", { exact: true })).toHaveAttribute(
+       "src",
+       /^blob:/,
+diff --git a/packages/app/e2e/browser/plugin-file-panel-settings.spec.ts b/packages/app/e2e/browser/plugin-file-panel-settings.spec.ts
+index a343c52c5e364b9bedc438f208d0be0db42de3e6..ccf34a11f32709c46a4719dc59f108f76e0ad5c4 100644
+--- a/packages/app/e2e/browser/plugin-file-panel-settings.spec.ts
++++ b/packages/app/e2e/browser/plugin-file-panel-settings.spec.ts
+@@ -136,17 +136,17 @@ test("Settings > Chat & panes offers Source in place of a panel no host has, and
+   await page.addInitScript(() => {
+     localStorage.setItem(
+       "@paseo:app-settings",
+-      JSON.stringify({ filePanelAssociations: { "ext:pdf": "plugin:none/none" } }),
++      JSON.stringify({ filePanelAssociations: { "ext:custom": "plugin:none/none" } }),
+     );
+   });
+   await page.goto("/settings/files");
+-  const row = page.getByTestId("file-panel-settings-row-ext:pdf");
+-  const dropdown = row.getByRole("button", { name: ".pdf: Not on a connected host" });
++  const row = page.getByTestId("file-panel-settings-row-ext:custom");
++  const dropdown = row.getByRole("button", { name: ".custom: Not on a connected host" });
+   await expect(dropdown).toBeEnabled({ timeout: 30_000 });
+   await dropdown.click();
+   await expect(page.getByRole("menuitem", { name: SOURCE_OPTION })).toBeVisible();
+   await page.keyboard.press("Escape");
+   await expect(page.getByRole("menuitem", { name: SOURCE_OPTION })).toBeHidden();
+-  await row.getByRole("button", { name: "Ask again for .pdf", exact: true }).click();
++  await row.getByRole("button", { name: "Ask again for .custom", exact: true }).click();
+   await expect(page.getByTestId("file-panel-settings")).toHaveCount(0);
+ });
+diff --git a/packages/app/e2e/browser/plugin-file-panels.spec.ts b/packages/app/e2e/browser/plugin-file-panels.spec.ts
+index b11f0946a4dc6d0b83a7dc4d133bf870ea012d58..b45b9811fd96eb986df8a590362f31a6e289b662 100644
+--- a/packages/app/e2e/browser/plugin-file-panels.spec.ts
++++ b/packages/app/e2e/browser/plugin-file-panels.spec.ts
+@@ -152,6 +152,8 @@ test("directory plugins render PDF bytes and write Markdown through the file han
+     await approveClientPluginsInUi(page, [PLUGIN_ID]);
+     await openFileExplorer(page);
+     await openWorkspaceFile(page, "report.pdf");
++    await page.getByRole("radio", { name: `PDF — ${PLUGIN_ID}`, exact: true }).click();
++    await page.getByRole("button", { name: "Use", exact: true }).click();
+     await expect(page.getByText("PDF plugin: report.pdf", { exact: true })).toBeVisible();
+     await expect(
+       page.getByText(`Bytes ${PDF.length}; URL bytes ${PDF.length}`, { exact: true }),
 diff --git a/packages/app/e2e/browser/repository-graph-checkout.spec.ts b/packages/app/e2e/browser/repository-graph-checkout.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7ccfcaf49788e8b1796ae7fb9ce0de7da6f9d0f4
@@ -865,6 +1011,85 @@ index 797a5e4e6dd2ca36762484a13018c300558f33f7..b56e9b867ba58ee20df1cf814ca6e634
  
      await expect.poll(() => new URL(page.url()).pathname).toBe("/new");
      await expectWorkspaceAbsentFromSidebar(page, worktree.workspaceId);
+diff --git a/packages/app/e2e/fixtures/binary-previews/clip.mp4 b/packages/app/e2e/fixtures/binary-previews/clip.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..4bec8556abd3b11c1fe91b51ced57d8cf83ee3fc
+GIT binary patch
+literal 1724
+zcmZuxOK%)S5bm`}WFS!@WF!kY(11ZcWY;sZYsa=2WMcw8fW(C;iV%~YnI7-3^Ky6Z
+zdN&syK?r^TK5&RQfh-Y$#DNnc0xl>&04%|Qhav+KaNv*wWcg}#9WPc&?y0Y;zN)V7
+zYA<7qN2XWAI!_rJW2CVh(FyFdXxNO6chWrXFvgO!(+r_UWPA_tJyv1#cOd^W;67xp
+z95C;M#?Z(6Mu`@JFPT=k=lBS5SdI2RB!~97<GvS>vr^{G$k1q@X_;tKddg0z?#W@#
+zV^e7u3&eOD9zOdl+_UV(uglD8GfdR52J6J3+{dKP!Oqu37ABH7m9Nq`ivT7&X<2l%
+z?U`^8n+}yE4hhANwN=6gxN=z=KLP$i8@)de;(Sa)gC-fRIq+P>vDX1<kyP$~4*dD0
+zTK!DTwk)2+e%D!O41(o%s^5p62WzbovU~bJvZ)Q|k9MDV{MyqPJiCiNvrnvVpRcf^
+z&EJ2%{>Zg|Z{DQblZDU)G_^r%(l=^&$5Wp$MvF~pQ{F#d$vMK<1mQ^>i{?VIpT8I!
+zaKR%#W>jjL!>COr*=4P1)Cx*Z=_~6E^Vuw7mxeJ?@Q?ijeFEz^*0JG2KS2&mg1X}$
+zK>O{`2<Qu`EH%X*9(@CNH%b%*jp?>j<H19FY{%qO@Kh+uWE5o#!-y~pryK_CiAYI_
+z-5yNALT6Wx9_jaYzCZix=QnoOKifY29p8QQk3VT*yvl=INp1tGy0tXVeIaE7BdzlF
+z8VGaGzi{^1YJ;zyTLUwc0Rn4z(Mx1xxMNxMs$)40oK0hj<+-`7t*sip;XDypEms?J
+zv`ejN(gd8mFmaygWgZA$1g_2TPTe{WrJv+M%e9xSWs8eUBt0!%t6N{Ty0%^CsdSsN
+z%XQlaI>QUyLn^+W3SGNqAqgLz#$6eDRMAF;r$n|PU3-BCO_is@L#oY<l1UP4pvCTD
+z7#M(HGj%PrAi_&|CSAuqZQDE&+IWR-#RV}21vU#Wk0LFNTXnc;Dr9Ka;YpsiL=%R$
+z@3Xm1;sCwuJ1m~5a*rTRg`qy;%t)08kl^=|wh}!r$kRd?*a5BxKVfl(5+Eu;oJfgO
+zYFw7@6+PfM#NNIqLQ&8ue9w=CrcGic%X4kXc%x~2#PULB-bP*^I&c<9ZOI;LyUx5d
+zgdToa+<C48naQAS+=fM6DnU1@q;4Wx1>Wt`Qd|XYpdy~)|5MVbV7N}bX7Nori)+;u
+z01K*HYSDEUmf+Av7H)&b1!jczfDxjW*u?m0nCvw?;HrH4O?F@Z*4{V&T(9<Sv>$k9
+z`@)HLKb-#3J!Sp&_h0ArtKVM!w0r!m=*gFVa8{9U@9KLq$y)!`&h~{Bn0K#Ud8+%y
+XL+qE=VN6u62(#9&Tpi%x6~g}kj;@G?
+
+literal 0
+HcmV?d00001
+
+diff --git a/packages/app/e2e/fixtures/binary-previews/tone.mp3 b/packages/app/e2e/fixtures/binary-previews/tone.mp3
+new file mode 100644
+index 0000000000000000000000000000000000000000..4cab8238b69a95af5b23d26d09715ab7d7288235
+GIT binary patch
+literal 2369
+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
+R{682G`u_1DDZu}V`8R0}Z*%|v
+
+literal 0
+HcmV?d00001
+
 diff --git a/packages/app/e2e/support/helpers/explorer-plugin-menu.ts b/packages/app/e2e/support/helpers/explorer-plugin-menu.ts
 index 880ebd8453f10ee366891315528e84b0ab577539..9bf4cc5e87627150c338fee38556bdb787256c63 100644
 --- a/packages/app/e2e/support/helpers/explorer-plugin-menu.ts
@@ -2593,6 +2818,659 @@ index 0000000000000000000000000000000000000000..4fdd71c63750b9611316effeb4949013
 +    setActiveTarget(null);
 +  };
 +}
+diff --git a/packages/app/src/file-pane/pane.tsx b/packages/app/src/file-pane/pane.tsx
+index e232177d8c5cebc0e87346ebf36a650d000f85a0..d037acadf2c13f70c0a30af4bd94a70fc6802b8d 100644
+--- a/packages/app/src/file-pane/pane.tsx
++++ b/packages/app/src/file-pane/pane.tsx
+@@ -1,6 +1,5 @@
+ import { useCallback, useMemo } from "react";
+ import { Text, View } from "react-native";
+-import Download from "lucide-react-native/icons/download";
+ import { StyleSheet } from "react-native-unistyles";
+ import { useTranslation } from "react-i18next";
+ import { Button } from "@/components/ui/button";
+@@ -15,7 +14,7 @@ import { useAppActivelyVisible } from "@/hooks/use-app-visible";
+ import { getComponentMountKey } from "@/panels/panel-instance-attributes";
+ import { useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
+ import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
+-import { formatFileSize } from "@/utils/format-file-size";
++import { BinaryUnavailable } from "@/file-panels/binary-preview";
+ import type { WorkspaceFileLocation } from "@/workspace/file-open";
+ 
+ /**
+@@ -108,14 +107,10 @@ export function FilePane({
+       </>
+     );
+   } else if (!panel) {
+-    body = (
+-      <>
+-        <Text style={styles.mutedText}>{t("panels.file.binaryPreviewUnavailable")}</Text>
+-        <Text style={styles.mutedText}>{formatFileSize(snapshot.size)}</Text>
+-        <Button variant="outline" leftIcon={Download} onPress={handleDownload}>
+-          {t("workspace.fileActions.download")}
+-        </Button>
+-      </>
++    return (
++      <View style={styles.container} testID="workspace-file-pane">
++        <BinaryUnavailable size={snapshot.size} onDownload={handleDownload} />
++      </View>
+     );
+   } else {
+     const panelMountKey = panel.builtin
+@@ -130,6 +125,7 @@ export function FilePane({
+           file={handle.file}
+           params={panelLocation}
+           revision={navigationRevision}
++          onDownload={handleDownload}
+           suspendPendingSave={handle.holdWrites}
+         />
+       </View>
+@@ -160,9 +156,4 @@ const styles = StyleSheet.create((theme) => ({
+     fontSize: theme.fontSize.base,
+     textAlign: "center",
+   },
+-  mutedText: {
+-    color: theme.colors.foregroundMuted,
+-    fontSize: theme.fontSize.base,
+-    textAlign: "center",
+-  },
+ }));
+diff --git a/packages/app/src/file-panels/binary-preview.tsx b/packages/app/src/file-panels/binary-preview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf8254ca6aded779a7b2e7dce6937af981358066
+--- /dev/null
++++ b/packages/app/src/file-panels/binary-preview.tsx
+@@ -0,0 +1,103 @@
++import { useCallback, useState } from "react";
++import { Text, View } from "react-native";
++import { useTranslation } from "react-i18next";
++import { StyleSheet } from "react-native-unistyles";
++import Download from "lucide-react-native/icons/download";
++import { useFileUrl, type PluginFile } from "@getpaseo/plugin/client";
++import { Button } from "@/components/ui/button";
++import { formatFileSize } from "@/utils/format-file-size";
++import BinaryRenderer, { supportsBinaryPreview } from "./binary-renderer";
++import { FilePanelLoading } from "./loading";
++
++// A preview URL materializes the whole remote file; keep automatic reads bounded.
++const MAX_PREVIEW_BYTES = 64 * 1024 * 1024;
++export type BinaryPreviewKind = "pdf" | "audio" | "video";
++export interface BinaryRendererProps {
++  kind: BinaryPreviewKind;
++  url: string;
++  name: string;
++  onError: () => void;
++}
++
++const previewMime = { pdf: "application/pdf", audio: "audio/mpeg", video: "video/mp4" } as const;
++interface Props {
++  file: PluginFile;
++  kind: BinaryPreviewKind;
++  onDownload: () => void;
++}
++
++export function BinaryPreview({ file, kind, onDownload }: Props) {
++  const { t } = useTranslation();
++  if (
++    file.size > MAX_PREVIEW_BYTES ||
++    file.mimeType !== previewMime[kind] ||
++    !supportsBinaryPreview(kind)
++  ) {
++    return (
++      <BinaryUnavailable
++        size={file.size}
++        onDownload={onDownload}
++        message={file.size > MAX_PREVIEW_BYTES ? t("panels.file.tooLargeToDisplay") : undefined}
++      />
++    );
++  }
++  return <LoadedPreview file={file} kind={kind} onDownload={onDownload} />;
++}
++
++function LoadedPreview({ file, kind, onDownload }: Props) {
++  const result = useFileUrl(file, MAX_PREVIEW_BYTES);
++  const [failedUrl, setFailedUrl] = useState<string | null>(null);
++  const url = result.status === "ready" ? result.url : null;
++  const onError = useCallback(() => setFailedUrl(url), [url]);
++  if (result.status === "loading") return <FilePanelLoading />;
++  if (result.status === "error" || result.url === failedUrl) {
++    return (
++      <BinaryUnavailable
++        size={file.size}
++        onDownload={onDownload}
++        message={result.status === "error" ? result.error.message : undefined}
++      />
++    );
++  }
++  return (
++    <BinaryRenderer
++      key={result.url}
++      name={file.name}
++      url={result.url}
++      kind={kind}
++      onError={onError}
++    />
++  );
++}
++
++export function BinaryUnavailable({
++  size,
++  message,
++  onDownload,
++}: {
++  size: number;
++  message?: string;
++  onDownload: () => void;
++}) {
++  const { t } = useTranslation();
++  return (
++    <View style={styles.center}>
++      <Text style={styles.text}>{message ?? t("panels.file.binaryPreviewUnavailable")}</Text>
++      <Text style={styles.text}>{formatFileSize(size)}</Text>
++      <Button variant="outline" leftIcon={Download} onPress={onDownload}>
++        {t("workspace.fileActions.download")}
++      </Button>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  center: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    gap: theme.spacing[3],
++    padding: theme.spacing[4],
++  },
++  text: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.base, textAlign: "center" },
++}));
+diff --git a/packages/app/src/file-panels/binary-renderer.gpui.tsx b/packages/app/src/file-panels/binary-renderer.gpui.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..af8b926193b52585861bf38ae0173c89aa9dfd24
+--- /dev/null
++++ b/packages/app/src/file-panels/binary-renderer.gpui.tsx
+@@ -0,0 +1,14 @@
++import { useEffect } from "react";
++
++import type { BinaryPreviewKind, BinaryRendererProps } from "./binary-preview";
++
++export function supportsBinaryPreview(_kind: BinaryPreviewKind): boolean {
++  return false;
++}
++
++export default function BinaryRenderer({ onError }: BinaryRendererProps) {
++  useEffect(() => {
++    onError();
++  }, [onError]);
++  return null;
++}
+diff --git a/packages/app/src/file-panels/binary-renderer.tsx b/packages/app/src/file-panels/binary-renderer.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..923e87be91dbbe0bd8e80e75574d2248773ab488
+--- /dev/null
++++ b/packages/app/src/file-panels/binary-renderer.tsx
+@@ -0,0 +1,72 @@
++import { useCallback, useEffect, useMemo, useRef } from "react";
++import { Platform } from "react-native";
++import { WebView } from "react-native-webview";
++import { useRetainedPanelActive } from "@/components/retained-panel";
++import { useAppActivelyVisible } from "@/hooks/use-app-visible";
++import { DocumentFrame } from "./document-frame";
++import type { BinaryPreviewKind, BinaryRendererProps } from "./binary-preview";
++
++export function supportsBinaryPreview(kind: BinaryPreviewKind): boolean {
++  return kind !== "pdf" || Platform.OS === "ios";
++}
++const originWhitelist = ["*"];
++const frameStyle = { flex: 1, backgroundColor: "#111" };
++
++export default function BinaryRenderer({ url, kind, onError }: BinaryRendererProps) {
++  const active = useRetainedPanelActive();
++  const appActive = useAppActivelyVisible();
++  const supported = url.startsWith("file:") && supportsBinaryPreview(kind);
++
++  useEffect(() => {
++    if (!supported) onError();
++  }, [supported, onError]);
++
++  if (!supported || !active || !appActive) return null;
++  if (kind === "pdf") return <DocumentFrame url={url} />;
++  return <MediaFrame key={url} url={url} kind={kind} onError={onError} />;
++}
++
++function MediaFrame({
++  url,
++  kind,
++  onError,
++}: Pick<BinaryRendererProps, "url" | "onError"> & {
++  kind: "audio" | "video";
++}) {
++  const loaded = useRef(false);
++  const allowInitialDocument = useCallback(
++    (request: { url: string }) => {
++      if (request.url !== url || loaded.current) return false;
++      loaded.current = true;
++      return true;
++    },
++    [url],
++  );
++  const source = useMemo(() => {
++    const encodedUrl = JSON.stringify(url).replace(/</g, "\\u003c");
++    const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><style>html,body{margin:0;width:100%;height:100%;background:#111}body{display:flex;align-items:center;justify-content:center}audio{width:100%}video{width:100%;max-height:100%}</style></head><body><${kind} controls playsinline></${kind}><script>const media=document.querySelector('${kind}');media.onerror=()=>window.ReactNativeWebView.postMessage('error');media.src=${encodedUrl};</script></body></html>`;
++    return { html, baseUrl: url };
++  }, [kind, url]);
++
++  return (
++    <WebView
++      style={frameStyle}
++      source={source}
++      originWhitelist={originWhitelist}
++      onShouldStartLoadWithRequest={allowInitialDocument}
++      onMessage={onError}
++      onError={onError}
++      setSupportMultipleWindows={false}
++      javaScriptCanOpenWindowsAutomatically={false}
++      domStorageEnabled={false}
++      thirdPartyCookiesEnabled={false}
++      cacheEnabled={false}
++      incognito
++      allowFileAccess
++      allowFileAccessFromFileURLs={false}
++      allowUniversalAccessFromFileURLs={false}
++      allowingReadAccessToURL={url}
++      mediaPlaybackRequiresUserAction
++    />
++  );
++}
+diff --git a/packages/app/src/file-panels/binary-renderer.web.tsx b/packages/app/src/file-panels/binary-renderer.web.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3fa32ab972fda4799580af1a928d574fd813cad
+--- /dev/null
++++ b/packages/app/src/file-panels/binary-renderer.web.tsx
+@@ -0,0 +1,61 @@
++import { useCallback, useEffect, useRef } from "react";
++import { useRetainedPanelActive } from "@/components/retained-panel";
++import type { BinaryPreviewKind, BinaryRendererProps } from "./binary-preview";
++import { DocumentFrame } from "./document-frame";
++
++const containerStyle = {
++  flex: 1,
++  minHeight: 0,
++  minWidth: 0,
++  display: "flex",
++  alignItems: "center",
++  justifyContent: "center",
++  overflow: "hidden",
++} as const;
++const audioStyle = { maxWidth: "100%", width: 480 } as const;
++const videoStyle = { width: "100%", maxHeight: "100%", objectFit: "contain" } as const;
++
++export function supportsBinaryPreview(kind: BinaryPreviewKind): boolean {
++  return kind !== "pdf" || navigator.pdfViewerEnabled !== false;
++}
++
++export default function BinaryRenderer({ url, name, kind, onError }: BinaryRendererProps) {
++  const active = useRetainedPanelActive();
++  const mediaRef = useRef<HTMLMediaElement | null>(null);
++  const setMediaRef = useCallback((element: HTMLMediaElement | null) => {
++    mediaRef.current = element;
++  }, []);
++
++  useEffect(() => {
++    const pauseWhenHidden = () => {
++      if (!active || document.hidden) mediaRef.current?.pause();
++    };
++    pauseWhenHidden();
++    document.addEventListener("visibilitychange", pauseWhenHidden);
++    return () => document.removeEventListener("visibilitychange", pauseWhenHidden);
++  }, [active]);
++
++  if (kind === "pdf") {
++    return <DocumentFrame url={url} />;
++  }
++
++  const mediaProps = {
++    src: url,
++    controls: true,
++    onError,
++    onPlay: (event: React.SyntheticEvent<HTMLMediaElement>) => {
++      if (!active || document.hidden) event.currentTarget.pause();
++    },
++    "aria-label": name,
++  };
++
++  return (
++    <div style={containerStyle}>
++      {kind === "audio" ? (
++        <audio {...mediaProps} ref={setMediaRef} style={audioStyle} />
++      ) : (
++        <video {...mediaProps} ref={setMediaRef} style={videoStyle} playsInline />
++      )}
++    </div>
++  );
++}
+diff --git a/packages/app/src/file-panels/builtin.tsx b/packages/app/src/file-panels/builtin.tsx
+index 1432a3948c5b5de1e600cffd3b1d7c39ada84c2f..bf5b7a64795ddbe6a6780771c778e8e4ed1508cb 100644
+--- a/packages/app/src/file-panels/builtin.tsx
++++ b/packages/app/src/file-panels/builtin.tsx
+@@ -6,6 +6,7 @@ import { StyleSheet } from "react-native-unistyles";
+ import { ZoomableImage } from "@/components/zoomable-viewport/image";
+ import { useSessionStore } from "@/stores/session-store";
+ import { FileHtmlPreview } from "./html-preview";
++import { BinaryPreview } from "./binary-preview";
+ import { FilePanelLoading } from "./loading";
+ import { FileMarkdownPreview } from "./markdown-preview";
+ import { TextFilePanel, type TextFilePreviewProps } from "./source/panel";
+@@ -74,17 +75,28 @@ function FilePanelError({ message }: { message: string }) {
+   );
+ }
+ 
++type DownloadablePanelProps = BuiltinFilePanelProps & { onDownload: () => void };
++
+ const components = {
+   "builtin:markdown": MarkdownPanel,
+   "builtin:html": HtmlPanel,
+   "builtin:image": ImagePanel,
++  "builtin:pdf": ({ file, onDownload }: DownloadablePanelProps) => (
++    <BinaryPreview file={file} kind="pdf" onDownload={onDownload} />
++  ),
++  "builtin:audio": ({ file, onDownload }: DownloadablePanelProps) => (
++    <BinaryPreview file={file} kind="audio" onDownload={onDownload} />
++  ),
++  "builtin:video": ({ file, onDownload }: DownloadablePanelProps) => (
++    <BinaryPreview file={file} kind="video" onDownload={onDownload} />
++  ),
+   "builtin:source": SourcePanel,
+ };
+ 
+ export function BuiltinFilePanelView({
+   panel,
+   ...props
+-}: BuiltinFilePanelProps & { panel: RenderingFilePanel | SourceFilePanel }) {
++}: DownloadablePanelProps & { panel: RenderingFilePanel | SourceFilePanel }) {
+   const Component = components[panel.id];
+   return <Component {...props} />;
+ }
+diff --git a/packages/app/src/file-panels/catalog.test.ts b/packages/app/src/file-panels/catalog.test.ts
+index 31635e4a6da488232c2456e958b4351ce8d11e26..8a0f7126e71b1a25c9baee75eef0ba4a4a641dec 100644
+--- a/packages/app/src/file-panels/catalog.test.ts
++++ b/packages/app/src/file-panels/catalog.test.ts
+@@ -67,6 +67,29 @@ describe("built-in file panels", () => {
+     expect(candidateIds({ path: "archive.zip", kind: "binary" })).toEqual([]);
+   });
+ 
++  it.each([
++    ["pdf", "builtin:pdf"],
++    ["mp3", "builtin:audio"],
++    ["mp4", "builtin:video"],
++  ])("offers %s previews only for binary files", (extension, id) => {
++    expect(candidateIds({ path: `file.${extension.toUpperCase()}`, kind: "binary" })).toEqual([id]);
++    expect(candidateIds(textFile(`file.${extension}`))).toEqual(["builtin:source"]);
++  });
++
++  it("offers a PDF plugin alongside the built-in and honors a remembered choice", () => {
++    const plugin: FilePanelCandidate = {
++      id: "plugin:pdf-panel/pdf",
++      builtin: false,
++      files: { extensions: ["pdf"] },
++    };
++    const file: FilePanelFile = { path: "report.pdf", kind: "binary" };
++    const candidates = filePanelCatalog([plugin]);
++    expect(candidateIds(file, candidates)).toEqual(["builtin:pdf", plugin.id]);
++    expect(
++      resolveFilePanel({ file, candidates, associations: { "ext:pdf": plugin.id } }).panel?.id,
++    ).toBe(plugin.id);
++  });
++
+   it.each(["png", "jpg", "jpeg", "gif", "webp", "svg"])(
+     "registers the image extension %s",
+     (extension) => {
+diff --git a/packages/app/src/file-panels/catalog.ts b/packages/app/src/file-panels/catalog.ts
+index f77162645e9fe1d2453358faf8f82ef2551c9bfe..67d6227c3001ff091da21e1b28d5fc223567e0cf 100644
+--- a/packages/app/src/file-panels/catalog.ts
++++ b/packages/app/src/file-panels/catalog.ts
+@@ -19,6 +19,24 @@ const renderingPanels = [
+     files: { extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"] },
+     fileKind: "image",
+   },
++  {
++    id: "builtin:pdf",
++    builtin: true,
++    files: { extensions: ["pdf"] },
++    fileKind: "binary",
++  },
++  {
++    id: "builtin:audio",
++    builtin: true,
++    files: { extensions: ["mp3"] },
++    fileKind: "binary",
++  },
++  {
++    id: "builtin:video",
++    builtin: true,
++    files: { extensions: ["mp4"] },
++    fileKind: "binary",
++  },
+ ] as const satisfies readonly FilePanelCandidate[];
+ 
+ /**
+diff --git a/packages/app/src/file-panels/choice/presentation.ts b/packages/app/src/file-panels/choice/presentation.ts
+index 34ecc7265b98961d07a030cce1f5c6d03d69c027..7f2bf488ca299ce5789dbd6abca19dbabce62e8c 100644
+--- a/packages/app/src/file-panels/choice/presentation.ts
++++ b/packages/app/src/file-panels/choice/presentation.ts
+@@ -7,6 +7,9 @@ const BUILTIN_PRESENTATION = {
+   "builtin:markdown": { title: "markdown", icon: "FileText" },
+   "builtin:html": { title: "html", icon: "FileCode" },
+   "builtin:image": { title: "image", icon: "Image" },
++  "builtin:pdf": { title: "pdf", icon: "FileText" },
++  "builtin:audio": { title: "audio", icon: "Music" },
++  "builtin:video": { title: "video", icon: "Video" },
+   "builtin:source": { title: "source", icon: "Code" },
+ } as const;
+ 
+diff --git a/packages/app/src/file-panels/file/daemon-session.ts b/packages/app/src/file-panels/file/daemon-session.ts
+index ff05cee4a32d6555cae16ffe079b212824ac2555..2d0c5a29c2ff93493e36226e3ae2594f593ce60e 100644
+--- a/packages/app/src/file-panels/file/daemon-session.ts
++++ b/packages/app/src/file-panels/file/daemon-session.ts
+@@ -57,8 +57,8 @@ export function createDaemonFileSession(
+         },
+       };
+     },
+-    async read(target) {
+-      return client.readFile(target.cwd, target.path);
++    async read(target, maxBytes) {
++      return client.readFile(target.cwd, target.path, undefined, maxBytes);
+     },
+     async write({ target, content, ...expected }) {
+       if (!features.workspaceFileEditing) throw new Error("Update the host to edit files.");
+diff --git a/packages/app/src/file-panels/file/handle.test.ts b/packages/app/src/file-panels/file/handle.test.ts
+index cbedbbfc2e7577f996d4e1478052411dbcb4aa9c..c71c043101bee7ce0821810c6193381386353721 100644
+--- a/packages/app/src/file-panels/file/handle.test.ts
++++ b/packages/app/src/file-panels/file/handle.test.ts
+@@ -184,6 +184,23 @@ describe("FileHandle", () => {
+     expect(session.releasedUrls).toEqual([first, second]);
+   });
+ 
++  it("bounds URL reads when the file grows without an observation", async () => {
++    const { session, handle, file } = await openFile("small");
++    handle.setObserving(false);
++    session.put("notes.md", "larger than the limit");
++
++    await expect(file.url(5)).rejects.toThrow("limit");
++    expect(session.createdUrls).toEqual([]);
++  });
++
++  it("rejects a cached URL when the requested limit is smaller", async () => {
++    const { file } = await openFile("small");
++    await file.url();
++
++    await expect(file.url(4)).rejects.toThrow("limit");
++    await expect(file.url(5)).resolves.toBeDefined();
++  });
++
+   it("writes bytes", async () => {
+     const { session, file } = await openFile();
+     await file.readBytes();
+diff --git a/packages/app/src/file-panels/file/handle.ts b/packages/app/src/file-panels/file/handle.ts
+index 580b3427636ffe1606dc52c0661b7f3e9d36f5e7..aaefdb6921dcb963a76ce2d50a83db4b5e486afd 100644
+--- a/packages/app/src/file-panels/file/handle.ts
++++ b/packages/app/src/file-panels/file/handle.ts
+@@ -43,7 +43,7 @@ export interface FileSession {
+     target: FileTarget,
+     onObservation: (observation: FileObservation) => void,
+   ): Promise<{ initial: FileObservation; unsubscribe(): void }>;
+-  read(target: FileTarget): Promise<FileContents>;
++  read(target: FileTarget, maxBytes?: number): Promise<FileContents>;
+   write(input: {
+     target: FileTarget;
+     content: string | Uint8Array;
+@@ -127,7 +127,7 @@ export class FileHandle {
+       },
+       readText: () => this.readText(),
+       readBytes: () => this.readBytes(),
+-      url: () => this.url(),
++      url: (maxBytes) => this.url(maxBytes),
+       writeText: (text, options) => this.writeText(text, options),
+       writeBytes: (bytes, options) => this.write(bytes, options),
+       watch: (listener) => {
+@@ -282,10 +282,10 @@ export class FileHandle {
+     for (const watcher of this.watchers) watcher(event);
+   }
+ 
+-  private async readContents(): Promise<FileContents> {
++  private async readContents(maxBytes?: number): Promise<FileContents> {
+     this.assertOpen();
+     await this.writes;
+-    const contents = await this.session.read(this.target);
++    const contents = await this.session.read(this.target, maxBytes);
+     this.assertOpen();
+     this.adopt(contents);
+     return contents;
+@@ -301,14 +301,20 @@ export class FileHandle {
+     return (await this.readContents()).bytes;
+   }
+ 
+-  private url(): Promise<string> {
++  private url(maxBytes?: number): Promise<string> {
++    if (maxBytes !== undefined && this.stat && this.stat.size > maxBytes) {
++      return Promise.reject(new Error(`File exceeds the ${maxBytes} byte limit.`));
++    }
+     const current = this.currentUrl;
+     if (current && this.stat && current.key === versionKey(this.stat)) return current.url;
+-    return this.createUrl();
++    return this.createUrl(maxBytes);
+   }
+ 
+-  private async createUrl(): Promise<string> {
+-    const contents = await this.readContents();
++  private async createUrl(maxBytes?: number): Promise<string> {
++    const contents = await this.readContents(maxBytes);
++    if (maxBytes !== undefined && contents.size > maxBytes) {
++      throw new Error(`File exceeds the ${maxBytes} byte limit.`);
++    }
+     const key = versionKey(contents);
+     if (this.currentUrl?.key === key) return this.currentUrl.url;
+     const created = await this.session.createUrl({
+diff --git a/packages/app/src/file-panels/file/testing.ts b/packages/app/src/file-panels/file/testing.ts
+index cde08d117e23fcd847df5513740104a5bf29a784..028c156abeffc62951d36ba85ab6624249473a34 100644
+--- a/packages/app/src/file-panels/file/testing.ts
++++ b/packages/app/src/file-panels/file/testing.ts
+@@ -60,9 +60,12 @@ export class InMemoryFileSession implements FileSession {
+     };
+   }
+ 
+-  async read(target: FileTarget): Promise<FileContents> {
++  async read(target: FileTarget, maxBytes?: number): Promise<FileContents> {
+     const file = this.files.get(target.path);
+     if (!file) throw new Error("File not found");
++    if (maxBytes !== undefined && file.bytes.length > maxBytes) {
++      throw new Error(`File exceeds the ${maxBytes} byte limit.`);
++    }
+     return { bytes: file.bytes, ...version(file) };
+   }
+ 
+diff --git a/packages/app/src/file-panels/settings/rows.test.ts b/packages/app/src/file-panels/settings/rows.test.ts
+index 4cfc89ec75242c530a530301b9bb3c6eb512fd59..d10bc3a63e1c8774f99b2f6cf3e13d31b1e6c9a8 100644
+--- a/packages/app/src/file-panels/settings/rows.test.ts
++++ b/packages/app/src/file-panels/settings/rows.test.ts
+@@ -74,6 +74,20 @@ describe("buildFilePanelSettingsRows", () => {
+     ]);
+   });
+ 
++  it.each([
++    ["pdf", "builtin:pdf"],
++    ["mp3", "builtin:audio"],
++    ["mp4", "builtin:video"],
++  ])("offers the built-in %s panel before a plugin in settings", (extension, id) => {
++    const plugin: HostedCandidate = {
++      id: `plugin:viewer/${extension}`,
++      builtin: false,
++      files: { extensions: [extension] },
++    };
++    const [row] = rows(catalog(plugin));
++    expect(row?.candidates.map((candidate) => candidate.id)).toEqual([id, plugin.id]);
++  });
++
+   it("offers a panel installed on several hosts once, as the first host has it", () => {
+     const first = richMarkdown("host-a");
+     const [row] = rows(catalog(first, richMarkdown("host-b")));
+@@ -97,8 +111,12 @@ describe("buildFilePanelSettingsRows", () => {
+   });
+ 
+   it("keeps a remembered key whose panel is on no connected host", () => {
+-    expect(rows(catalog(), { "ext:pdf": "plugin:pdf-panel/pdf" })).toEqual([
+-      { selectorKey: "ext:pdf", candidates: [source], associatedPanelId: "plugin:pdf-panel/pdf" },
++    expect(rows(catalog(), { "ext:custom": "plugin:reader/custom" })).toEqual([
++      {
++        selectorKey: "ext:custom",
++        candidates: [source],
++        associatedPanelId: "plugin:reader/custom",
++      },
+     ]);
+   });
+ 
+diff --git a/packages/app/src/file-panels/view.tsx b/packages/app/src/file-panels/view.tsx
+index 349cdf8295ed54a68d5f537bf4234a079bb5d9c8..13f1bce4ab9182c0b368e2fbb95d4dd3f9ad16a2 100644
+--- a/packages/app/src/file-panels/view.tsx
++++ b/packages/app/src/file-panels/view.tsx
+@@ -19,6 +19,7 @@ import { PluginFilePanelHost } from "./plugin-host";
+ 
+ type Props = Pick<PluginFilePanelProps, "file" | "params" | "revision"> & {
+   panel: FilePanel;
++  onDownload: () => void;
+   suspendPendingSave?: () => () => void;
+ };
+ 
+@@ -28,6 +29,7 @@ function BuiltinFilePanelHost({
+   ...props
+ }: Omit<BuiltinFilePanelProps, "tab"> & {
+   panel: RenderingFilePanel | SourceFilePanel;
++  onDownload: () => void;
+   suspendPendingSave?: () => () => void;
+ }) {
+   const tab = usePanelTab({ suspendPendingSave });
+@@ -37,6 +39,7 @@ function BuiltinFilePanelHost({
+ function FilePanelHost({
+   panel,
+   suspendPendingSave,
++  onDownload,
+   theme,
+   ...input
+ }: Props & { theme: PluginTheme }) {
+@@ -59,7 +62,12 @@ function FilePanelHost({
+   if (panel.builtin)
+     return (
+       <PluginClientStateProvider source={stateSource}>
+-        <BuiltinFilePanelHost {...props} panel={panel} suspendPendingSave={suspendPendingSave} />
++        <BuiltinFilePanelHost
++          {...props}
++          panel={panel}
++          onDownload={onDownload}
++          suspendPendingSave={suspendPendingSave}
++        />
+       </PluginClientStateProvider>
+     );
+   return <PluginFilePanelHost {...props} panel={panel} suspendPendingSave={suspendPendingSave} />;
 diff --git a/packages/app/src/fork/branch-ci/pane.tsx b/packages/app/src/fork/branch-ci/pane.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f9dcc816e444cd342fd23f1bd91116d1fbdbb76
@@ -8201,7 +9079,7 @@ index 5965fd7fea076d9b4874f669d920f49be72a68ec..5fb92c85871764790f237b5297fe8f10
      expect(en.workspace.tabs.actions.restorePane).toBe("Restore pane");
      expect(en.branchSwitcher.triggerTooltip).toBe("Switch workspace branch");
 diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
-index 1d25757e56f9d7fe3bcfe00c596c831c5bb3a688..951458daa476b74f46af75ae6b0d622967cbb7f4 100644
+index 1d25757e56f9d7fe3bcfe00c596c831c5bb3a688..4af02dcc7e0bfbc355b61498cad026f19a2a3021 100644
 --- a/packages/app/src/i18n/resources/ar.ts
 +++ b/packages/app/src/i18n/resources/ar.ts
 @@ -569,6 +569,7 @@ export const ar: TranslationResources = {
@@ -8253,8 +9131,18 @@ index 1d25757e56f9d7fe3bcfe00c596c831c5bb3a688..951458daa476b74f46af75ae6b0d6229
          restart: "إعادة التشغيل",
          run: "يجري",
          stop: "إيقاف",
+@@ -2452,6 +2473,9 @@ export const ar: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "صورة",
++          pdf: "PDF",
++          audio: "صوت",
++          video: "فيديو",
+           source: "المصدر",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
-index e2cc02f2f8e8c0812b263314818b1ee363ba61b6..0eeb71d2de1864e6ca64de10cb49c12646e8e52d 100644
+index e2cc02f2f8e8c0812b263314818b1ee363ba61b6..09cd97f81cb80ee3f9dbe7f63d9bae3aea35540a 100644
 --- a/packages/app/src/i18n/resources/en.ts
 +++ b/packages/app/src/i18n/resources/en.ts
 @@ -568,6 +568,7 @@ export const en = {
@@ -8307,8 +9195,18 @@ index e2cc02f2f8e8c0812b263314818b1ee363ba61b6..0eeb71d2de1864e6ca64de10cb49c126
          restart: "Restart",
          run: "Run",
          stop: "Stop",
+@@ -2480,6 +2502,9 @@ export const en = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Image",
++          pdf: "PDF",
++          audio: "Audio",
++          video: "Video",
+           source: "Source",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
-index 8aa683512a2261854c6b230cd1b72dfffe628964..d53e65759641301b298e09168ac73e0bdc74c4b5 100644
+index 8aa683512a2261854c6b230cd1b72dfffe628964..e7e6fbe9592152346e2b4ba200fb3f245fdb825e 100644
 --- a/packages/app/src/i18n/resources/es.ts
 +++ b/packages/app/src/i18n/resources/es.ts
 @@ -574,6 +574,7 @@ export const es: TranslationResources = {
@@ -8363,8 +9261,18 @@ index 8aa683512a2261854c6b230cd1b72dfffe628964..d53e65759641301b298e09168ac73e0b
          restart: "Reiniciar",
          run: "Correr",
          stop: "Detener",
+@@ -2507,6 +2531,9 @@ export const es: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Imagen",
++          pdf: "PDF",
++          audio: "Audio",
++          video: "Vídeo",
+           source: "Código fuente",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
-index 50a30434707580d4831ce9e1a1f8dc7fc7039a1d..860fa65b16395d1244e2d8def2780dc3c2e04490 100644
+index 50a30434707580d4831ce9e1a1f8dc7fc7039a1d..c022515ad12da2cdd66e61588b00e2e3a44f5631 100644
 --- a/packages/app/src/i18n/resources/fr.ts
 +++ b/packages/app/src/i18n/resources/fr.ts
 @@ -574,6 +574,7 @@ export const fr: TranslationResources = {
@@ -8420,8 +9328,18 @@ index 50a30434707580d4831ce9e1a1f8dc7fc7039a1d..860fa65b16395d1244e2d8def2780dc3
          restart: "Redémarrer",
          run: "Lancer",
          stop: "Arrêter",
+@@ -2503,6 +2528,9 @@ export const fr: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Image",
++          pdf: "PDF",
++          audio: "Audio",
++          video: "Vidéo",
+           source: "Source",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
-index 3bd772d4122f4a3fba48d1f86f3968698d9cd116..3c2d434b5aaee6682d43011feaa4115b2dfa6a04 100644
+index 3bd772d4122f4a3fba48d1f86f3968698d9cd116..95f3c68afedb4a024de3dea443878c59ff7d36c8 100644
 --- a/packages/app/src/i18n/resources/ja.ts
 +++ b/packages/app/src/i18n/resources/ja.ts
 @@ -574,6 +574,7 @@ export const ja: TranslationResources = {
@@ -8478,8 +9396,18 @@ index 3bd772d4122f4a3fba48d1f86f3968698d9cd116..3c2d434b5aaee6682d43011feaa4115b
          restart: "再起動",
          run: "実行",
          stop: "停止",
+@@ -2472,6 +2498,9 @@ export const ja: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "画像",
++          pdf: "PDF",
++          audio: "音声",
++          video: "動画",
+           source: "ソース",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
-index eec728e8d3b761e97e4f667a74182536191900b4..a8539a43e3122d3beb9a040b734a24c42c71e5f5 100644
+index eec728e8d3b761e97e4f667a74182536191900b4..273a31f7d4dc39c31032e4ecd976fa0a65e8e56d 100644
 --- a/packages/app/src/i18n/resources/ko.ts
 +++ b/packages/app/src/i18n/resources/ko.ts
 @@ -570,6 +570,7 @@ export const ko: TranslationResources = {
@@ -8533,8 +9461,18 @@ index eec728e8d3b761e97e4f667a74182536191900b4..a8539a43e3122d3beb9a040b734a24c4
          restart: "다시 시작",
          run: "실행",
          stop: "중지",
+@@ -2478,6 +2501,9 @@ export const ko: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "이미지",
++          pdf: "PDF",
++          audio: "오디오",
++          video: "동영상",
+           source: "소스",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
-index 1c28243fdde48d6122c2cff1fdd80b09b318c1e7..541a4ebd884e50dddbc76c0b0fd812bb29361115 100644
+index 1c28243fdde48d6122c2cff1fdd80b09b318c1e7..dc98c0beec2c9e02440a6c616ab668bb3f4f0faf 100644
 --- a/packages/app/src/i18n/resources/pt-BR.ts
 +++ b/packages/app/src/i18n/resources/pt-BR.ts
 @@ -573,6 +573,7 @@ export const ptBR: TranslationResources = {
@@ -8590,8 +9528,18 @@ index 1c28243fdde48d6122c2cff1fdd80b09b318c1e7..541a4ebd884e50dddbc76c0b0fd812bb
          restart: "Reiniciar",
          run: "Executar",
          stop: "Parar",
+@@ -2489,6 +2514,9 @@ export const ptBR: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Imagem",
++          pdf: "PDF",
++          audio: "Áudio",
++          video: "Vídeo",
+           source: "Fonte",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
-index 7494c50547b9efad4e0a4801ac08c92b628965a2..8245cb388cdc159f549ed97c8343020b8e1e9013 100644
+index 7494c50547b9efad4e0a4801ac08c92b628965a2..e62325992e7f98145b84d7f77e6cfd2be068addc 100644
 --- a/packages/app/src/i18n/resources/ru.ts
 +++ b/packages/app/src/i18n/resources/ru.ts
 @@ -573,6 +573,7 @@ export const ru: TranslationResources = {
@@ -8646,8 +9594,18 @@ index 7494c50547b9efad4e0a4801ac08c92b628965a2..8245cb388cdc159f549ed97c8343020b
          restart: "Перезапустить",
          run: "Запустить",
          stop: "Остановить",
+@@ -2489,6 +2513,9 @@ export const ru: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Изображение",
++          pdf: "PDF",
++          audio: "Аудио",
++          video: "Видео",
+           source: "Исходный текст",
+         },
+       },
 diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
-index 79fc73d785e3c7104080b46f34de9b688515e38d..77b9d421f4eb6c3a0adf35a0f206b5d9487df57b 100644
+index 79fc73d785e3c7104080b46f34de9b688515e38d..10987ca8162cda6ce5a898e71326c3e2777fe1d2 100644
 --- a/packages/app/src/i18n/resources/zh-CN.ts
 +++ b/packages/app/src/i18n/resources/zh-CN.ts
 @@ -569,6 +569,7 @@ export const zhCN: TranslationResources = {
@@ -8699,6 +9657,16 @@ index 79fc73d785e3c7104080b46f34de9b688515e38d..77b9d421f4eb6c3a0adf35a0f206b5d9
          restart: "重启",
          run: "运行",
          stop: "停止",
+@@ -2421,6 +2442,9 @@ export const zhCN: TranslationResources = {
+           markdown: "Markdown",
+           html: "HTML",
+           image: "图片",
++          pdf: "PDF",
++          audio: "音频",
++          video: "视频",
+           source: "源代码",
+         },
+       },
 diff --git a/packages/app/src/panels/agent-panel.tsx b/packages/app/src/panels/agent-panel.tsx
 index 6123fb73c4cf2faf5f4a084c758674c1d72edb5f..8c47d923151fe3ab1d2af4d75b1cb743b116711c 100644
 --- a/packages/app/src/panels/agent-panel.tsx

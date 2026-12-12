@@ -89,7 +89,7 @@ index ac860768d1aa233ff5c57ebedcf13c5b0c273740..c2b7af63eb7fdbe3cc3a3f4ed76eb84d
    ],
  };
 diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
-index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a2e4e66d8 100644
+index 3efccfdd51b4cf92d5c674819a9a751181cd3b45..80ebb45043fc689e5e67a6a533927ba2e889e161 100644
 --- a/packages/client/src/daemon-client-core.ts
 +++ b/packages/client/src/daemon-client-core.ts
 @@ -42,6 +42,10 @@ import {
@@ -141,7 +141,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
    type FileTransferFrame,
  } from "@getpaseo/protocol/binary-frames/file-transfer-wire";
  import {
-@@ -841,6 +854,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
+@@ -856,6 +869,7 @@ type CheckoutPrMergePayload = CheckoutPrMergeResponse["payload"];
  type CheckoutForgeSetAutoMergePayload = CheckoutForgeSetAutoMergeResponse["payload"];
  type CheckoutGithubSetAutoMergePayload = CheckoutGithubSetAutoMergeResponse["payload"];
  type CheckoutForgeGetCheckDetailsPayload = CheckoutForgeGetCheckDetailsResponse["payload"];
@@ -149,7 +149,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
  type CheckoutGithubGetCheckDetailsPayload = CheckoutGithubGetCheckDetailsResponse["payload"];
  type CheckoutPrStatusPayload = CheckoutPrStatusResponse["payload"];
  type PullRequestTimelinePayload = PullRequestTimelineResponse["payload"];
-@@ -885,6 +899,12 @@ export interface FileUploadInput {
+@@ -900,6 +914,12 @@ export interface FileUploadInput {
    chunkSize?: number;
  }
  export type FileUploadResult = FileUploadResponse["payload"];
@@ -162,7 +162,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
  type FileDownloadTokenPayload = FileDownloadTokenResponse["payload"];
  type ListProviderFeaturesPayload = ListProviderFeaturesResponseMessage["payload"];
  export type ListProviderControlsPayload = ProviderControlsListResponseMessage["payload"];
-@@ -1254,6 +1274,21 @@ export interface RenameBranchInput {
+@@ -1269,6 +1289,21 @@ export interface RenameBranchInput {
    branch: string;
    requestId?: string;
  }
@@ -184,7 +184,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
  export interface RenameTerminalInput {
    terminalId: string;
    title: string;
-@@ -5765,6 +5800,7 @@ export class DaemonClientCore {
+@@ -5813,6 +5848,7 @@ export class DaemonClientCore {
          addAll: input.addAll,
        },
        responseType: "checkout_commit_response",
@@ -192,7 +192,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
      });
    }
  
-@@ -5855,6 +5891,122 @@ export class DaemonClientCore {
+@@ -5903,6 +5939,122 @@ export class DaemonClientCore {
      return { baseRef: payload.baseRef, commits: payload.commits };
    }
  
@@ -315,7 +315,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
    /** Every git worktree of the repository `cwd` is in, whoever created it. */
    async listCheckoutWorktrees(cwd: string, requestId?: string): Promise<CheckoutWorktree[]> {
      const payload =
-@@ -5990,6 +6142,26 @@ export class DaemonClientCore {
+@@ -6038,6 +6190,26 @@ export class DaemonClientCore {
      );
    }
  
@@ -342,7 +342,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
    async checkoutGithubGetCheckDetails(
      input: {
        cwd: string;
-@@ -6532,7 +6704,7 @@ export class DaemonClientCore {
+@@ -6580,7 +6752,7 @@ export class DaemonClientCore {
      requestId: string;
      uploadTransport: DaemonTransport | null;
      isSettled: () => boolean;
@@ -351,7 +351,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
      sendFrame: (frame: Uint8Array) => Promise<unknown>;
    }): Promise<boolean> {
      const { bytes, chunkSize, requestId, uploadTransport, isSettled, responsePromise, sendFrame } =
-@@ -6576,13 +6748,43 @@ export class DaemonClientCore {
+@@ -6624,13 +6796,43 @@ export class DaemonClientCore {
      return false;
    }
  
@@ -396,7 +396,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
      const uploadTransport = this.transport;
      const resolvedRequestId = this.createRequestId(input.requestId);
      const modifiedAt = input.modifiedAt ?? new Date().toISOString();
-@@ -6592,14 +6794,14 @@ export class DaemonClientCore {
+@@ -6640,14 +6842,14 @@ export class DaemonClientCore {
      const responsePromise = this.sendCorrelatedRequest({
        requestId: resolvedRequestId,
        message: {
@@ -413,7 +413,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
        timeout: 0,
        options: { skipQueue: true },
      });
-@@ -6662,7 +6864,7 @@ export class DaemonClientCore {
+@@ -6710,7 +6912,7 @@ export class DaemonClientCore {
      let responseDeadline: ReturnType<typeof setTimeout> | null = null;
      try {
        const timeoutError = new DaemonConnectionError(
@@ -423,7 +423,7 @@ index e9ea1377c343b268aac8d665f175041e9421a8b3..0b3457c5cd40b39a246b3c801502730a
        );
        responseDeadline = setTimeout(() => {
 diff --git a/packages/client/src/daemon-client.test.ts b/packages/client/src/daemon-client.test.ts
-index 6317516d550f3e84ab7912519759b5f5726bb8a6..57c875c2bdc0c4a40f60ebb08d11cfa9b4b03e7a 100644
+index 2c54efe29c57d33c64feef8317c5b0635aa23bd3..4acffe690c701fa9de149ae1eb0c9e51283c0cb6 100644
 --- a/packages/client/src/daemon-client.test.ts
 +++ b/packages/client/src/daemon-client.test.ts
 @@ -18,6 +18,7 @@ import {
@@ -443,7 +443,7 @@ index 6317516d550f3e84ab7912519759b5f5726bb8a6..57c875c2bdc0c4a40f60ebb08d11cfa9
  import {
    encodeTerminalSnapshotPayload,
    encodeTerminalStreamFrame,
-@@ -4612,7 +4615,7 @@ test("readFile drops an old daemon's over-budget binary chunks and reports the r
+@@ -4796,7 +4799,7 @@ test("readFile drops an old daemon's over-budget binary chunks and reports the r
    await expect(responsePromise).rejects.toThrow("File is too large to display");
  });
  
@@ -452,7 +452,7 @@ index 6317516d550f3e84ab7912519759b5f5726bb8a6..57c875c2bdc0c4a40f60ebb08d11cfa9
    const mock = createMockTransport();
    const client = new DaemonClient({
      url: "ws://test",
-@@ -4623,7 +4626,7 @@ async function connectFileClient(clientId: string) {
+@@ -4807,7 +4810,7 @@ async function connectFileClient(clientId: string) {
    });
    clients.push(client);
    const connectPromise = client.connect();
@@ -461,7 +461,7 @@ index 6317516d550f3e84ab7912519759b5f5726bb8a6..57c875c2bdc0c4a40f60ebb08d11cfa9
    await connectPromise;
    return { mock, client };
  }
-@@ -4823,6 +4826,152 @@ test("uploadFile sends metadata request and file bytes as binary chunks", async
+@@ -5007,6 +5010,152 @@ test("uploadFile sends metadata request and file bytes as binary chunks", async
    });
  });
  
@@ -851,6 +851,95 @@ index cbf556f5933f465f2561960e630f2a82a249213e..9b9089eff4d46252ce9c104fc8f00a68
      terminals,
      projects: {
        list: (options) => daemonClient.listProjects(options),
+diff --git a/packages/plugin/src/client/file.ts b/packages/plugin/src/client/file.ts
+index 7f37e31c9cb58740e97484c9ceed1cb36a50b7ad..06e0a0bcb069a41f8a5c3f1c71589a7a806616b0 100644
+--- a/packages/plugin/src/client/file.ts
++++ b/packages/plugin/src/client/file.ts
+@@ -21,7 +21,7 @@ export interface PluginFile {
+    * A local URL of the file's current bytes, for `DocumentFrame` and images. Paseo owns it: it stays
+    * valid until a URL of a newer version resolves or the tab closes.
+    */
+-  url(): Promise<string>;
++  url(maxBytes?: number): Promise<string>;
+   /**
+    * Writes the file if it has not changed since this handle last read or wrote it. Otherwise
+    * rejects with `PluginFileConflictError`; `force: true` writes anyway. Rejects with
+@@ -97,8 +97,8 @@ export function useFileBytes(file: PluginFile): PluginFileBytesState {
+  * A local URL of the file, replaced when it changes on disk. A deleted file is an error holding a
+  * `PluginFileDeletedError`.
+  */
+-export function useFileUrl(file: PluginFile): PluginFileUrlState {
+-  const state = useFileRead(file, "url");
++export function useFileUrl(file: PluginFile, maxBytes?: number): PluginFileUrlState {
++  const state = useFileRead(file, "url", maxBytes);
+   return state.status === "ready" ? { status: "ready", url: state.value as string } : state;
+ }
+ 
+@@ -108,10 +108,13 @@ type FileReadState =
+   | { status: "ready"; value: string | Uint8Array }
+   | { status: "error"; error: Error };
+ 
+-function useFileRead(file: PluginFile, read: FileRead): FileReadState {
+-  const [state, setState] = useState<{ file: PluginFile; read: FileRead; state: FileReadState }>(
+-    () => ({ file, read, state: { status: "loading" } }),
+-  );
++function useFileRead(file: PluginFile, read: FileRead, maxBytes?: number): FileReadState {
++  const [state, setState] = useState<{
++    file: PluginFile;
++    read: FileRead;
++    maxBytes?: number;
++    state: FileReadState;
++  }>(() => ({ file, read, maxBytes, state: { status: "loading" } }));
+   useEffect(() => {
+     let generation = 0;
+     let active = true;
+@@ -119,11 +122,11 @@ function useFileRead(file: PluginFile, read: FileRead): FileReadState {
+       const current = ++generation;
+       let next: FileReadState;
+       try {
+-        next = { status: "ready", value: await readFile(file, read) };
++        next = { status: "ready", value: await readFile(file, read, maxBytes) };
+       } catch (error) {
+         next = { status: "error", error: asError(error) };
+       }
+-      if (active && current === generation) setState({ file, read, state: next });
++      if (active && current === generation) setState({ file, read, maxBytes, state: next });
+     };
+     void load();
+     const unwatch = file.watch((event) => {
+@@ -135,6 +138,7 @@ function useFileRead(file: PluginFile, read: FileRead): FileReadState {
+       setState({
+         file,
+         read,
++        maxBytes,
+         state: { status: "error", error: new PluginFileDeletedError() },
+       });
+     });
+@@ -142,14 +146,20 @@ function useFileRead(file: PluginFile, read: FileRead): FileReadState {
+       active = false;
+       unwatch();
+     };
+-  }, [file, read]);
+-  return state.file === file && state.read === read ? state.state : { status: "loading" };
++  }, [file, read, maxBytes]);
++  return state.file === file && state.read === read && state.maxBytes === maxBytes
++    ? state.state
++    : { status: "loading" };
+ }
+ 
+-function readFile(file: PluginFile, read: FileRead): Promise<string | Uint8Array> {
++function readFile(
++  file: PluginFile,
++  read: FileRead,
++  maxBytes?: number,
++): Promise<string | Uint8Array> {
+   if (read === "text") return file.readText();
+   if (read === "bytes") return file.readBytes();
+-  return file.url();
++  return file.url(maxBytes);
+ }
+ 
+ function asError(error: unknown): Error {
 diff --git a/packages/plugin/src/migration-doc.test.ts b/packages/plugin/src/migration-doc.test.ts
 deleted file mode 100644
 index d6b96f2eb4bd05c8437866c54adf8261f7f5d297..0000000000000000000000000000000000000000
@@ -1986,16 +2075,15 @@ index 185840414ae67de80b1eec37ec8e3c7c21dd576f..4f780fb14ad2f2dda3f1c3a5f5041410
      const harness = createHarness({
        snapshot: createSnapshot({ git: { aheadOfOrigin: null, behindOfOrigin: null } }),
 diff --git a/packages/server/src/server/bootstrap-auth.test.ts b/packages/server/src/server/bootstrap-auth.test.ts
-index 8ee5d8afd697d0fce6c8b574f93f03834c0b92f0..a4170535b98b563d3d46d05a4e6998f900c8ab57 100644
+index ad420a7e3b96b446ae6d4ac21e478cbdd5adf9b5..f925b08cf3b48314fd04d40569fe0ed3403228b3 100644
 --- a/packages/server/src/server/bootstrap-auth.test.ts
 +++ b/packages/server/src/server/bootstrap-auth.test.ts
-@@ -1,4 +1,4 @@
--import http from "node:http";
+@@ -1,3 +1,4 @@
 +import http, { type IncomingMessage } from "node:http";
- import os from "node:os";
  import { WebSocket } from "ws";
  import { hash } from "bcryptjs";
-@@ -175,6 +175,36 @@ describe("daemon bearer auth", () => {
+ import { readFile, stat, writeFile } from "node:fs/promises";
+@@ -119,6 +120,36 @@ describe("daemon bearer auth", () => {
      }
    });
  
@@ -2282,7 +2370,7 @@ index 6ae4adf70991f50b4eee2d20abb5dc5f4531a935..25a3abd63b288fbade426a41300e930f
    );
    await writeFile(
 diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
-index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f35050e8eb 100644
+index 8af9595e93d5b62078350d0dd5898a52fb458bba..2230881be5708f321d2e1e5b5dc1c3df4ecae9b1 100644
 --- a/packages/server/src/server/bootstrap.ts
 +++ b/packages/server/src/server/bootstrap.ts
 @@ -178,7 +178,7 @@ import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
@@ -2302,7 +2390,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
  import { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
  import { createWorkspaceScriptsService } from "./session/workspace-scripts/workspace-scripts-service.js";
  import {
-@@ -411,7 +412,10 @@ export interface PaseoDaemonConfig {
+@@ -410,7 +411,10 @@ export interface PaseoDaemonConfig {
    relayPublicEndpoint?: string;
    relayUseTls?: boolean;
    relayPublicUseTls?: boolean;
@@ -2314,7 +2402,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    webUi?: {
      enabled: boolean;
      distDir: string | null;
-@@ -437,6 +441,10 @@ export interface PaseoDaemonConfig {
+@@ -436,6 +440,10 @@ export interface PaseoDaemonConfig {
        thinkingOptionId?: string;
      }>;
      instructions?: string;
@@ -2325,7 +2413,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    };
    providerOverrides?: Record<string, ProviderOverride>;
    log?: PersistedConfig["log"];
-@@ -459,6 +467,7 @@ export interface PaseoDaemon {
+@@ -458,6 +466,7 @@ export interface PaseoDaemon {
    agentStorage: AgentStorage;
    terminalManager: TerminalManager;
    tunnelManager: TunnelManager;
@@ -2333,7 +2421,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    scriptRuntimeStore: WorkspaceScriptRuntimeStore;
    browserToolsBroker: BrowserToolsBroker;
    start(): Promise<void>;
-@@ -539,9 +548,11 @@ function createInitialMetadataGenerationConfig(
+@@ -538,9 +547,11 @@ function createInitialMetadataGenerationConfig(
    config: ResolvedDaemonSettings,
  ): MutableDaemonConfig["metadataGeneration"] {
    const instructions = config.metadataGeneration?.instructions?.trim();
@@ -2345,7 +2433,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    };
  }
  
-@@ -597,13 +608,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
+@@ -596,13 +607,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
      skills: { selection: config.skillSelection },
    };
  
@@ -2361,7 +2449,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
  
    return initialConfig;
  }
-@@ -619,9 +626,6 @@ export async function createPaseoDaemon(
+@@ -618,9 +625,6 @@ export async function createPaseoDaemon(
    const hostMachineKindReady = primeHostMachineKind();
    configureGitProcessPolicy(config.git ?? resolveGitProcessPolicy({ env: process.env }));
    const logger = rootLogger.child({ module: "bootstrap" });
@@ -2371,7 +2459,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    const obsoleteTimelineDirectory = path.join(config.paseoHome, "agent-timelines");
    await rm(obsoleteTimelineDirectory, { recursive: true, force: true }).catch((error) => {
      logger.warn(
-@@ -676,7 +680,7 @@ async function assemblePaseoDaemon({
+@@ -675,7 +679,7 @@ async function assemblePaseoDaemon({
  }: PaseoDaemonAssembly): Promise<PaseoDaemon> {
    const bootstrapStart = performance.now();
    const elapsed = () => `${(performance.now() - bootstrapStart).toFixed(0)}ms`;
@@ -2380,7 +2468,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    const initialMutableConfig = createInitialMutableDaemonConfig(config);
    const speechService =
      dependencies.speechService ??
-@@ -775,6 +779,13 @@ async function assemblePaseoDaemon({
+@@ -774,6 +778,13 @@ async function assemblePaseoDaemon({
    const agentMcpTokens = new AgentMcpTokenRegistry();
  
    const listenTarget = parseListenString(splitListen(config.listen)[0]);
@@ -2394,7 +2482,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
  
    const app = express();
    app.set("trust proxy", resolveExpressTrustProxySetting(config));
-@@ -782,6 +793,8 @@ async function assemblePaseoDaemon({
+@@ -781,6 +792,8 @@ async function assemblePaseoDaemon({
      app.set("trust proxy", value ?? ["loopback"]);
    });
    let boundListenTarget: ListenTarget | null = null;
@@ -2403,7 +2491,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    let loopbackAgentEndpoint: LoopbackAgentEndpoint | null = null;
    let workspaceRegistry: FileBackedWorkspaceRegistry | null = null;
    const terminalManager = withTerminalCreateHook(
-@@ -816,6 +829,8 @@ async function assemblePaseoDaemon({
+@@ -815,6 +828,8 @@ async function assemblePaseoDaemon({
        })) ?? [],
      runtimeStore: scriptRuntimeStore,
      tunnelManager,
@@ -2412,7 +2500,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
      resolveWorkspaceDirectory: async (workspaceId) =>
        (await workspaceRegistry?.get(workspaceId))?.cwd ?? null,
      resolveHealth: (workspaceId, scriptName) =>
-@@ -834,6 +849,10 @@ async function assemblePaseoDaemon({
+@@ -833,6 +848,10 @@ async function assemblePaseoDaemon({
      }
    });
  
@@ -2423,7 +2511,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
    // Host allowlist / DNS rebinding protection (vite-like semantics).
    // Validate the accepted connection so extra TCP listeners also enforce the allowlist.
    app.use((req, res, next) => {
-@@ -1176,6 +1195,7 @@ async function assemblePaseoDaemon({
+@@ -1175,6 +1194,7 @@ async function assemblePaseoDaemon({
    await workspaceLabelService.initialize();
    logger.info({ elapsed: elapsed() }, "Workspace registries bootstrapped");
    const teardownArchivedWorkspaceRuntime = (workspaceId: string): void => {
@@ -2431,7 +2519,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
      void closeWorkspaceServiceTunnels(tunnelManager, workspaceId);
      scriptRuntimeStore.removeForWorkspace(workspaceId);
      releaseWorkspaceServicePortPlan(workspaceId);
-@@ -1755,6 +1775,9 @@ async function assemblePaseoDaemon({
+@@ -1754,6 +1774,9 @@ async function assemblePaseoDaemon({
        scriptRuntimeStore,
        terminalManager,
        tunnelManager,
@@ -2441,7 +2529,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
        workspaceRegistry,
        workspaceRuntimeStore,
        getDaemonTcpHost: () => (boundListenTarget?.type === "tcp" ? boundListenTarget.host : null),
-@@ -1978,6 +2001,12 @@ async function assemblePaseoDaemon({
+@@ -1976,6 +1999,12 @@ async function assemblePaseoDaemon({
          }),
        ]);
        localCredential = nextLocalCredential;
@@ -2454,7 +2542,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
  
        // Start main HTTP server
        await new Promise<void>((resolve, reject) => {
-@@ -2073,6 +2102,7 @@ async function assemblePaseoDaemon({
+@@ -2071,6 +2100,7 @@ async function assemblePaseoDaemon({
                  getAllowedOrigins: () => allowedOrigins,
                  getHostnames: () => configuredHostnames,
                  daemonStatusRpc: dependencies.serverFeatureOverrides?.daemonStatusRpc,
@@ -2462,7 +2550,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
                  relayConfig: dependencies.serverFeatureOverrides?.relayConfig,
                  startPaused: true,
                },
-@@ -2097,8 +2127,19 @@ async function assemblePaseoDaemon({
+@@ -2095,8 +2125,19 @@ async function assemblePaseoDaemon({
                scheduleService,
                checkoutDiffManager,
                scriptRuntimeStore,
@@ -2484,7 +2572,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
                () => (boundListenTarget?.type === "tcp" ? boundListenTarget.host : null),
                (workspaceId, scriptName) =>
                  scriptHealthMonitor.getHealthForScript(workspaceId, scriptName),
-@@ -2220,6 +2261,7 @@ async function assemblePaseoDaemon({
+@@ -2218,6 +2259,7 @@ async function assemblePaseoDaemon({
        await deleteLocalCredential(config.paseoHome);
        unsubscribePluginProviders();
        unsubscribeServiceTunnelStatus();
@@ -2492,7 +2580,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
        await tunnelManager.closeAll().catch(() => undefined);
        unsubscribeObservedUsage();
        await pluginRuntime.stopAllPlugins().catch(() => undefined);
-@@ -2258,6 +2300,7 @@ async function assemblePaseoDaemon({
+@@ -2256,6 +2298,7 @@ async function assemblePaseoDaemon({
        await idleRuntimeCleanup.close();
        // Freeze both ingress and registration before taking the agent closure snapshot.
        wsServer?.prepareForShutdown();
@@ -2500,7 +2588,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
        await changeRequestWatches.close();
        await finishSubscriptions.close();
        // Queued messages stay saved. Only a dispatch already in flight is given time to commit.
-@@ -2332,10 +2375,8 @@ async function assemblePaseoDaemon({
+@@ -2330,10 +2373,8 @@ async function assemblePaseoDaemon({
        // Force-drop remaining sockets so httpServer.close() resolves promptly.
        // We've already closed wsServer (which sent ws-layer close frames) and
        // stopped every other service, so anything still attached is a TCP
@@ -2513,7 +2601,7 @@ index cdccce913e5c076b462f34f18c1590dd9772b370..e51265385831762877f3475ae61d84f3
        httpServer.closeAllConnections();
        await new Promise<void>((resolve) => {
          httpServer.close(() => resolve());
-@@ -2360,6 +2401,7 @@ async function assemblePaseoDaemon({
+@@ -2358,6 +2399,7 @@ async function assemblePaseoDaemon({
      agentStorage,
      terminalManager,
      tunnelManager,
@@ -3376,6 +3464,128 @@ index 16aa70559fe7b5e9be5b34551449a6c0b1a2723b..2af004e1cf0919bd2e15dbf208165582
    for (const variable of initializeEnvironmentProxy()) {
      writeWorkerLifecycleLog(paseoHome, "Ignoring invalid or unsupported HTTP proxy variable", {
        variable,
+diff --git a/packages/server/src/server/file-explorer/service.test.ts b/packages/server/src/server/file-explorer/service.test.ts
+index da11a87bc2389e15627f84895eb1c3b66372856f..e5d7910f8891ef82c20bdfe3e3ced501739d06de 100644
+--- a/packages/server/src/server/file-explorer/service.test.ts
++++ b/packages/server/src/server/file-explorer/service.test.ts
+@@ -165,6 +165,50 @@ describe("file explorer service", () => {
+     }
+   });
+ 
++  it.each([
++    [
++      "report.pdf",
++      Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"),
++      "binary",
++      "application/pdf",
++    ],
++    [
++      "song.mp3",
++      Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00]),
++      "binary",
++      "audio/mpeg",
++    ],
++    [
++      "movie.mp4",
++      Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
++      "binary",
++      "video/mp4",
++    ],
++    ["notes.pdf", Buffer.from("ordinary text\n"), "text", "text/plain"],
++    ["notes.mp3", Buffer.from("ordinary text\n"), "text", "text/plain"],
++    ["notes.mp4", Buffer.from("ordinary text\n"), "text", "text/plain"],
++  ])(
++    "classifies %s consistently across stat, byte reads and streams",
++    async (name, bytes, kind, mimeType) => {
++      const root = await createTempDir("paseo-file-preview-kind-");
++      try {
++        await writeFile(path.join(root, name), bytes);
++        const target = { root, relativePath: name };
++        expect(await getExplorerFileVersion(target)).toMatchObject({
++          status: "ready",
++          kind,
++          mimeType,
++        });
++        expect(await readExplorerFileBytes(target)).toMatchObject({ kind, mimeType });
++        await streamExplorerFile(target, async (file) => {
++          expect(file).toMatchObject({ kind, mimeType });
++        });
++      } finally {
++        await rm(root, { recursive: true, force: true });
++      }
++    },
++  );
++
+   it("writes base64 content as bytes, including over a binary file", async () => {
+     const root = await createTempDir("paseo-file-write-bytes-");
+     try {
+diff --git a/packages/server/src/server/file-explorer/service.ts b/packages/server/src/server/file-explorer/service.ts
+index f50893d7c6cabef15001ee99457f74ba5fc0888b..7b61d9ba86cb8f472e795be05d5117cfdec58623 100644
+--- a/packages/server/src/server/file-explorer/service.ts
++++ b/packages/server/src/server/file-explorer/service.ts
+@@ -279,7 +279,7 @@ export async function readExplorerFileBytes({
+       };
+     }
+ 
+-    if (ext in BINARY_MIME_TYPES || isLikelyBinary(buffer) || !isValidUtf8(buffer)) {
++    if (hasBinaryExtension(ext, buffer) || isLikelyBinary(buffer) || !isValidUtf8(buffer)) {
+       return {
+         ...basePayload,
+         kind: "binary",
+@@ -317,18 +317,13 @@ export async function streamExplorerFile(
+     const advertisedSize = Number(stats.size);
+     const advertisedRevision = fileRevision(stats);
+     const ext = path.extname(filePath.resolvedPath).toLowerCase();
+-    const isImage = ext in IMAGE_MIME_TYPES;
+-    const isBinary =
+-      isImage || ext in BINARY_MIME_TYPES || (await isFileHandleBinary(handle, advertisedSize));
+-    let kind: ExplorerFileKind = "text";
+-    let mimeType = textMimeTypeForExtension(ext);
+-    if (isImage) {
+-      kind = "image";
+-      mimeType = IMAGE_MIME_TYPES[ext];
+-    } else if (isBinary) {
+-      kind = "binary";
+-      mimeType = BINARY_MIME_TYPES[ext] ?? "application/octet-stream";
+-    }
++    const type = await sniffFileType(handle, ext);
++    const isBinary = type.kind !== "text" || (await isFileHandleBinary(handle, advertisedSize));
++    const kind: ExplorerFileKind = type.kind === "text" && isBinary ? "binary" : type.kind;
++    const mimeType =
++      type.kind === "text" && isBinary
++        ? (BINARY_MIME_TYPES[ext] ?? "application/octet-stream")
++        : type.mimeType;
+ 
+     await consume({
+       path: normalizeRelativePath({ root, targetPath: filePath.requestedPath }),
+@@ -924,6 +919,12 @@ function isLikelyBinary(buffer: Buffer): boolean {
+   return suspicious / buffer.length > 0.3;
+ }
+ 
++function hasBinaryExtension(ext: string, sample: Buffer): boolean {
++  if (ext === ".pdf") return sample.subarray(0, 5).equals(Buffer.from("%PDF-"));
++  if (ext === ".mp3" || ext === ".mp4") return false;
++  return ext in BINARY_MIME_TYPES;
++}
++
+ /** Classifies a file from its extension and first bytes, without reading the rest of it. */
+ async function sniffFileType(
+   handle: FileHandle,
+@@ -934,11 +935,12 @@ async function sniffFileType(
+     kind: "binary" as const,
+     mimeType: BINARY_MIME_TYPES[ext] ?? "application/octet-stream",
+   };
+-  if (ext in BINARY_MIME_TYPES) return binary;
++  if (ext in BINARY_MIME_TYPES && ext !== ".pdf" && ext !== ".mp3" && ext !== ".mp4") return binary;
+   const sample = Buffer.alloc(FILE_TYPE_SAMPLE_BYTES);
+   const { bytesRead } = await handle.read(sample, 0, sample.length, 0);
+   const chunk = sample.subarray(0, bytesRead);
+-  if (isLikelyBinary(chunk) || !isValidUtf8Prefix(chunk)) return binary;
++  if (hasBinaryExtension(ext, chunk) || isLikelyBinary(chunk) || !isValidUtf8Prefix(chunk))
++    return binary;
+   return { kind: "text", mimeType: textMimeTypeForExtension(ext) };
+ }
+ 
 diff --git a/packages/server/src/server/file-observer/index.test.ts b/packages/server/src/server/file-observer/index.test.ts
 index a09a2843fe8769edd45781016b56efc163662f63..c0f3822772f1db88900579d9cbbb0d5513e20c7a 100644
 --- a/packages/server/src/server/file-observer/index.test.ts
@@ -10066,7 +10276,7 @@ index 743e882d3b64775e516556bd1143dfb7e00b7d2f..62e369796e698e72a87f05f8e7212293
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.relay-reconnect.test.ts b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
-index e4a92fc16eb4df6ab024390fae4993bc5e1a283f..dbb133f707b9e3cf30780975fff37d4f12761e28 100644
+index 7219885e983fb952b0ad29daffe1460a66fdea1f..7cdb964ca03419b206885f850864b0843ac279f2 100644
 --- a/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 +++ b/packages/server/src/server/websocket-server.relay-reconnect.test.ts
 @@ -37,6 +37,11 @@ const wsModuleMock = vi.hoisted(() => {
@@ -10081,24 +10291,15 @@ index e4a92fc16eb4df6ab024390fae4993bc5e1a283f..dbb133f707b9e3cf30780975fff37d4f
      close() {
        // no-op
      }
-@@ -265,7 +270,7 @@ function createServer(options?: {
+@@ -264,7 +269,7 @@ function createServer(options?: {
    };
    const logger = options?.logger ?? createLogger();
    return new VoiceAssistantWebSocketServer(
--    options?.httpServer ?? createStub<HTTPServer>({}),
-+    options?.httpServer ?? createStub<HTTPServer>({ on: vi.fn(), off: vi.fn() }),
+-    createStub<HTTPServer>({}),
++    createStub<HTTPServer>({ on: vi.fn(), off: vi.fn() }),
      createStub<pino.Logger>(logger),
      "srv_test",
      createStub<AgentManager>({
-@@ -607,6 +612,8 @@ describe("relay external socket reconnect behavior", () => {
-     });
-     const tcpProtectedServer = createServer({
-       httpServer: createStub<HTTPServer>({
-+        on: vi.fn(),
-+        off: vi.fn(),
-         address: () => ({ address: "127.0.0.1", family: "IPv4", port: 6767 }),
-       }),
-       auth: {
 diff --git a/packages/server/src/server/websocket-server.slow-request.test.ts b/packages/server/src/server/websocket-server.slow-request.test.ts
 index 2ce55e04715b5cd28c830c3a8e1c22cccc5343df..b088338512cda530fbd6513be4b44debac3b8759 100644
 --- a/packages/server/src/server/websocket-server.slow-request.test.ts
@@ -10169,7 +10370,7 @@ index 87823d4bc2359a35ad8f17a8aade89679208026c..16c73a7a817ad2872b40135d31bb6ceb
      "srv-test",
      createStub<AgentManager>(agentManager),
 diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
-index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8ec78318eb 100644
+index a0e0fd406ff5c1b2696f593f3e82e870a8aa8e5e..c0b53e7304aecfd49dde592dbf8eca7dbd687f25 100644
 --- a/packages/server/src/server/websocket-server.ts
 +++ b/packages/server/src/server/websocket-server.ts
 @@ -45,6 +45,8 @@ import { CreationService } from "./creation/index.js";
@@ -10181,7 +10382,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
  import { join } from "path";
  import { getCachedHostMachineKind } from "./host-machine-kind.js";
  import { getHostName } from "./host-name.js";
-@@ -259,6 +261,7 @@ interface WebSocketServerConfig {
+@@ -258,6 +260,7 @@ interface WebSocketServerConfig {
    daemonStatusRpc?: boolean;
    relayConfig?: boolean;
    startPaused?: boolean;
@@ -10189,7 +10390,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
    monotonicNow?: () => number;
    suspendGapDetector?: SuspendGapDetector;
  }
-@@ -375,6 +378,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
+@@ -374,6 +377,7 @@ function createFallbackWorkspaceGitService(): WorkspaceGitService {
      resolveRepoRoot: async (cwd: string) => cwd,
      resolveRepoRemoteUrl: async () => null,
      refresh: async () => {},
@@ -10197,7 +10398,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
      requestWorkingTreeWatch: async () => ({
        repoRoot: null,
        unsubscribe: () => {},
-@@ -797,6 +801,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -795,6 +799,7 @@ export class VoiceAssistantWebSocketServer {
    private speech!: SpeechService | null;
    private terminalManager!: TerminalManager | null;
    private scriptRuntimeStore!: WorkspaceScriptRuntimeStore | null;
@@ -10205,15 +10406,15 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
    private getDaemonTcpPort!: (() => number | null) | null;
    private getDaemonTcpHost!: (() => string | null) | null;
    private resolveScriptHealth!:
-@@ -916,6 +921,7 @@ export class VoiceAssistantWebSocketServer {
-     this.httpServer = server;
+@@ -913,6 +918,7 @@ export class VoiceAssistantWebSocketServer {
+     this.logger = logger.child({ module: "websocket-server" });
      this.workspaceSetupRuntime = workspaceSetupRuntime;
      this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
 +    this.serviceProxy = wsConfig.serviceProxy;
      this.advertiseDaemonStatusRpc = wsConfig.daemonStatusRpc !== false;
      this.advertiseRelayConfig = wsConfig.relayConfig !== false;
      this.connectionLifecycle = wsConfig.startPaused === true ? "starting" : "accepting";
-@@ -1190,7 +1196,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -1187,7 +1193,7 @@ export class VoiceAssistantWebSocketServer {
      _auth: DaemonAuthConfig | undefined,
    ): WebSocketServer {
      const wss = new WebSocketServer({
@@ -10222,7 +10423,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
        path: "/ws",
        maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
        handleProtocols: (protocols) =>
-@@ -1204,6 +1210,15 @@ export class VoiceAssistantWebSocketServer {
+@@ -1201,6 +1207,15 @@ export class VoiceAssistantWebSocketServer {
          );
        },
      });
@@ -10238,7 +10439,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
      wss.on("connection", (ws, request) => {
        const socket = Object.assign(ws, { maxFrameBytes: DIRECT_WEBSOCKET_FRAME_BYTES });
        void this.attachAuthenticatedSocket(socket, request);
-@@ -1465,11 +1480,15 @@ export class VoiceAssistantWebSocketServer {
+@@ -1462,11 +1477,15 @@ export class VoiceAssistantWebSocketServer {
      }
      for (const connection of new Set(this.externalSessionsByKey.values())) {
        if (connection.principalId === principalId) {
@@ -10254,7 +10455,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
        }
      }
      this.connectedClientsNotifier.notify();
-@@ -2112,6 +2131,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -2104,6 +2123,7 @@ export class VoiceAssistantWebSocketServer {
        hubExecutionAgents: options.hubExecutionAgents,
        hubRelationships: options.hubRelationships,
        scriptRuntimeStore: this.scriptRuntimeStore ?? undefined,
@@ -10262,7 +10463,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
        workspaceSetupObservation: this.workspaceSetupObservation,
        workspaceSetupRuntime: this.workspaceSetupRuntime,
        workspaceArchiveOperations: this.workspaceArchiveOperations,
-@@ -2570,6 +2590,7 @@ export class VoiceAssistantWebSocketServer {
+@@ -2553,6 +2573,7 @@ export class VoiceAssistantWebSocketServer {
            : {}),
          agentRequestReceipts: true,
          workspaceRequestReceipts: true,
@@ -10270,7 +10471,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
          creationLifecycle: true,
          hubAgentRpc: true,
          // COMPAT(toolPolicyEvaluation): added in v0.21.0; remove gate after 2027-06-08.
-@@ -2613,6 +2634,8 @@ export class VoiceAssistantWebSocketServer {
+@@ -2596,6 +2617,8 @@ export class VoiceAssistantWebSocketServer {
          // gate and legacy fallback after 2027-01-17 once the supported daemon
          // floor is >= v0.2.0.
          forgeCheckDetails: true,
@@ -10279,7 +10480,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
          // COMPAT(forgeSearch): added in v0.2.0-beta.1. Remove the feature gate
          // and legacy fallback after 2027-01-17 once the supported daemon floor
          // is >= v0.2.0.
-@@ -2759,6 +2782,14 @@ export class VoiceAssistantWebSocketServer {
+@@ -2742,6 +2765,14 @@ export class VoiceAssistantWebSocketServer {
          commitsList: true,
          // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
          commitBaseClassification: true,
@@ -10294,7 +10495,7 @@ index 4e04dcabb78e1734b8217252572a732750f20d4b..4f7132171fcb4e6c1c94c1326880eb8e
          // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
          providerRemoval: true,
          hopliteProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hoplite"),
-@@ -2843,19 +2874,23 @@ export class VoiceAssistantWebSocketServer {
+@@ -2826,19 +2857,23 @@ export class VoiceAssistantWebSocketServer {
  
    private broadcastServerInfoUpdate(): void {
      for (const connection of new Set(this.sessions.values())) {

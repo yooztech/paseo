@@ -11,7 +11,7 @@ index 9ca05dbc85c8e50832dd69db0b713aa1f497d757..f36885aadd6bdd7dd268c7203af19368
  # Environment variables
  .env
 diff --git a/package.json b/package.json
-index 605c4911e2ab4d1db9952a7dd47cc0dc690560a5..bec67302d57ad7992b88ac5fa856a0e7d3d667c5 100644
+index a53f89bdf598bb03dc5e5f4171a3b24ce221f8a9..417523418efb2cbeb10e8a781ca413a854fb97c0 100644
 --- a/package.json
 +++ b/package.json
 @@ -133,7 +133,10 @@
